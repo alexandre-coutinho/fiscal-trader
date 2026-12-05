@@ -29,7 +29,7 @@ Contagens: 126 arquivos de origem + 3 de integração = 129 inventariados; mais 
 
 ## Página e login
 
-`site-fiscal/index.html`, `auth.js`, `config.js`, `config.example.js`, `vendor/`; login Supabase Auth presente; modo local preservado.
+`site-fiscal/index.html`, `auth.js`, `config.js`, `config.example.js`, `vendor/`; login Supabase Auth **obrigatório**; `#appContent`, `#regraInfo` e o rodapé nascem ocultos e só são liberados após `auth.getUser()` validar a sessão. Não há modo local alternativo.
 
 ## Substituições
 
@@ -67,14 +67,14 @@ A nota de amostra (identificador suprimido) e valores associados foram substitu�
 | `agent-workspace/evidencias/login-fiscal-04dez2026/00-auditoria-inicial.txt` | `docs/evidencias/login-fiscal-04dez2026/00-auditoria-inicial.txt` | 1180 | `57784305052e856e887d749dcacedfef6ad5e867515be86e14a553a47143b465` | evidence | — |
 | `agent-workspace/evidencias/login-fiscal-04dez2026/01-hashes.txt` | `docs/evidencias/login-fiscal-04dez2026/01-hashes.txt` | 371 | `a0e0aae3b7db51641ceca2a1a57f7748705fe860e569b2f3b9870c3b0a1f5059` | evidence | — |
 | `agent-workspace/evidencias/login-fiscal-04dez2026/01-pagina-auditoria.txt` | `docs/evidencias/login-fiscal-04dez2026/01-pagina-auditoria.txt` | 1592 | `5fdda79900f9618440a9fdf919eb8031c3f5fcef7bdab1c8a0abb91e40e48d36` | evidence | — |
-| `agent-workspace/evidencias/login-fiscal-04dez2026/03-testes.md` | `docs/evidencias/login-fiscal-04dez2026/03-testes.md` | 2802 | `a1f7fd5e14da00503b5dfe3143ee06a6716903104ab8ba3da6b247da63824447` | evidence | — |
+| `agent-workspace/evidencias/login-fiscal-04dez2026/03-testes.md` | `docs/evidencias/login-fiscal-04dez2026/03-testes.md` | 3121 | `ea29933ad757d1540062ac6b6649d2cdec6bb418be74db85d96ee433c8e54e6a` | evidence | sim |
 | `agent-workspace/evidencias/login-fiscal-04dez2026/04-estatico.md` | `docs/evidencias/login-fiscal-04dez2026/04-estatico.md` | 1099 | `33176ff7c1585b3296404b502b68a0947453678afa8f66a999845cd95049723c` | evidence | — |
 | `agent-workspace/evidencias/login-fiscal-04dez2026/05-seguranca.txt` | `docs/evidencias/login-fiscal-04dez2026/05-seguranca.txt` | 571 | `5092d4f1cf907115902c106f0b00ca8aac2ed02e609610ae70dd7d4e04f174a0` | evidence | — |
 | `agent-workspace/evidencias/login-fiscal-04dez2026/06-git-final.txt` | `docs/evidencias/login-fiscal-04dez2026/06-git-final.txt` | 454 | `80a87efd4ac9527e31bf1516fc13bc73ec57088f3c6b1b1a70689510fc30bbc1` | evidence | — |
-| `agent-workspace/evidencias/login-fiscal-04dez2026/relatorio.md` | `docs/evidencias/login-fiscal-04dez2026/relatorio.md` | 6486 | `72eff42cab6b11c5a582e27d8b7bb44ff3cc9d20b21983cba1261fc906004385` | evidence | — |
-| `agent-workspace/evidencias/login-fiscal-04dez2026/testes/README.md` | `docs/evidencias/login-fiscal-04dez2026/testes/README.md` | 506 | `f466f3b5ace70a8a5b54289359ccf338449512acb02f80958c21028c9daccae7` | evidence | — |
-| `agent-workspace/evidencias/login-fiscal-04dez2026/testes/auth.js` | `docs/evidencias/login-fiscal-04dez2026/testes/auth.js` | 7571 | `1ed5987ebaef55addb543d3ce2ef4d292f5b30d42485c1892c93a84ab9073aa0` | evidence | — |
-| `agent-workspace/evidencias/login-fiscal-04dez2026/testes/harness.html` | `docs/evidencias/login-fiscal-04dez2026/testes/harness.html` | 3558 | `21366f570aea5eca585520fa5ed7167c18bfb356924723fb6cb525f6cbb7e48d` | evidence | sim |
+| `agent-workspace/evidencias/login-fiscal-04dez2026/relatorio.md` | `docs/evidencias/login-fiscal-04dez2026/relatorio.md` | 6761 | `67840d1d76eba748e610c070cf285b14174cccb4f6979f90663d2c297775aca3` | evidence | sim |
+| `agent-workspace/evidencias/login-fiscal-04dez2026/testes/README.md` | `docs/evidencias/login-fiscal-04dez2026/testes/README.md` | 2656 | `450dcaf6039b6acfb5942cb0e103176ad5d9abfa1c75f6259c80e4e133aca7c0` | evidence | sim |
+| `agent-workspace/evidencias/login-fiscal-04dez2026/testes/auth.js` | `docs/evidencias/login-fiscal-04dez2026/testes/auth.js` | 11395 | `ee05eab01226475b7600731c0f614d161af74fca6663087391e544515b703ba3` | evidence | sim |
+| `agent-workspace/evidencias/login-fiscal-04dez2026/testes/harness.html` | `docs/evidencias/login-fiscal-04dez2026/testes/harness.html` | 14567 | `784cf64422b2246fd7f5949b05febef32b1994729649a74b6685ba6d76e75b6a` | evidence | sim |
 | `agent-workspace/evidencias/supabase-04dez2026/diagnostico.md` | `docs/evidencias/supabase-04dez2026/diagnostico.md` | 2885 | `2acfbddec2c58619f847501b06e7a29d033def5e285080ef9236fb1d6c04af3e` | evidence | — |
 | `agent-workspace/evidencias/supabase-04dez2026/verificacao.md` | `docs/evidencias/supabase-04dez2026/verificacao.md` | 2886 | `1ae399fa7947c316d3174677b10eb1b9afee392727418d0f59b4c8fbdca55d30` | evidence | — |
 | `docs/fiscal/APLICACAO_HOMOLOGACAO.md` | `docs/fiscal/APLICACAO_HOMOLOGACAO.md` | 8016 | `e6cb7e82b1002948aed1afa004acb7b289ae19e074c957e2888c377e78e75a80` | documentation | sim |
@@ -163,10 +163,10 @@ A nota de amostra (identificador suprimido) e valores associados foram substitu�
 | `fiscal/supabase/migrations/20261204170000_fiscal_07_create_note.sql` | `fiscal/supabase/migrations/20261204170000_fiscal_07_create_note.sql` | 11482 | `25c6635ba6d5d00ac36f7bd4de651c17026c0a38c3b7c873614cac73c8444a49` | database-migration | — |
 | `fiscal/supabase/tests/fiscal_rls_test.sql` | `fiscal/supabase/tests/fiscal_rls_test.sql` | 1518 | `ac1c63b9141115f5f70ae6e126033873f033ce8b44d0d3a9518193afb1a2fb32` | database-test | — |
 | `pyproject.toml` | `pyproject.toml` | 536 | `e78118d9c49a78a3e8dce98e9c73f3689890dd179b82e662a07e00f6e2395411` | project-config | sim |
-| `agent-workspace/site-fiscal/auth.js` | `site-fiscal/auth.js` | 7571 | `1ed5987ebaef55addb543d3ce2ef4d292f5b30d42485c1892c93a84ab9073aa0` | site | — |
+| `agent-workspace/site-fiscal/auth.js` | `site-fiscal/auth.js` | 11395 | `ee05eab01226475b7600731c0f614d161af74fca6663087391e544515b703ba3` | site | sim |
 | `agent-workspace/site-fiscal/config.example.js` | `site-fiscal/config.example.js` | 351 | `01728efaf31dd7ee6fc9a3fc3b0b6ac5e81c0126da4329401b908822cf21cc4b` | site | — |
 | `agent-workspace/site-fiscal/config.js` | `site-fiscal/config.js` | 318 | `3176f1da95a43ba83cbe5bcfebaedc629390eaeb4f6960f82030af3cd916122b` | site-public-config | — |
-| `agent-workspace/site-fiscal/index.html` | `site-fiscal/index.html` | 50922 | `37939cccc5645a6ca499a79ab81ee4f50f657a4d325f1ffa9c944ccce30c6c39` | site | sim |
+| `agent-workspace/site-fiscal/index.html` | `site-fiscal/index.html` | 52305 | `8616ea529d190b5969cbed2f4d66a6490ef6e1c9c0fe1c49e1a5dda99575a757` | site | sim |
 | `agent-workspace/site-fiscal/vendor/LICENSE-supabase-js.txt` | `site-fiscal/vendor/LICENSE-supabase-js.txt` | 1065 | `334dd6820e2eaeab2064e7c59001b810566728a28a41a7c1dbf69bbee17d0936` | vendor | — |
 | `agent-workspace/site-fiscal/vendor/README.txt` | `site-fiscal/vendor/README.txt` | 438 | `54856210ad10953e6e1670a2d3779e6b9b9a4533f2191cd93d44fbb09752f3fc` | vendor | — |
 | `agent-workspace/site-fiscal/vendor/supabase-js-2.120.0.js` | `site-fiscal/vendor/supabase-js-2.120.0.js` | 222811 | `41d8bb734a812c41b876a55beb410fe817b5f3910effa2c0cae5199efdd1e474` | vendor | — |
@@ -223,7 +223,7 @@ Ver `DEPENDENCIAS.md`.
 - Incluídos `.gitignore` de raiz e workflow manual do GitHub Pages que publica somente `site-fiscal/`. O workflow não é automático e ainda não foi executado.
 - Revalidação local em Windows (05/12/2026): `111 passed, 3 skipped`. Os três ignorados são condicionais: dois testes de permissão POSIX `0644` e um de criação de link simbólico sem privilégio no Windows (WinError 1314). A suíte Linux não foi executada neste ambiente.
 - Nenhuma migration, consulta autenticada, gravação, alteração de Auth ou operação de escrita foi executada no Supabase nesta etapa.
-- O GitHub Pages permanece sem publicação; o login atual não impede visitantes não autenticados de abrir a interface. Concluir o controle de acesso antes de executar o workflow.
+- O GitHub Pages permanece sem publicação. O login agora bloqueia a interface para visitantes não autenticados, mas o site continua público como arquivo estático; o gate é de UI e não substitui RLS/controle de acesso no Supabase. Concluir o controle de acesso antes de executar o workflow.
 
 ## Correções pré-publicação — 05/12/2026
 
@@ -234,3 +234,4 @@ Ver `DEPENDENCIAS.md`.
 - `src/robo_swing_trade_b3/paths.py` passou a reexportar `fiscal.paths`, removendo a duplicação de constantes.
 - Documentação, `SHA256SUMS`, `INVENTARIO.csv`, `INVENTARIO.json` e este manifesto foram atualizados. O hash do ZIP original acima é histórico e não valida o conteúdo corrigido.
 - A migration 07 permanece byte a byte, com SHA-256 `25c6635ba6d5d00ac36f7bd4de651c17026c0a38c3b7c873614cac73c8444a49`.
+- O login passou a ser obrigatório na interface: `#appContent`, `#regraInfo` e o rodapé nascem ocultos e só são liberados após `auth.getUser()`; não há modo local. O harness cobre 14 cenários no Chrome, incluindo sessão expirada, falha de rede, SDK/configuração ausentes, logout e recarga. O watchdog de carregamento mantém o login bloqueado e oferece recarga se `auth.js` não inicializar.

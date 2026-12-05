@@ -1,5 +1,7 @@
 # Testes de login — 04/12/2026
 
+> **Atualização de 05/12/2026:** este relatório descreve a versão em que o login era opcional. A versão atual exige autenticação: a aplicação nasce em `#appContent hidden` e só é liberada depois de `auth.getUser()` validar a sessão. Os cenários novos estão em `testes/README.md` e no harness atualizado.
+
 Ambiente: página servida localmente em `http://127.0.0.1:8765` (config real) e cópia sem `config.js` em `8767`; fluxos de Auth com um SDK Supabase simulado em `http://127.0.0.1:8766/login-tests/harness.html`. Nenhum login real, nenhuma senha do operador.
 
 | # | Teste | Resultado |

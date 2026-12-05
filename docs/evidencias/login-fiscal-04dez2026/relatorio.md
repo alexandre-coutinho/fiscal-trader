@@ -1,4 +1,6 @@
-# Login Fiscal — primeira versão Supabase Auth
+# Login Fiscal - primeira versão Supabase Auth
+
+> **Atualização de 05/12/2026:** este relatório registra a primeira versão, quando o login era opcional e havia modo local. A versão atual exige autenticação obrigatória e mantém a aplicação oculta até `auth.getUser()` confirmar a sessão. Ver `testes/README.md`.
 
 - **Data:** 04/12/2026
 - **Projeto:** `nvdijjpgbuzacnnjqxbo`

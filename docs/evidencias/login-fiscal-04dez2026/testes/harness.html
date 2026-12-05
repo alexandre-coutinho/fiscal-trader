@@ -1,59 +1,345 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Auth harness</title></head>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auth harness — Fiscal Trader</title>
+<style>
+  body{font:15px/1.5 system-ui,sans-serif;margin:24px;max-width:900px}
+  [hidden]{display:none!important}
+  .badge{display:inline-block;padding:1px 8px;border:1px solid #888;border-radius:10px;font-size:12px}
+  .muted{color:#666;font-size:13px}
+  .err{color:#b00020}.ok{color:#0a7a2f}.warn{color:#9a6700}
+  #testResult{white-space:pre-wrap;border:1px solid #ccc;padding:10px;margin-top:20px}
+</style>
+</head>
 <body>
-<header><span id="authBadge" class="badge local">Modo local</span></header>
-<section>
-  <p id="authHint"></p>
-  <form id="loginForm" novalidate>
-    <label>E-mail <input id="authEmail" type="email" autocomplete="username" required></label>
-    <label>Senha <input id="authPassword" type="password" autocomplete="current-password" required></label>
-    <button id="btnLogin" type="submit">Entrar</button>
-  </form>
-  <div id="authUser" hidden><p>Conectado como <b id="authEmailShow"></b></p><button id="btnLogout" type="button">Sair da conta</button></div>
-  <ul id="authMsg"></ul>
-</section>
+<header>
+  <h1>Fiscal Trader</h1>
+  <div><span id="authBadge" class="badge local">Sem sessão</span>
+    <span class="muted">Acesso protegido por Supabase Auth.</span></div>
+  <div id="regraInfo" hidden>Regras carregadas</div>
+</header>
+<main>
+  <section id="authSection">
+    <h2>0. Acesso</h2>
+    <p id="authHint" class="muted">Entre com sua conta para acessar o Fiscal Trader.</p>
+    <form id="loginForm" novalidate>
+      <label>E-mail <input id="authEmail" type="email" autocomplete="username" required></label>
+      <label>Senha <input id="authPassword" type="password" autocomplete="current-password" required></label>
+      <button id="btnLogin" type="submit">Entrar</button>
+    </form>
+    <div id="authUser" hidden>
+      <p>Conectado como <b id="authEmailShow"></b></p>
+      <button id="btnLogout" type="button">Sair da conta</button>
+    </div>
+    <ul id="authMsg"></ul>
+    <p><button id="btnRetry" type="button" hidden>Recarregar</button></p>
+  </section>
+
+  <div id="appContent" hidden>
+    <section>
+      <h2>Dados fiscais</h2>
+      <label>Nota <input id="f_nr_nota" value="000.000"></label>
+      <button id="btnApurar" type="button">Apurar</button>
+    </section>
+  </div>
+</main>
+<footer id="appFooter" hidden>Rodapé fiscal</footer>
+
+<pre id="testResult">RUNNING</pre>
+
 <script>
+(function () {
+  "use strict";
+  const params = new URLSearchParams(location.search);
+  const scenario = params.get("scenario") || "visitor";
+  const reloaded = sessionStorage.getItem("harness-reloaded") === "1";
+
+  // Dados fiscais de teste: precisam sobreviver a login/logout/falhas.
   try {
-    const draft = { schema: "fiscal-site-v1", notas: [{ id: "draft-1", nr_nota: "000.000" }], lotes: [], comp: { comum_acum: 0 }, audit: [] };
-    if (!localStorage.getItem("fiscal-robosinais-v1")) localStorage.setItem("fiscal-robosinais-v1", JSON.stringify(draft));
-  } catch (e) {}
-  window.FISCAL_CONFIG = { supabaseUrl: "https://example.supabase.co", supabasePublishableKey: "sb_publishable_test_only" };
-  window.__mock = { calls: [], session: null, failLogin: location.search.includes('bad'), failLogout: location.search.includes('badlogout'), delay: location.search.includes('delay'), getError: location.search.includes('geterr'), initial: null };
-  try { window.__mock.initial = JSON.parse(localStorage.getItem("mock-session") || "null"); } catch (e) {}
-  window.__mock.session = window.__mock.initial;
-  window.supabase = {
-    createClient: function (url, key, opts) {
-      window.__mock.url = url; window.__mock.keyPrefix = String(key).slice(0, 14); window.__mock.opts = opts;
-      return {
-        auth: {
-          onAuthStateChange: function (cb) { window.__mock.cb = cb; return { data: { subscription: { unsubscribe: function(){} } } }; },
-          getSession: function () { return Promise.resolve(window.__mock.getError ? { data: { session: null }, error: { message: 'network' } } : { data: { session: window.__mock.session }, error: null }); },
-          signInWithPassword: function (args) {
-            window.__mock.calls.push({ method: "signInWithPassword", args: { email: args.email } });
-            if (window.__mock.failLogin) return Promise.resolve({ data: { session: null }, error: { message: "Invalid login credentials" } });
-            if (window.__mock.delay) {
-              return new Promise((resolve) => setTimeout(() => {
-                const s = { user: { email: args.email } };
-                window.__mock.session = s;
-                try { window.__mock.cb("SIGNED_IN", s); } catch (e) {}
-                resolve({ data: { session: s }, error: null });
-              }, 800));
-            }
-            const session = { user: { email: args.email } };
-            window.__mock.session = session;
-            try { window.__mock.cb("SIGNED_IN", session); } catch (e) {}
-            return Promise.resolve({ data: { session: session }, error: null });
-          },
-          signOut: function (opts) {
-            window.__mock.calls.push({ method: "signOut", scope: opts && opts.scope || null });
-            if (window.__mock.failLogout && (!opts || opts.scope !== "local")) return Promise.resolve({ error: { message: "network" } });
-            window.__mock.session = null;
-            try { window.__mock.cb("SIGNED_OUT", null); } catch (e) {}
-            return Promise.resolve({ error: null });
-          }
-        }
-      };
+    const draft = {
+      schema: "fiscal-site-v1",
+      notas: [{ id: "draft-1", nr_nota: "000.000" }],
+      lotes: [],
+      comp: { comum_acum: 0 },
+      audit: []
+    };
+    if (!localStorage.getItem("fiscal-robosinais-v1")) {
+      localStorage.setItem("fiscal-robosinais-v1", JSON.stringify(draft));
     }
+    if (!sessionStorage.getItem("harness-draft")) {
+      sessionStorage.setItem("harness-draft", localStorage.getItem("fiscal-robosinais-v1"));
+    }
+  } catch (_) {}
+
+  let session = null;
+  const seedScenarios = ["persisted", "expired", "usernetwork", "logout", "logout_reload", "logoutfail", "geterr"];
+  const shouldSeed = seedScenarios.includes(scenario) && !(scenario === "logout_reload" && reloaded);
+  if (shouldSeed) {
+    session = { user: { email: "teste@example.com" } };
+    try { localStorage.setItem("mock-session", JSON.stringify(session)); } catch (_) {}
+  } else {
+    try {
+      const saved = JSON.parse(localStorage.getItem("mock-session") || "null");
+      if (saved && saved.user) session = saved;
+    } catch (_) {}
+  }
+
+  window.__mock = {
+    scenario: scenario,
+    calls: [],
+    userResolved: false,
+    getUserCalls: 0,
+    appWasVisibleBeforeUser: false
   };
+
+  if (scenario !== "nocfg") {
+    window.FISCAL_CONFIG = scenario === "invalidcfg"
+      ? { supabaseUrl: "http://example.supabase.co", supabasePublishableKey: "chave-invalida" }
+      : { supabaseUrl: "https://example.supabase.co", supabasePublishableKey: "sb_publishable_test_only" };
+  } else {
+    window.FISCAL_CONFIG = {};
+  }
+
+  function later(fn, delay) {
+    return new Promise((resolve) => setTimeout(() => resolve(fn()), delay || 0));
+  }
+
+  if (scenario !== "nosdk") {
+    window.supabase = {
+      createClient: function (url, key, opts) {
+        window.__mock.url = url;
+        window.__mock.keyPrefix = String(key).slice(0, 14);
+        window.__mock.opts = opts;
+        return {
+          auth: {
+            onAuthStateChange: function (cb) {
+              window.__mock.cb = cb;
+              return { data: { subscription: { unsubscribe: function () {} } } };
+            },
+            getSession: function () {
+              window.__mock.calls.push({ method: "getSession" });
+              if (scenario === "geterr") {
+                return Promise.resolve({ data: { session: null }, error: { message: "Failed to fetch" } });
+              }
+              return Promise.resolve({ data: { session: session }, error: null });
+            },
+            getUser: function () {
+              window.__mock.getUserCalls += 1;
+              window.__mock.calls.push({ method: "getUser" });
+              if (scenario === "expired") {
+                return Promise.resolve({ data: { user: null }, error: { message: "JWT expired" } });
+              }
+              if (scenario === "usernetwork") {
+                return Promise.resolve({
+                  data: { user: null },
+                  error: { message: "Failed to fetch", status: 0 }
+                });
+              }
+              if (!session) {
+                return Promise.resolve({
+                  data: { user: null },
+                  error: { message: "Auth session missing!" }
+                });
+              }
+              return later(function () {
+                window.__mock.userResolved = true;
+                return { data: { user: session.user }, error: null };
+              }, 80);
+            },
+            signInWithPassword: function (args) {
+              window.__mock.calls.push({ method: "signInWithPassword", email: args.email });
+              if (scenario === "invalid") {
+                return Promise.resolve({
+                  data: { session: null },
+                  error: { message: "Invalid login credentials" }
+                });
+              }
+              if (scenario === "netfail") {
+                return Promise.resolve({
+                  data: { session: null },
+                  error: { message: "Failed to fetch", status: 0 }
+                });
+              }
+              return later(function () {
+                session = { user: { email: args.email } };
+                window.__mock.session = session;
+                return { data: { session: session }, error: null };
+              }, 40);
+            },
+            signOut: function (opts) {
+              window.__mock.calls.push({ method: "signOut", scope: (opts && opts.scope) || null });
+              if (scenario === "logoutfail" && (!opts || opts.scope !== "local")) {
+                return Promise.resolve({ error: { message: "Failed to fetch" } });
+              }
+              session = null;
+              try { localStorage.removeItem("mock-session"); } catch (_) {}
+              try { window.__mock.cb("SIGNED_OUT", null); } catch (_) {}
+              return Promise.resolve({ error: null });
+            }
+          }
+        };
+      }
+    };
+  }
+})();
 </script>
 <script src="auth.js"></script>
-</body></html>
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const scenario = new URLSearchParams(location.search).get("scenario") || "visitor";
+  const reloaded = sessionStorage.getItem("harness-reloaded") === "1";
+  const result = $("testResult");
+  const app = $("appContent");
+  const form = $("loginForm");
+  const hint = $("authHint");
+  const msg = $("authMsg");
+  const retry = $("btnRetry");
+  const email = $("authEmail");
+  const pass = $("authPassword");
+  const user = $("authUser");
+  const logout = $("btnLogout");
+  const checks = [];
+  let flashed = false;
+
+  function check(condition, label) {
+    if (!condition) throw new Error(label);
+    checks.push("ok: " + label);
+  }
+
+  function text(el) { return el ? (el.textContent || "").trim() : ""; }
+
+  function waitFor(predicate, label, timeout) {
+    return new Promise((resolve, reject) => {
+      const started = Date.now();
+      const limit = timeout || 3000;
+      (function poll() {
+        let value;
+        try { value = predicate(); } catch (_) { value = false; }
+        if (value) return resolve(value);
+        if (Date.now() - started > limit) return reject(new Error("timeout: " + label));
+        setTimeout(poll, 20);
+      })();
+    });
+  }
+
+  function observerStart() {
+    const observer = new MutationObserver(() => {
+      if (!app.hidden && !window.__mock.userResolved) flashed = true;
+    });
+    observer.observe(app, { attributes: true, attributeFilter: ["hidden"] });
+  }
+
+  async function submitLogin() {
+    await waitFor(() => !form.hidden && !$("btnLogin").disabled, "login pronto");
+    email.value = "teste@example.com";
+    pass.value = "senha-de-teste";
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    check(app.hidden, "aplicação oculta imediatamente após submit");
+    check(text(hint) === "Verificando acesso...", "mensagem de verificação durante login");
+  }
+
+  async function run() {
+    observerStart();
+    check(app.hidden, "aplicação nasce oculta");
+    check($("authBadge").textContent !== "Conectado", "badge inicial não é Conectado");
+
+    if (scenario === "visitor") {
+      await waitFor(() => !form.hidden && !$("btnLogin").disabled, "formulário de login");
+      check(app.hidden, "visitante sem sessão mantém aplicação oculta");
+      check(text(hint) === "Entre com sua conta para acessar o Fiscal Trader.", "mensagem sem sessão");
+    } else if (scenario === "invalid") {
+      await submitLogin();
+      await waitFor(() => text(msg).includes("E-mail ou senha inválidos."), "mensagem de credenciais inválidas");
+      check(app.hidden, "credenciais inválidas mantêm aplicação oculta");
+      check(!form.hidden, "formulário permanece visível");
+    } else if (scenario === "netfail") {
+      await submitLogin();
+      await waitFor(() => text(msg).includes("Não foi possível validar seu acesso."), "mensagem de rede");
+      check(app.hidden, "falha de rede no login mantém aplicação oculta");
+    } else if (scenario === "valid") {
+      await submitLogin();
+      await waitFor(() => !app.hidden, "aplicação liberada");
+      check(!app.hidden, "login válido libera aplicação");
+      check(!user.hidden, "identidade exibida");
+      check(text(hint) === "Acesso autorizado.", "mensagem de acesso autorizado");
+      check(text(msg) === "Acesso autorizado.", "mensagem de sucesso");
+      check(pass.value === "", "senha limpa após login");
+    } else if (scenario === "persisted") {
+      await waitFor(() => !app.hidden, "sessão persistida validada");
+      check(!app.hidden, "sessão persistida válida libera aplicação");
+      check(window.__mock.getUserCalls >= 1, "getUser chamado na restauração");
+      check(!user.hidden, "identidade exibida");
+    } else if (scenario === "expired") {
+      await waitFor(() => !form.hidden && text(msg).includes("Sessão expirada"), "sessão expirada");
+      check(app.hidden, "sessão expirada mantém aplicação oculta");
+      check(window.__mock.getUserCalls >= 1, "getUser chamado para validar");
+    } else if (scenario === "usernetwork" || scenario === "geterr") {
+      await waitFor(() => !retry.hidden && text(msg).includes("Não foi possível validar seu acesso."), "falha de validação");
+      check(app.hidden, "falha de rede na validação mantém aplicação oculta");
+      check(!retry.hidden, "recarregar disponível");
+    } else if (scenario === "nocfg" || scenario === "nosdk" || scenario === "invalidcfg") {
+      await waitFor(() => !retry.hidden, "aviso de indisponibilidade");
+      check(app.hidden, "configuração/SDK ausente mantém aplicação oculta");
+      check(email.disabled && pass.disabled && $("btnLogin").disabled, "login desabilitado sem configuração");
+      check(!retry.hidden, "recarregar disponível");
+    } else if (scenario === "logout") {
+      await waitFor(() => !app.hidden, "aplicação liberada para logout");
+      check(window.__mock.getUserCalls >= 1, "sessão inicial validada");
+      logout.click();
+      check(app.hidden, "logout oculta aplicação imediatamente");
+      await waitFor(() => text(msg) === "Sessão encerrada.", "mensagem de logout");
+      check(!form.hidden, "formulário volta após logout");
+      check(app.hidden, "aplicação continua oculta após logout");
+      check(window.__mock.calls.some((c) => c.method === "signOut"), "signOut chamado no logout");
+    } else if (scenario === "logout_reload") {
+      if (!reloaded) {
+        await waitFor(() => !app.hidden, "aplicação liberada antes do logout");
+        logout.click();
+        check(app.hidden, "logout oculta aplicação antes de recarregar");
+        await waitFor(() => !form.hidden, "login após logout");
+        sessionStorage.setItem("harness-reloaded", "1");
+        location.reload();
+        return;
+      }
+      await waitFor(() => !form.hidden && !$("btnLogin").disabled, "login após recarregar");
+      check(app.hidden, "após logout e reload a aplicação continua oculta");
+      check(window.__mock.getUserCalls === 0, "getUser não chamado sem sessão após reload");
+    } else if (scenario === "logoutfail") {
+      await waitFor(() => !app.hidden, "aplicação liberada para logout com falha");
+      logout.click();
+      check(app.hidden, "logout com falha oculta aplicação imediatamente");
+      await waitFor(() => text(msg) === "Sessão encerrada.", "mensagem de logout local");
+      check(app.hidden, "aplicação continua oculta após logout local");
+      check(
+        window.__mock.calls.some((c) => c.method === "signOut" && c.scope === "local"),
+        "fallback signOut local executado"
+      );
+    } else {
+      throw new Error("cenário desconhecido: " + scenario);
+    }
+
+    check(!flashed, "aplicação não apareceu antes de getUser");
+    check(
+      localStorage.getItem("fiscal-robosinais-v1") === sessionStorage.getItem("harness-draft"),
+      "dados fiscais locais preservados"
+    );
+    result.textContent = "PASS " + scenario + "\n" + checks.join("\n");
+    document.title = "PASS " + scenario;
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      run().catch(function (error) {
+        result.textContent = "FAIL " + scenario + "\n" + error.message + "\n" + checks.join("\n");
+        document.title = "FAIL " + scenario;
+      });
+    }, 0);
+  });
+})();
+</script>
+</body>
+</html>
