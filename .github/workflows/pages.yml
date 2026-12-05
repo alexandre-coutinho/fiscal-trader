@@ -13,10 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Baixar repositório
@@ -27,6 +24,14 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: site-fiscal
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Publicar interface
         id: deployment
         uses: actions/deploy-pages@v4
