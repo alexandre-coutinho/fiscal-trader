@@ -13,7 +13,8 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);
   font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{padding:20px 24px 8px;border-bottom:1px solid var(--border)}
+header{border-bottom:1px solid var(--border)}
+header .header-inner{max-width:1080px;margin:0 auto;padding:20px 24px 8px}
 h1{margin:0 0 6px;font-size:22px}
 h2{font-size:17px;margin:26px 0 10px}
 h3{font-size:15px;margin:18px 0 8px;color:var(--muted)}
@@ -70,17 +71,31 @@ footer{max-width:1080px;margin:24px auto 0;padding:0 24px;font-size:12px;
   color:var(--muted);border-top:1px solid var(--border);padding-top:12px}
 footer a{color:var(--accent)}
 .separador{border-top:1px solid var(--border);margin-top:16px;padding-top:6px}
+.label-total-liquido{min-width:0}
+.rotulo-agora{display:block;max-width:100%;white-space:nowrap;overflow-x:auto;
+  overscroll-behavior-x:contain;scrollbar-width:thin}
+.pdf-import-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pdf-password{background:var(--panel2);border:1px solid var(--warn);border-radius:8px;
+  padding:10px 12px;margin-top:10px}
+.pdf-password-row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.pdf-password-row label{flex:1;min-width:220px;max-width:360px}
+.pdf-password p{margin:6px 0 0}
+#pdfStatus{margin-top:10px}
+#pdfStatus ul{margin:6px 0 0;padding-left:20px}
+#pdfAlertas{margin:8px 0 0}
 </style>
 </head>
 <body>
 <header>
-  <h1>Fiscal Trader</h1>
-  <div class="authline"><span id="authBadge" class="badge local">Sem sessão</span>
-    <span class="muted">Acesso protegido por Supabase Auth; a aplicação só abre após validar a sessão.</span></div>
-  <div class="aviso">Acesso restrito. Entre com sua conta para liberar a interface. Os dados fiscais ficam
-  <b>somente neste dispositivo</b> (localStorage); <b>nenhuma nota é enviada</b> ao Supabase nesta versão.
-  O resultado é uma <b>referência de cálculo</b>: a conferência final e o pagamento são do operador/contador.</div>
-  <div class="info" id="regraInfo" hidden>Carregando tabela de regras…</div>
+  <div class="header-inner">
+    <h1>Fiscal Trader</h1>
+    <div class="authline"><span id="authBadge" class="badge local">Sem sessão</span>
+      <span class="muted">Acesso protegido por Supabase Auth; a aplicação só abre após validar a sessão.</span></div>
+    <div class="aviso">Acesso restrito. Entre com sua conta para liberar a interface. Os dados fiscais ficam
+    <b>somente neste dispositivo</b> (localStorage); <b>nenhuma nota é enviada</b> ao Supabase nesta versão.
+    O resultado é uma <b>referência de cálculo</b>: a conferência final e o pagamento são do operador/contador.</div>
+    <div class="info" id="regraInfo" hidden>Carregando tabela de regras…</div>
+  </div>
 </header>
 <main>
 
@@ -105,7 +120,6 @@ footer a{color:var(--accent)}
   <div id="authUser" hidden>
     <p>Conectado como <b id="authEmailShow"></b></p>
     <p class="muted">Sessão Supabase Auth validada. Nenhum dado fiscal foi enviado; as notas continuam no localStorage.</p>
-    <button id="btnLogout" class="ghost" type="button">Sair da conta</button>
   </div>
 
   <ul id="authMsg" class="alertas" aria-live="polite"></ul>
@@ -113,6 +127,7 @@ footer a{color:var(--accent)}
   <p><button id="btnRetry" class="ghost" type="button" hidden>Recarregar</button></p>
   <p class="muted">O acesso é obrigatório e não há modo local alternativo. O login não cria conta e não sincroniza
   notas, operações, corretoras, contas ou instrumentos com o Supabase.</p>
+  <p id="authLogout" class="separador" hidden><button id="btnLogout" class="ghost" type="button">Sair da conta</button></p>
 </section>
 
 <div id="appContent" hidden>
@@ -120,11 +135,37 @@ footer a{color:var(--accent)}
 <!-- ================= NOTA ================= -->
 <section>
   <h2>1. Nota de corretora (formulário manual — layout Clear)</h2>
+
+  <div class="pdf-import">
+    <div class="pdf-import-actions">
+      <button id="btnImportPdf" class="primary" type="button">Importar PDF</button>
+      <input type="file" id="fileImportPdf" accept="application/pdf,.pdf" hidden>
+      <span class="muted">A nota é lida e preenchida <b>somente neste navegador</b>; o PDF e o texto extraído
+      não são enviados ao Supabase. A importação <b>não salva</b> a nota: confira os campos antes de salvar.</span>
+    </div>
+    <form id="pdfPasswordForm" class="pdf-password" hidden novalidate>
+      <p id="pdfPasswordMsg" class="muted" aria-live="polite"></p>
+      <div class="pdf-password-row">
+        <label for="pdfPassword">Senha do PDF
+          <input id="pdfPassword" type="password" autocomplete="off" spellcheck="false"
+                 aria-describedby="pdfPasswordMsg" disabled>
+        </label>
+        <button id="btnPdfPasswordSubmit" class="primary" type="submit" disabled>Abrir PDF</button>
+        <button id="btnPdfPasswordCancel" class="ghost" type="button" disabled>Cancelar</button>
+      </div>
+      <p class="muted">A senha é usada somente nesta leitura; não é armazenada nem enviada.
+      Em notas da Clear, a senha é os 3 últimos dígitos do CPF.</p>
+    </form>
+    <div id="pdfStatus" class="info" hidden role="status" aria-live="polite"></div>
+    <ul id="pdfAlertas" class="alertas" aria-live="polite"></ul>
+  </div>
+
   <div class="grid">
     <label>Modo
       <select id="f_modo">
         <option value="day_trade_futuros">Day trade futuros (WIN/WDO)</option>
         <option value="acoes_a_vista">Ações à vista</option>
+        <option value="">—</option>
       </select>
     </label>
     <label>Nr. nota <input id="f_nr_nota" placeholder="ex.: 000.000"></label>
@@ -157,7 +198,7 @@ footer a{color:var(--accent)}
     <label>Compra opções <input data-r="compra_opc" placeholder="0,00"></label>
     <label>Valor dos negócios (D/C)
       <span style="display:flex;gap:6px"><input data-r="valor_negocios" placeholder="10,00">
-      <select data-rs="valor_negocios_dc" style="max-width:64px"><option>D</option><option>C</option></select></span></label>
+      <select data-rs="valor_negocios_dc" style="max-width:64px"><option>D</option><option>C</option><option value="">—</option></select></span></label>
     <label>IRRF <input data-r="irrf" placeholder="0,00"></label>
     <label>IRRF day trade (proj.) <input data-r="irrf_dt" placeholder="0,00"></label>
     <label>Taxa operacional <input data-r="taxa_operacional" placeholder="0,00"></label>
@@ -170,13 +211,14 @@ footer a{color:var(--accent)}
     <label>Total de custos operacionais <input data-r="total_custos" placeholder="2,00"></label>
     <label>Total conta normal (D/C)
       <span style="display:flex;gap:6px"><input data-r="total_conta_normal" placeholder="10,00">
-      <select data-rs="total_conta_normal_dc" style="max-width:64px"><option>D</option><option>C</option></select></span></label>
+      <select data-rs="total_conta_normal_dc" style="max-width:64px"><option>D</option><option>C</option><option value="">—</option></select></span></label>
     <label>Total líquido (#) — só conferência
       <span style="display:flex;gap:6px"><input data-r="total_conferencia" placeholder="5,00">
-      <select data-rs="total_conferencia_dc" style="max-width:64px"><option>C</option><option>D</option></select></span></label>
-    <label>Total líquido da nota (D/C) — base do DARF
+      <select data-rs="total_conferencia_dc" style="max-width:64px"><option>C</option><option>D</option><option value="">—</option></select></span></label>
+    <label class="label-total-liquido">
+      <span class="rotulo-agora">Total líquido da nota (D/C) — base do DARF</span>
       <span style="display:flex;gap:6px"><input data-r="total_liquido" placeholder="10,00">
-      <select data-rs="total_liquido_dc" style="max-width:64px"><option>D</option><option>C</option></select></span></label>
+      <select data-rs="total_liquido_dc" style="max-width:64px"><option>D</option><option>C</option><option value="">—</option></select></span></label>
   </div>
 
   <p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -309,6 +351,7 @@ footer a{color:var(--accent)}
 <script src="config.js"></script>
 <script src="vendor/supabase-js-2.120.0.js"></script>
 <script src="auth.js"></script>
+<script src="pdf-import.js"></script>
 <script>
 "use strict";
 /* ============================================================
@@ -363,7 +406,12 @@ function fmtSigned(cents, dc){
   if (cents === 0) return "0,00";
   return fmt(Math.abs(cents)) + " " + (cents < 0 ? "D" : "C");
 }
-function signedFrom(valorCents, dc){ return dc === "D" ? -Math.abs(valorCents) : Math.abs(valorCents); }
+function dcValido(v){ return v === "D" || v === "C"; }
+function signedFrom(valorCents, dc){
+  if (dc === "D") return -Math.abs(valorCents);
+  if (dc === "C") return Math.abs(valorCents);
+  return NaN;
+}
 function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2)); }
 function agora(){ return new Date().toISOString(); }
 
@@ -419,9 +467,9 @@ function addLinha(vals){
     '<td><input data-c="vencimento" value="' + esc(v.vencimento||"") + '" placeholder="04/01/2027"></td>' +
     '<td><input data-c="qtd" value="' + esc(v.qtd||"") + '" placeholder="1"></td>' +
     '<td><input data-c="preco" value="' + esc(v.preco||"") + '" placeholder="1.000,00"></td>' +
-    '<td><input data-c="tipo" value="' + esc(v.tipo||"DAY TRADE") + '"></td>' +
+    '<td><input data-c="tipo" value="' + esc(v.tipo === undefined ? "DAY TRADE" : v.tipo) + '"></td>' +
     '<td><input data-c="valor" value="' + esc(v.valor||"") + '" placeholder="100,00"></td>' +
-    '<td><select data-c="dc"><option value="D"' + (v.dc==="D"?" selected":"") + '>D</option><option value="C"' + (v.dc==="C"?" selected":"") + '>C</option></select></td>' +
+    '<td><select data-c="dc"><option value="D"' + (v.dc==="D"?" selected":"") + '>D</option><option value="C"' + (v.dc==="C"?" selected":"") + '>C</option><option value=""' + (v.dc===""?" selected":"") + '>—</option></select></td>' +
     '<td><input data-c="taxa" value="' + esc(v.taxa||"") + '" placeholder="0,00"></td>' +
     '<td><button class="small ghost" data-del title="remover">✕</button></td>';
   tr.querySelector("[data-del]").onclick = () => tr.remove();
@@ -441,6 +489,7 @@ function lerLinhas(){
     if (!g("mercadoria")) erros.push("Linha " + (i+1) + ": mercadoria vazia.");
     if (!isFinite(qtd) || qtd <= 0 || !Number.isInteger(qtd)) erros.push("Linha " + (i+1) + ": quantidade inteira > 0.");
     if (!isFinite(valor)) erros.push("Linha " + (i+1) + ": valor da operação inválido.");
+    if (!dcValido(dc)) erros.push("Linha " + (i+1) + ": indicador D/C não informado.");
     if (!isFinite(taxa) || taxa < 0) erros.push("Linha " + (i+1) + ": taxa inválida.");
     linhas.push({
       lado, mercadoria: g("mercadoria"), vencimento: g("vencimento"),
@@ -468,6 +517,9 @@ function salvarNota(){
   status.textContent = "";
   const erros = [];
 
+  const modo = document.getElementById("f_modo").value;
+  if (modo !== "day_trade_futuros" && modo !== "acoes_a_vista")
+    erros.push("Modo da nota não informado.");
   const data = document.getElementById("f_data").value;
   if (!data) erros.push("Data do pregão é obrigatória.");
   else if (data > new Date().toISOString().slice(0,10)) erros.push("Data do pregão não pode ser futura.");
@@ -484,6 +536,18 @@ function salvarNota(){
   const valor_negocios = P("valor_negocios");
   const total_custos = P("total_custos");
   const total_conta = P("total_conta_normal");
+
+  /* Campos com indicador D/C não podem ser salvos com o indicador em branco:
+     a importação de PDF deixa "—" quando não consegue ler o D/C com segurança. */
+  [
+    ["valor_negocios", "Valor dos negócios"],
+    ["total_conta_normal", "Total conta normal"],
+    ["total_conferencia", "Total líquido (#)"],
+    ["total_liquido", "Total líquido da nota"]
+  ].forEach(([campo, rotulo]) => {
+    if (isFinite(P(campo)) && !dcValido(dc[campo + "_dc"]))
+      erros.push(rotulo + ": indicador D/C não informado.");
+  });
 
   if (erros.length) {
     erros.forEach(e => { const li = document.createElement("li"); li.className = "err"; li.textContent = e; al.appendChild(li); });
@@ -511,7 +575,7 @@ function salvarNota(){
 
   const nota = {
     id: uid(),
-    modo: document.getElementById("f_modo").value,
+    modo: modo,
     nr_nota: document.getElementById("f_nr_nota").value.trim(),
     folha: document.getElementById("f_folha").value.trim(),
     data_pregao: data,
@@ -559,6 +623,225 @@ function renderNotas(){
     audit("Nota " + (n.nr_nota || n.data_pregao) + " removida");
     save(); renderNotas();
   });
+}
+
+/* ---------- importação de PDF (processamento local) ---------- */
+let pdfSenhaResolver = null;
+function solicitarSenhaPdf(pedido){
+  const form = document.getElementById("pdfPasswordForm");
+  const input = document.getElementById("pdfPassword");
+  const msg = document.getElementById("pdfPasswordMsg");
+  const submit = document.getElementById("btnPdfPasswordSubmit");
+  const cancel = document.getElementById("btnPdfPasswordCancel");
+  if (!form || !input) return Promise.resolve(null);
+
+  if (pdfSenhaResolver) {
+    const anterior = pdfSenhaResolver;
+    pdfSenhaResolver = null;
+    anterior(null);
+  }
+  return new Promise(resolve => {
+    pdfSenhaResolver = resolve;
+    input.value = "";
+    input.disabled = false;
+    if (submit) submit.disabled = false;
+    if (cancel) cancel.disabled = false;
+    form.hidden = false;
+    if (msg) {
+      if (pedido && pedido.incorreta) {
+        msg.textContent = "Senha incorreta. Tente novamente.";
+        msg.className = "err";
+      } else {
+        msg.textContent = "Este PDF está protegido por senha. Informe a senha para abrir.";
+        msg.className = "muted";
+      }
+    }
+    input.focus();
+  });
+}
+function limparSenhaPdf(){
+  const form = document.getElementById("pdfPasswordForm");
+  const input = document.getElementById("pdfPassword");
+  const msg = document.getElementById("pdfPasswordMsg");
+  const submit = document.getElementById("btnPdfPasswordSubmit");
+  const cancel = document.getElementById("btnPdfPasswordCancel");
+  if (input) { input.value = ""; input.disabled = true; }
+  if (submit) submit.disabled = true;
+  if (cancel) cancel.disabled = true;
+  if (form) form.hidden = true;
+  if (msg) { msg.textContent = ""; msg.className = "muted"; }
+  if (pdfSenhaResolver) {
+    const resolver = pdfSenhaResolver;
+    pdfSenhaResolver = null;
+    resolver(null);
+  }
+}
+function responderSenhaPdf(event){
+  if (event) event.preventDefault();
+  if (!pdfSenhaResolver) return;
+  const input = document.getElementById("pdfPassword");
+  const msg = document.getElementById("pdfPasswordMsg");
+  const submit = document.getElementById("btnPdfPasswordSubmit");
+  const cancel = document.getElementById("btnPdfPasswordCancel");
+  let senha = input ? input.value : "";
+  if (!senha) {
+    if (msg) { msg.textContent = "Informe a senha do PDF."; msg.className = "err"; }
+    if (input) input.focus();
+    return;
+  }
+  if (input) { input.value = ""; input.disabled = true; }
+  if (submit) submit.disabled = true;
+  if (cancel) cancel.disabled = true;
+  if (msg) { msg.textContent = "Abrindo PDF…"; msg.className = "muted"; }
+  const resolver = pdfSenhaResolver;
+  pdfSenhaResolver = null;
+  resolver(senha);
+  senha = "";
+}
+function cancelarSenhaPdf(){
+  if (!pdfSenhaResolver) return;
+  const input = document.getElementById("pdfPassword");
+  const msg = document.getElementById("pdfPasswordMsg");
+  const form = document.getElementById("pdfPasswordForm");
+  const submit = document.getElementById("btnPdfPasswordSubmit");
+  const cancel = document.getElementById("btnPdfPasswordCancel");
+  const resolver = pdfSenhaResolver;
+  pdfSenhaResolver = null;
+  if (input) { input.value = ""; input.disabled = true; }
+  if (submit) submit.disabled = true;
+  if (cancel) cancel.disabled = true;
+  if (form) form.hidden = true;
+  if (msg) { msg.textContent = ""; msg.className = "muted"; }
+  resolver(null);
+}
+function exibirStatusPdf(html){
+  const box = document.getElementById("pdfStatus");
+  if (!box) return;
+  if (!html) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  box.innerHTML = html;
+}
+function exibirAlertasPdf(itens){
+  const ul = document.getElementById("pdfAlertas");
+  if (!ul) return;
+  ul.innerHTML = "";
+  (itens || []).forEach(item => {
+    const li = document.createElement("li");
+    li.className = item.nivel === "erro" ? "err" : item.nivel === "atencao" ? "warn" : "muted";
+    li.textContent = item.mensagem;
+    ul.appendChild(li);
+  });
+}
+function falhaImportacaoPdf(mensagem, avisos){
+  exibirStatusPdf('<p class="err"><b>PDF não importado.</b> ' + esc(mensagem) + '</p>');
+  exibirAlertasPdf(avisos || []);
+}
+function formularioNotaTemDados(){
+  if (["f_nr_nota", "f_folha", "f_nr_corretora"].some(id => document.getElementById(id).value.trim())) return true;
+  const corretora = document.getElementById("f_corretora").value.trim();
+  if (corretora && corretora.toLowerCase() !== "clear") return true;
+  const modo = document.getElementById("f_modo").value;
+  if (modo && modo !== "day_trade_futuros") return true;
+  const hoje = new Date().toISOString().slice(0,10);
+  const data = document.getElementById("f_data").value;
+  if (data && data !== hoje) return true;
+  if (Array.from(document.querySelectorAll("#gridResumo [data-r]")).some(el => el.value.trim())) return true;
+  return Array.from(document.querySelectorAll("#tLinhas tbody tr")).some(tr =>
+    ["mercadoria","qtd","preco","valor","taxa"].some(c => {
+      const el = tr.querySelector('[data-c="' + c + '"]');
+      return !!(el && el.value.trim());
+    }));
+}
+function aplicarImportacaoPdf(resultado){
+  const dados = resultado.dadosGerais || {};
+  document.getElementById("f_nr_nota").value = dados.nr_nota || "";
+  document.getElementById("f_folha").value = dados.folha || "";
+  document.getElementById("f_data").value = dados.data_pregao || "";
+  document.getElementById("f_corretora").value = dados.corretora || "";
+  document.getElementById("f_nr_corretora").value = dados.nr_corretora || "";
+  document.getElementById("f_modo").value = resultado.modo || "";
+
+  const tb = document.querySelector("#tLinhas tbody");
+  tb.innerHTML = "";
+  const linhas = resultado.linhas || [];
+  if (linhas.length) linhas.forEach(l => addLinha(l));
+  else addLinha();
+
+  document.querySelectorAll("#gridResumo [data-r]").forEach(el => { el.value = ""; });
+  document.querySelectorAll("#gridResumo [data-rs]").forEach(el => { el.value = ""; });
+  const resumo = resultado.resumo || {};
+  Object.keys(resumo).forEach(chave => {
+    const item = resumo[chave];
+    const campo = document.querySelector('#gridResumo [data-r="' + chave + '"]');
+    const dc = document.querySelector('#gridResumo [data-rs="' + chave + '_dc"]');
+    if (campo) campo.value = item && item.valor ? item.valor : "";
+    if (dc) dc.value = item && item.dc ? item.dc : "";
+  });
+
+  const status = document.getElementById("notaStatus");
+  status.innerHTML = '<span class="warn">PDF importado — nota ainda NÃO salva. Confira os campos e clique em "Salvar nota no mês".</span>';
+  document.getElementById("alertasNota").innerHTML = "";
+}
+function renderResultadoPdf(resultado){
+  const c = resultado.contagem || {};
+  const resumo = resultado.resumo || {};
+  const preenchidosResumo = Object.keys(resumo).filter(k => resumo[k] && resumo[k].valor).length;
+  const cnpj = resultado.dadosGerais && resultado.dadosGerais.cnpj;
+  let html = '<p><b>PDF analisado localmente.</b> ' +
+    (c.paginas || 0) + ' página(s), ' + (resultado.linhas || []).length +
+    ' negociação(ões) reconhecida(s) e ' + preenchidosResumo + ' campo(s) do resumo preenchido(s).</p>';
+  if (cnpj) html += '<p class="muted">CNPJ da corretora: <b>' + esc(cnpj) + '</b> (informativo; não é gravado no formulário).</p>';
+  html += '<p class="warn"><b>Nada foi salvo automaticamente.</b> Revise os dados no formulário e clique em "Salvar nota no mês".</p>';
+  if (resultado.pendentes && resultado.pendentes.length) {
+    html += '<details><summary class="muted">Campos que precisam de conferência (' +
+      resultado.pendentes.length + ')</summary><ul>' +
+      resultado.pendentes.map(p => '<li>' + esc(p) + '</li>').join("") + '</ul></details>';
+  }
+  exibirStatusPdf(html);
+  exibirAlertasPdf(resultado.avisos || []);
+}
+async function importarPdf(file){
+  const btn = document.getElementById("btnImportPdf");
+  const rotulo = btn.textContent;
+  exibirAlertasPdf([]);
+  exibirStatusPdf('<p class="muted">Lendo o PDF somente neste navegador…</p>');
+  btn.disabled = true;
+  btn.textContent = "Lendo PDF…";
+  try {
+    if (!window.FiscalPdfImport) {
+      throw new Error("Módulo de importação de PDF não carregado. Recarregue a página.");
+    }
+    const layout = await window.FiscalPdfImport.lerPdf(file, {
+      solicitarSenha: solicitarSenhaPdf
+    });
+    const resultado = window.FiscalPdfImport.interpretarNota(layout);
+    if (!resultado.ok) {
+      const mensagens = (resultado.erros || []).map(e => e.mensagem).join(" ");
+      falhaImportacaoPdf(mensagens || "Não foi possível interpretar a nota.", resultado.avisos);
+      return;
+    }
+    if (formularioNotaTemDados()) {
+      const continuar = confirm("A importação vai substituir os dados não salvos do formulário. Continuar?");
+      if (!continuar) {
+        exibirStatusPdf('<p class="muted">Importação cancelada; o formulário não foi alterado.</p>');
+        exibirAlertasPdf([]);
+        return;
+      }
+    }
+    aplicarImportacaoPdf(resultado);
+    renderResultadoPdf(resultado);
+  } catch (error) {
+    if (error && error.code === "cancelado") {
+      exibirStatusPdf('<p class="muted">Importação cancelada; o formulário não foi alterado.</p>');
+      exibirAlertasPdf([]);
+    } else {
+      falhaImportacaoPdf((error && error.message) || "Falha ao ler o PDF.", []);
+    }
+  } finally {
+    limparSenhaPdf();
+    btn.disabled = false;
+    btn.textContent = rotulo;
+  }
 }
 
 /* ---------- apuração ---------- */
@@ -999,6 +1282,16 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnExportCsv").onclick = exportarCsv;
   document.getElementById("btnImport").onclick = () => document.getElementById("fileImport").click();
   document.getElementById("fileImport").onchange = e => { if (e.target.files[0]) importar(e.target.files[0]); e.target.value = ""; };
+  document.getElementById("btnImportPdf").onclick = () => document.getElementById("fileImportPdf").click();
+  document.getElementById("fileImportPdf").onchange = e => {
+    if (e.target.files[0]) importarPdf(e.target.files[0]);
+    e.target.value = "";
+  };
+  document.getElementById("pdfPasswordForm").addEventListener("submit", responderSenhaPdf);
+  document.getElementById("btnPdfPasswordCancel").addEventListener("click", cancelarSenhaPdf);
+  document.getElementById("pdfPassword").addEventListener("keydown", e => {
+    if (e.key === "Escape") { e.preventDefault(); cancelarSenhaPdf(); }
+  });
   document.getElementById("btnLimpar").onclick = () => {
     if (!confirm("APAGAR todos os dados fiscais deste navegador? Exporte um backup antes.")) return;
     state = { schema: SCHEMA, notas: [], lotes: [], comp: { comum_acum: 0 }, audit: [] };

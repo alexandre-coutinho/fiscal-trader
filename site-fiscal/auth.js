@@ -51,6 +51,11 @@
     if (retry) retry.hidden = !visible;
   }
 
+  function setLogoutVisible(visible) {
+    const box = $("authLogout");
+    if (box) box.hidden = !visible;
+  }
+
   function setBusy(busy, label) {
     state.busy = busy;
     const form = $("loginForm");
@@ -84,6 +89,7 @@
     const pass = $("authPassword");
     if (pass) pass.value = "";
     setRetryVisible(false);
+    setLogoutVisible(false);
     message(text || "", kind || "muted");
     setBusy(false);
   }
@@ -99,6 +105,7 @@
     const user = $("authUser");
     if (user) user.hidden = true;
     setRetryVisible(true);
+    setLogoutVisible(false);
     message(reason, "err");
     setBusy(false);
   }
@@ -115,6 +122,7 @@
     const user = $("authUser");
     if (user) user.hidden = true;
     setRetryVisible(true);
+    setLogoutVisible(false);
     message("Não foi possível validar seu acesso. Verifique a conexão e tente novamente.", "err");
     setBusy(false);
   }
@@ -125,7 +133,7 @@
     state.validated = true;
     setAppVisible(true);
     badge("Conectado", "conectado");
-    hint("Acesso autorizado.");
+    hint("");
     const form = $("loginForm");
     if (form) form.hidden = true;
     const userBox = $("authUser");
@@ -133,7 +141,8 @@
     const emailShow = $("authEmailShow");
     if (emailShow) emailShow.textContent = (user && user.email) || "(conta autenticada)";
     setRetryVisible(false);
-    message("Acesso autorizado.", "ok");
+    setLogoutVisible(true);
+    message("", "muted");
     setBusy(false);
   }
 
@@ -243,6 +252,7 @@
     if (user) user.hidden = true;
     const pass = $("authPassword");
     if (pass) pass.value = "";
+    setLogoutVisible(false);
     message("Sessão encerrada.", "ok");
 
     try {
