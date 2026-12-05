@@ -423,6 +423,69 @@ test("não sugere modalidade para carteira mista", () => {
   assert.equal(resultado.modo, null);
 });
 
+test("reconhece os 21 campos do resumo e separa Outros, IRRF operacional e Conta Investimento", () => {
+  const itens = [
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("Venda disponivel", 30, 500), item("Compra disponivel", 150, 500),
+    item("Venda Opcoes", 270, 500), item("Compra Opcoes", 390, 500),
+    item("Valor dos negocios", 510, 500),
+    item("0,01", 30, 485), item("0,02", 150, 485), item("0,03", 270, 485),
+    item("0,04", 390, 485), item("0,05", 510, 485), item("D", 560, 485),
+    item("IRRF", 30, 460), item("IRRF Day Trade (proj.)", 150, 460),
+    item("Taxa operacional", 270, 460), item("Taxa registro BM&F", 390, 460),
+    item("Taxas BM&F (emol+f.gar)", 510, 460),
+    item("0,06", 30, 445), item("0,07", 150, 445), item("0,08", 270, 445),
+    item("0,09", 390, 445), item("0,10", 510, 445),
+    item("Outros Custos", 30, 420), item("Impostos", 150, 420),
+    item("Ajuste de posicao", 270, 420), item("Ajuste day trade", 390, 420),
+    item("Total de custos operacionais", 510, 420),
+    item("0,11", 30, 405), item("0,12", 150, 405), item("0,13", 270, 405),
+    item("0,14", 390, 405), item("0,15", 510, 405),
+    item("Outros", 30, 380), item("IRRF operacional", 130, 380),
+    item("Total Conta Investimento", 230, 380), item("Total Conta Normal", 330, 380),
+    item("Total liquido (#)", 430, 380), item("Total liquido da nota", 530, 380),
+    item("0,16", 30, 365), item("0,17", 130, 365), item("0,18", 230, 365),
+    item("0,19", 330, 365), item("D", 370, 365),
+    item("0,20", 430, 365), item("C", 470, 365),
+    item("0,21", 530, 365), item("D", 570, 365),
+    item("B3 OUTROS CUSTOS EXPLICATIVOS 9,99", 30, 350, 300)
+  ];
+  const resultado = pdf.interpretarNota(layout([itens]));
+  assert.equal(Object.keys(resultado.resumo).length, 21);
+  assert.deepEqual(
+    resultado.resumo.outros,
+    { valor: "0,16", dc: null, rotulo: "Outros" }
+  );
+  assert.deepEqual(
+    resultado.resumo.irrf_operacional,
+    { valor: "0,17", dc: null, rotulo: "IRRF operacional" }
+  );
+  assert.deepEqual(
+    resultado.resumo.total_conta_investimento,
+    { valor: "0,18", dc: null, rotulo: "Total Conta Investimento" }
+  );
+  assert.equal(resultado.resumo.outros_custos.valor, "0,11");
+  assert.equal(resultado.resumo.irrf.valor, "0,06");
+  assert.equal(resultado.resumo.irrf_dt.valor, "0,07");
+  assert.equal(resultado.resumo.total_conta_normal.valor, "0,19");
+  assert.equal(resultado.resumo.total_conta_normal.dc, "D");
+  assert.equal(resultado.resumo.total_conferencia.valor, "0,20");
+  assert.equal(resultado.resumo.total_conferencia.dc, "C");
+  assert.equal(resultado.resumo.total_liquido.valor, "0,21");
+  assert.equal(resultado.resumo.total_liquido.dc, "D");
+  assert.deepEqual(
+    Object.keys(resultado.resumo),
+    [
+      "venda_disp", "compra_disp", "venda_opc", "compra_opc",
+      "valor_negocios", "irrf", "irrf_dt", "taxa_operacional",
+      "taxa_registro", "taxas_bmf", "outros_custos", "impostos",
+      "ajuste_posicao", "ajuste_dt", "total_custos", "outros",
+      "irrf_operacional", "total_conta_investimento", "total_conta_normal",
+      "total_conferencia", "total_liquido"
+    ]
+  );
+});
+
 test("não escolhe Total de custos operacionais quando há dois valores na célula", () => {
   const itens = [
     item("NOTA DE NEGOCIACAO", 230, 760),

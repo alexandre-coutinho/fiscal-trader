@@ -815,24 +815,27 @@
   /* ---------------- resumo financeiro ---------------- */
 
   const CAMPOS_RESUMO = [
-    { chave: "total_liquido", rotulo: "TOTAL LIQUIDO DA NOTA", texto: "Total líquido da nota", dc: true },
-    { chave: "total_conferencia", rotulo: "TOTAL LIQUIDO", texto: "Total líquido (#)", dc: true, excluir: /DA NOTA/ },
-    { chave: "total_conta_normal", rotulo: "TOTAL CONTA NORMAL", texto: "Total conta normal", dc: true },
-    { chave: "total_custos", rotulos: ["TOTAL DE CUSTOS OPERACIONAIS", "TOTAL CUSTOS OPERACIONAIS"], rotulo: "TOTAL DE CUSTOS OPERACIONAIS", texto: "Total de custos operacionais" },
     { chave: "venda_disp", rotulos: ["VENDA DISPONIVEL", "VENDAS DISPONIVEIS"], rotulo: "VENDA DISPONIVEL", texto: "Venda disponível" },
     { chave: "compra_disp", rotulos: ["COMPRA DISPONIVEL", "COMPRAS DISPONIVEIS"], rotulo: "COMPRA DISPONIVEL", texto: "Compra disponível" },
     { chave: "venda_opc", rotulos: ["VENDA OPCOES", "VENDA OPCAO", "VENDAS OPCOES"], rotulo: "VENDA OPCOES", texto: "Venda opções" },
     { chave: "compra_opc", rotulos: ["COMPRA OPCOES", "COMPRA OPCAO", "COMPRAS OPCOES"], rotulo: "COMPRA OPCOES", texto: "Compra opções" },
     { chave: "valor_negocios", rotulo: "VALOR DOS NEGOCIOS", texto: "Valor dos negócios", dc: true },
-    { chave: "irrf_dt", rotulo: "IRRF DAY TRADE", texto: "IRRF day trade (proj.)" },
     { chave: "irrf", rotulo: "IRRF", texto: "IRRF", excluir: /DAY TRADE|OPERACIONAL/ },
+    { chave: "irrf_dt", rotulo: "IRRF DAY TRADE", texto: "IRRF day trade (proj.)" },
     { chave: "taxa_operacional", rotulo: "TAXA OPERACIONAL", texto: "Taxa operacional" },
     { chave: "taxa_registro", rotulos: ["TAXA DE REGISTRO BM&F", "TAXA REGISTRO BM&F"], rotulo: "TAXA DE REGISTRO BM&F", texto: "Taxa registro BM&F" },
     { chave: "taxas_bmf", rotulos: ["TAXAS BM&F", "TAXA BM&F"], rotulo: "TAXAS BM&F", texto: "Taxas BM&F" },
-    { chave: "outros_custos", rotulo: "OUTROS CUSTOS", texto: "Outros custos" },
+    { chave: "outros_custos", rotulo: "OUTROS CUSTOS", texto: "Outros custos", inicioCelula: true },
     { chave: "impostos", rotulo: "IMPOSTOS", texto: "Impostos" },
     { chave: "ajuste_posicao", rotulo: "AJUSTE DE POSICAO", texto: "Ajuste de posição" },
-    { chave: "ajuste_dt", rotulo: "AJUSTE DAY TRADE", texto: "Ajuste day trade" }
+    { chave: "ajuste_dt", rotulo: "AJUSTE DAY TRADE", texto: "Ajuste day trade" },
+    { chave: "total_custos", rotulos: ["TOTAL DE CUSTOS OPERACIONAIS", "TOTAL CUSTOS OPERACIONAIS"], rotulo: "TOTAL DE CUSTOS OPERACIONAIS", texto: "Total de custos operacionais" },
+    { chave: "outros", rotulo: "OUTROS", texto: "Outros", excluir: /^CUSTOS\b/, inicioCelula: true },
+    { chave: "irrf_operacional", rotulo: "IRRF OPERACIONAL", texto: "IRRF operacional" },
+    { chave: "total_conta_investimento", rotulo: "TOTAL CONTA INVESTIMENTO", texto: "Total Conta Investimento" },
+    { chave: "total_conta_normal", rotulo: "TOTAL CONTA NORMAL", texto: "Total conta normal", dc: true },
+    { chave: "total_conferencia", rotulo: "TOTAL LIQUIDO", texto: "Total líquido (#)", dc: true, excluir: /DA NOTA/ },
+    { chave: "total_liquido", rotulo: "TOTAL LIQUIDO DA NOTA", texto: "Total líquido da nota", dc: true }
   ];
 
   const ROTULOS_FORTES_RESUMO = [
@@ -842,19 +845,35 @@
     "TOTAL DE CUSTOS OPERACIONAIS"
   ];
 
+  const MARCADORES_FIM_RESUMO = /\b(B3|BM&FBOVESPA|OUVIDORIA|SAC|WWW\.|CEP|CAPITAIS E REGIOES)\b/;
+
   function localizarBlocoResumo(linhas) {
+    let inicio = -1;
     for (let i = 0; i < linhas.length; i++) {
       if (/\bRESUMO\s+FINANCEIRO\b/.test(linhas[i].normalizado)) {
-        return { inicio: i + 1, fim: linhas.length };
+        inicio = i + 1;
+        break;
       }
     }
-    for (let i = 0; i < linhas.length; i++) {
-      const texto = linhas[i].normalizado;
-      if (ROTULOS_FORTES_RESUMO.some(function (rotulo) { return texto.includes(rotulo); })) {
-        return { inicio: i, fim: linhas.length };
+    if (inicio < 0) {
+      for (let i = 0; i < linhas.length; i++) {
+        const texto = linhas[i].normalizado;
+        if (ROTULOS_FORTES_RESUMO.some(function (rotulo) { return texto.includes(rotulo); })) {
+          inicio = i;
+          break;
+        }
       }
     }
-    return null;
+    if (inicio < 0) return null;
+
+    let fim = linhas.length;
+    for (let i = inicio; i < linhas.length; i++) {
+      if (MARCADORES_FIM_RESUMO.test(linhas[i].normalizado)) {
+        fim = i;
+        break;
+      }
+    }
+    return { inicio: inicio, fim: fim };
   }
 
   function inicioResumo(linhas) {
@@ -881,6 +900,16 @@
         if (!combina) continue;
         const primeiro = linha.tokens[i];
         const ultimo = linha.tokens[i + palavras.length - 1];
+        if (campo.inicioCelula) {
+          const anterior = linha.tokens[i - 1];
+          if (anterior) {
+            const gapAnterior = primeiro.x - (anterior.x + anterior.largura);
+            if (gapAnterior <= 12 &&
+                anterior.normalizado !== "+" && anterior.normalizado !== "-") {
+              continue;
+            }
+          }
+        }
         const proximo = linha.tokens[i + palavras.length];
         const gapProximo = proximo ? proximo.x - (ultimo.x + ultimo.largura) : Infinity;
         const mesmaCelula = gapProximo <= 12;
@@ -1005,11 +1034,6 @@
     return diferentes;
   }
 
-  const ROTULOS_LIMITE_RESUMO = [
-    { chave: "__limite", rotulo: "TOTAL CONTA INVESTIMENTO", texto: "" },
-    { chave: "__limite", rotulo: "IRRF OPERACIONAL", texto: "" }
-  ];
-
   function ocorrenciasComFaixas(linhas, bloco) {
     const bandas = [];
     const porCampo = {};
@@ -1041,14 +1065,9 @@
       }
     }
 
+    // Todos os campos do resumo também delimitam as faixas geométricas.
+    // Rótulos de campo não são adicionados novamente como limites.
     for (const campo of CAMPOS_RESUMO) {
-      for (const linha of bloco) {
-        for (const ocorrencia of ocorrenciasRotulo(linha, campo)) {
-          adicionar(campo, ocorrencia);
-        }
-      }
-    }
-    for (const campo of ROTULOS_LIMITE_RESUMO) {
       for (const linha of bloco) {
         for (const ocorrencia of ocorrenciasRotulo(linha, campo)) {
           adicionar(campo, ocorrencia);
@@ -1057,15 +1076,15 @@
     }
 
     for (const banda of bandas) {
-      banda.itens.sort(function (a, b) { return a.xCentro - b.xCentro; });
+      banda.itens.sort(function (a, b) { return a.xIni - b.xIni; });
       for (let i = 0; i < banda.itens.length; i++) {
         const anterior = banda.itens[i - 1];
         const proximo = banda.itens[i + 1];
         banda.itens[i].xEsq = anterior
-          ? (anterior.xCentro + banda.itens[i].xCentro) / 2
+          ? (anterior.xIni + banda.itens[i].xIni) / 2
           : -Infinity;
         banda.itens[i].xDir = proximo
-          ? (banda.itens[i].xCentro + proximo.xCentro) / 2
+          ? (banda.itens[i].xIni + proximo.xIni) / 2
           : Infinity;
       }
     }

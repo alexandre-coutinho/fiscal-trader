@@ -77,6 +77,54 @@ def test_secao_acesso_remove_mensagem_duplicada_e_logout_fica_por_ultimo() -> No
     )
 
 
+def test_resumo_formulario_tem_21_campos_na_ordem_da_nota() -> None:
+    html = _texto(INDEX)
+    inicio = html.index('<div class="grid" id="gridResumo">')
+    fim = html.index("</div>", inicio)
+    bloco = html[inicio:fim]
+    campos = re.findall(r'data-r="([^"]+)"', bloco)
+    assert campos == [
+        "venda_disp",
+        "compra_disp",
+        "venda_opc",
+        "compra_opc",
+        "valor_negocios",
+        "irrf",
+        "irrf_dt",
+        "taxa_operacional",
+        "taxa_registro",
+        "taxas_bmf",
+        "outros_custos",
+        "impostos",
+        "ajuste_posicao",
+        "ajuste_dt",
+        "total_custos",
+        "outros",
+        "irrf_operacional",
+        "total_conta_investimento",
+        "total_conta_normal",
+        "total_conferencia",
+        "total_liquido",
+    ]
+    assert len(campos) == len(set(campos)) == 21
+    assert '<label>Outros <input data-r="outros"' in html
+    assert '<label>IRRF operacional <input data-r="irrf_operacional"' in html
+    assert (
+        '<label>Total Conta Investimento <input data-r="total_conta_investimento"'
+        in html
+    )
+    for campo in ("outros", "irrf_operacional", "total_conta_investimento"):
+        assert f'data-rs="{campo}_dc"' not in html
+
+
+def test_resumo_persistencia_e_json_usam_o_objeto_resumo() -> None:
+    html = _texto(INDEX)
+    assert "resumo: { r, dc }" in html
+    assert "notas: state.notas" in html
+    assert "notas: s.notas || []" in html
+    assert "document.querySelectorAll(\"#gridResumo [data-r]\").forEach" in html
+
+
 def test_importacao_pdf_independente_do_backup_json() -> None:
     html = _texto(INDEX)
     assert 'id="btnImportPdf"' in html
