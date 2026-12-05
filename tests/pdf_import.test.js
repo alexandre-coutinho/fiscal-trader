@@ -288,6 +288,182 @@ test("lê resumo em colunas com rótulos acima dos valores", () => {
   );
 });
 
+test("associa a corretora emissora ao CNPJ e ignora a B3 no rodapé", () => {
+  const resultado = pdf.interpretarNota(layout([[
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("EXEMPLO CTVM S/A", 30, 740),
+    item("CNPJ: 11.222.333/0001-44", 500, 740),
+    item("B3 S.A. - BRASIL BOLSA BALCAO", 30, 100),
+    item("CNPJ: 33.444.555/0001-66", 500, 100)
+  ]]));
+  assert.equal(resultado.ok, true);
+  assert.equal(resultado.dadosGerais.corretora, "EXEMPLO CTVM S/A");
+  assert.equal(resultado.dadosGerais.cnpj, "11.222.333/0001-44");
+});
+
+test("não escolhe corretora sem CNPJ de evidência", () => {
+  const resultado = pdf.interpretarNota(layout([[
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("Nr. nota 000.002", 30, 700),
+    item("EXEMPLO CTVM S/A", 30, 740)
+  ]]));
+  assert.equal(resultado.dadosGerais.corretora, "");
+  assert.ok(resultado.avisos.some(a => a.campo === "Corretora" &&
+    a.mensagem.includes("CNPJ")));
+});
+
+test("não escolhe corretora quando duas instituições estão equidistantes do CNPJ", () => {
+  const resultado = pdf.interpretarNota(layout([[
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("Nr. nota 000.003", 30, 700),
+    item("EXEMPLO CTVM S/A", 30, 740),
+    item("OUTRA DTVM S/A", 30, 720),
+    item("CNPJ: 11.222.333/0001-44", 500, 730)
+  ]]));
+  assert.equal(resultado.dadosGerais.corretora, "");
+  assert.ok(resultado.avisos.some(a => a.campo === "Corretora" &&
+    a.mensagem.includes("Mais de uma instituição")));
+});
+
+test("lê campos gerais com rótulo e valor em linhas separadas", () => {
+  const resultado = pdf.interpretarNota(layout([[
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("Nr. nota", 30, 730),
+    item("Folha", 150, 730),
+    item("Data pregao", 250, 730),
+    item("Numero da corretora", 450, 730),
+    item("000.123", 30, 715),
+    item("2", 150, 715),
+    item("05/12/2026", 250, 715),
+    item("9-9", 450, 715)
+  ]]));
+  assert.equal(resultado.dadosGerais.nr_nota, "000.123");
+  assert.equal(resultado.dadosGerais.folha, "2");
+  assert.equal(resultado.dadosGerais.data_pregao, "2026-12-05");
+  assert.equal(resultado.dadosGerais.nr_corretora, "9-9");
+});
+
+test("associa valores alinhados à direita às quatro colunas de negociação", () => {
+  const itens = [
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("C/V", 30, 640, 25), item("Mercadoria", 60, 640, 60),
+    item("Vencimento", 150, 640, 60), item("Quantidade", 230, 640, 40),
+    item("Preco/Ajuste", 280, 640, 60), item("Tipo Negocio", 350, 640, 60),
+    item("Vlr de Operacao/Ajuste", 430, 640, 110), item("D/C", 550, 640, 25),
+    item("Taxa Operacional", 575, 640, 80)
+  ];
+  const negociacoes = [
+    ["C", "WDO F27", "04/01/2027", "1.111,00", "11,11", "D"],
+    ["C", "WIN Z26", "16/12/2026", "2.222,00", "22,22", "D"],
+    ["V", "WDO F27", "04/01/2027", "3.333,00", "33,33", "C"],
+    ["V", "WIN Z26", "16/12/2026", "4.444,00", "44,44", "C"]
+  ];
+  negociacoes.forEach((negociacao, indice) => {
+    const y = 620 - indice * 20;
+    itens.push(
+      item(negociacao[0], 30, y, 10),
+      item(negociacao[1], 60, y, 50),
+      item(negociacao[2], 150, y, 60),
+      item("1", 230, y, 8),
+      item(negociacao[3], 280, y, 50),
+      item("DAY TRADE", 350, y, 60),
+      item(negociacao[4], 500, y, 40),
+      item(negociacao[5], 550, y, 10),
+      item("0,00", 575, y, 30)
+    );
+  });
+
+  const resultado = pdf.interpretarNota(layout([itens]));
+  assert.equal(resultado.linhas.length, 4);
+  assert.deepEqual(
+    resultado.linhas.map(l => [l.valor, l.dc]),
+    [["11,11", "D"], ["22,22", "D"], ["33,33", "C"], ["44,44", "C"]]
+  );
+  assert.equal(resultado.linhas[0].preco, "1.111,00");
+  assert.equal(resultado.linhas[3].mercadoria, "WIN Z26");
+  assert.equal(resultado.modo, "day_trade_futuros");
+});
+
+function layoutComMercadorias(mercadorias) {
+  const itens = [
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("C/V", 30, 640, 25), item("Mercadoria", 60, 640, 60),
+    item("Vencimento", 150, 640, 60), item("Quantidade", 230, 640, 40),
+    item("Preco/Ajuste", 280, 640, 60), item("Tipo Negocio", 350, 640, 60),
+    item("Vlr de Operacao/Ajuste", 430, 640, 110), item("D/C", 550, 640, 25),
+    item("Taxa Operacional", 575, 640, 80)
+  ];
+  mercadorias.forEach((mercadoria, indice) => {
+    const y = 620 - indice * 20;
+    itens.push(
+      item("C", 30, y, 10), item(mercadoria, 60, y, 60),
+      item("04/01/2027", 150, y, 60), item("1", 230, y, 8),
+      item("1.000,00", 280, y, 50), item("DAY TRADE", 350, y, 60),
+      item("10,00", 430, y, 40), item("D", 550, y, 10),
+      item("0,00", 575, y, 30)
+    );
+  });
+  return layout([itens]);
+}
+
+test("não sugere ações à vista quando a modalidade é desconhecida", () => {
+  const resultado = pdf.interpretarNota(layoutComMercadorias(["ATIVO X"]));
+  assert.equal(resultado.modo, null);
+  assert.ok(resultado.avisos.some(a => a.campo === "Modo" &&
+    a.mensagem.includes("Não foi possível sugerir")));
+});
+
+test("sugere ações à vista apenas com tickers à vista identificados", () => {
+  const resultado = pdf.interpretarNota(layoutComMercadorias(["PETR4", "VALE3"]));
+  assert.equal(resultado.modo, "acoes_a_vista");
+});
+
+test("não sugere modalidade para carteira mista", () => {
+  const resultado = pdf.interpretarNota(layoutComMercadorias(["WDO F27", "PETR4"]));
+  assert.equal(resultado.modo, null);
+});
+
+test("não escolhe Total de custos operacionais quando há dois valores na célula", () => {
+  const itens = [
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("Venda disponivel", 30, 500), item("Compra disponivel", 150, 500),
+    item("Venda Opcoes", 270, 500), item("Compra Opcoes", 390, 500),
+    item("Valor dos negocios", 510, 500),
+    item("0,00", 30, 485), item("0,00", 150, 485), item("0,00", 270, 485),
+    item("0,00", 390, 485), item("1,00", 510, 485), item("D", 560, 485),
+    item("IRRF", 30, 460), item("IRRF Day Trade (proj.)", 150, 460),
+    item("Taxa operacional", 270, 460), item("Taxa registro BM&F", 390, 460),
+    item("Taxas BM&F (emol+f.gar)", 510, 460),
+    item("0,00", 30, 445), item("0,00", 150, 445), item("0,00", 270, 445),
+    item("0,11", 390, 445), item("0,22", 510, 445),
+    item("Outros Custos", 30, 420), item("Impostos", 150, 420),
+    item("Ajuste de posicao", 270, 420), item("Ajuste day trade", 390, 420),
+    item("Total de custos operacionais", 510, 420),
+    item("0,00", 30, 405), item("0,00", 150, 405), item("1,00", 270, 405),
+    item("D", 320, 405), item("0,00", 390, 405),
+    item("0,33", 510, 405), item("0,44", 540, 405)
+  ];
+  const resultado = pdf.interpretarNota(layout([itens]));
+  assert.equal(resultado.resumo.total_custos.valor, null);
+  assert.ok(resultado.avisos.some(a =>
+    a.campo === "Total de custos operacionais" &&
+    a.mensagem.includes("Mais de um valor")));
+});
+
+test("diagnóstico estrutural não expõe valores, nomes ou CNPJ", () => {
+  const layoutNota = notaSintetica();
+  const resultado = pdf.interpretarNota(layoutNota);
+  const diagnostico = pdf.diagnosticoEstrutural(layoutNota, resultado);
+  const json = JSON.stringify(diagnostico);
+  assert.equal(diagnostico.contemValores, false);
+  assert.ok(diagnostico.tabelaNegociacoes.colunas.some(c => c.chave === "valor"));
+  assert.ok(diagnostico.resumoFinanceiro.campos.some(c => c.campo === "Total líquido da nota" && c.valorAssociado));
+  assert.equal(json.includes("EXEMPLO CTVM"), false);
+  assert.equal(json.includes("11.222.333"), false);
+  assert.equal(json.includes("123456"), false);
+  assert.equal(json.includes("100,00"), false);
+});
+
 test("normaliza valores brasileiros sem inventar centavos", () => {
   assert.equal(pdf.normalizarValor("1.234,56"), "1.234,56");
   assert.equal(pdf.normalizarValor("1234.56"), "1.234,56");

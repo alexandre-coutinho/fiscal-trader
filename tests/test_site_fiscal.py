@@ -45,12 +45,15 @@ def test_cabecalho_tem_a_mesma_largura_do_conteudo_principal() -> None:
     assert html.index("<main>") > fim
 
 
-def test_rotulo_total_liquido_nao_quebra_e_tem_rolagem_local() -> None:
+def test_rotulo_total_liquido_nao_quebra_e_nao_tem_rolagem() -> None:
     html = _texto(INDEX)
     assert 'class="label-total-liquido"' in html
     assert 'class="rotulo-agora">Total líquido da nota (D/C) — base do DARF</span>' in html
-    assert "white-space:nowrap" in html
-    assert "overflow-x:auto" in html
+    assert ".label-total-liquido{grid-column:1/-1;min-width:0}" in html
+    assert ".rotulo-agora{display:block;white-space:nowrap;overflow:visible;" in html
+    assert "font-size:clamp(9px,2.3vw,12px)" in html
+    assert 'class="controle-total"' in html
+    assert "overflow-x:auto" not in html[html.index(".rotulo-agora"):html.index(".pdf-import-actions")]
 
 
 def test_secao_acesso_remove_mensagem_duplicada_e_logout_fica_por_ultimo() -> None:
@@ -79,6 +82,8 @@ def test_importacao_pdf_independente_do_backup_json() -> None:
     assert 'id="btnImportPdf"' in html
     assert 'id="fileImportPdf" accept="application/pdf,.pdf"' in html
     assert 'id="btnImport"' in html and 'id="fileImport"' in html
+    assert 'id="btnExportPdfDiagnostico"' in html
+    assert "Sem valores, PDF ou senha." in html
 
     pos_app = html.index('<div id="appContent"')
     pos_pdf = html.index('id="btnImportPdf"')
@@ -144,6 +149,8 @@ def test_pdf_import_usa_onpassword_e_limpa_referencias() -> None:
     assert "/^(VALOR|VLR)/" in js
     assert "localizarBlocoResumo" in js
     assert "ocorrenciasRotulo" in js
+    assert "diagnosticoEstrutural" in js
+    assert "contemValores: false" in js
     assert "vendor/pdfjs/legacy/build/pdf.min.js" in js
     assert "vendor/pdfjs/legacy/build/pdf.worker.min.js" in js
     assert 'localUrl("vendor/pdfjs/")' in js

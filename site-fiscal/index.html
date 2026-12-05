@@ -26,6 +26,7 @@ main{padding:8px 24px 60px;max-width:1080px;margin:0 auto}
 section{background:var(--panel);border:1px solid var(--border);
   border-radius:10px;padding:16px 18px;margin-top:18px}
 .grid{display:grid;gap:10px 14px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.grid > label{min-width:0}
 label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:3px}
 input,select,button,textarea{font:inherit;background:var(--panel2);
   color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px}
@@ -71,9 +72,14 @@ footer{max-width:1080px;margin:24px auto 0;padding:0 24px;font-size:12px;
   color:var(--muted);border-top:1px solid var(--border);padding-top:12px}
 footer a{color:var(--accent)}
 .separador{border-top:1px solid var(--border);margin-top:16px;padding-top:6px}
-.label-total-liquido{min-width:0}
-.rotulo-agora{display:block;max-width:100%;white-space:nowrap;overflow-x:auto;
-  overscroll-behavior-x:contain;scrollbar-width:thin}
+.label-total-liquido{grid-column:1/-1;min-width:0}
+.rotulo-agora{display:block;white-space:nowrap;overflow:visible;
+  font-size:clamp(9px,2.3vw,12px);line-height:1.4}
+.label-total-liquido .controle-total{display:flex;gap:6px;max-width:320px}
+.label-total-liquido .controle-total input{flex:1;min-width:0}
+.controle-dc{display:flex;gap:6px;min-width:0;max-width:100%}
+.controle-dc input{flex:1;min-width:0}
+.controle-dc select{flex:0 0 64px}
 .pdf-import-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .pdf-password{background:var(--panel2);border:1px solid var(--warn);border-radius:8px;
   padding:10px 12px;margin-top:10px}
@@ -158,6 +164,8 @@ footer a{color:var(--accent)}
     </form>
     <div id="pdfStatus" class="info" hidden role="status" aria-live="polite"></div>
     <ul id="pdfAlertas" class="alertas" aria-live="polite"></ul>
+    <p><button id="btnExportPdfDiagnostico" class="small ghost" type="button" hidden>Exportar diagnóstico estrutural</button>
+    <span class="muted">Sem valores, PDF ou senha.</span></p>
   </div>
 
   <div class="grid">
@@ -197,7 +205,7 @@ footer a{color:var(--accent)}
     <label>Venda opções <input data-r="venda_opc" placeholder="0,00"></label>
     <label>Compra opções <input data-r="compra_opc" placeholder="0,00"></label>
     <label>Valor dos negócios (D/C)
-      <span style="display:flex;gap:6px"><input data-r="valor_negocios" placeholder="10,00">
+      <span class="controle-dc"><input data-r="valor_negocios" placeholder="10,00">
       <select data-rs="valor_negocios_dc" style="max-width:64px"><option>D</option><option>C</option><option value="">—</option></select></span></label>
     <label>IRRF <input data-r="irrf" placeholder="0,00"></label>
     <label>IRRF day trade (proj.) <input data-r="irrf_dt" placeholder="0,00"></label>
@@ -210,14 +218,14 @@ footer a{color:var(--accent)}
     <label>Ajuste day trade <input data-r="ajuste_dt" placeholder="0,00"></label>
     <label>Total de custos operacionais <input data-r="total_custos" placeholder="2,00"></label>
     <label>Total conta normal (D/C)
-      <span style="display:flex;gap:6px"><input data-r="total_conta_normal" placeholder="10,00">
+      <span class="controle-dc"><input data-r="total_conta_normal" placeholder="10,00">
       <select data-rs="total_conta_normal_dc" style="max-width:64px"><option>D</option><option>C</option><option value="">—</option></select></span></label>
     <label>Total líquido (#) — só conferência
-      <span style="display:flex;gap:6px"><input data-r="total_conferencia" placeholder="5,00">
+      <span class="controle-dc"><input data-r="total_conferencia" placeholder="5,00">
       <select data-rs="total_conferencia_dc" style="max-width:64px"><option>C</option><option>D</option><option value="">—</option></select></span></label>
     <label class="label-total-liquido">
       <span class="rotulo-agora">Total líquido da nota (D/C) — base do DARF</span>
-      <span style="display:flex;gap:6px"><input data-r="total_liquido" placeholder="10,00">
+      <span class="controle-total"><input data-r="total_liquido" placeholder="10,00">
       <select data-rs="total_liquido_dc" style="max-width:64px"><option>D</option><option>C</option><option value="">—</option></select></span></label>
   </div>
 
@@ -627,6 +635,21 @@ function renderNotas(){
 
 /* ---------- importação de PDF (processamento local) ---------- */
 let pdfSenhaResolver = null;
+let ultimoDiagnosticoPdf = null;
+function limparDiagnosticoPdf(){
+  ultimoDiagnosticoPdf = null;
+  const botao = document.getElementById("btnExportPdfDiagnostico");
+  if (botao) botao.hidden = true;
+}
+function exportarDiagnosticoPdf(){
+  if (!ultimoDiagnosticoPdf) return;
+  const blob = new Blob([JSON.stringify(ultimoDiagnosticoPdf, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "diagnostico-pdf-fiscal.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
 function solicitarSenhaPdf(pedido){
   const form = document.getElementById("pdfPasswordForm");
   const input = document.getElementById("pdfPassword");
@@ -803,6 +826,7 @@ function renderResultadoPdf(resultado){
 async function importarPdf(file){
   const btn = document.getElementById("btnImportPdf");
   const rotulo = btn.textContent;
+  limparDiagnosticoPdf();
   exibirAlertasPdf([]);
   exibirStatusPdf('<p class="muted">Lendo o PDF somente neste navegador…</p>');
   btn.disabled = true;
@@ -815,6 +839,14 @@ async function importarPdf(file){
       solicitarSenha: solicitarSenhaPdf
     });
     const resultado = window.FiscalPdfImport.interpretarNota(layout);
+    if (typeof window.FiscalPdfImport.diagnosticoEstrutural === "function") {
+      try {
+        ultimoDiagnosticoPdf = window.FiscalPdfImport.diagnosticoEstrutural(layout, resultado);
+        document.getElementById("btnExportPdfDiagnostico").hidden = false;
+      } catch (_) {
+        limparDiagnosticoPdf();
+      }
+    }
     if (!resultado.ok) {
       const mensagens = (resultado.erros || []).map(e => e.mensagem).join(" ");
       falhaImportacaoPdf(mensagens || "Não foi possível interpretar a nota.", resultado.avisos);
@@ -1292,6 +1324,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("pdfPassword").addEventListener("keydown", e => {
     if (e.key === "Escape") { e.preventDefault(); cancelarSenhaPdf(); }
   });
+  document.getElementById("btnExportPdfDiagnostico").onclick = exportarDiagnosticoPdf;
   document.getElementById("btnLimpar").onclick = () => {
     if (!confirm("APAGAR todos os dados fiscais deste navegador? Exporte um backup antes.")) return;
     state = { schema: SCHEMA, notas: [], lotes: [], comp: { comum_acum: 0 }, audit: [] };
