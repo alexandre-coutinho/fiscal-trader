@@ -1,0 +1,22 @@
+== saude HTTP ==
+rest_v1_http=401
+104.18.38.10    nvdijjpgbuzacnnjqxbo.supabase.co
+172.64.149.246  nvdijjpgbuzacnnjqxbo.supabase.co
+
+== banco (read-only) ==
+conexao_destino: aws-0-sa-east-1.pooler.supabase.com 5432 postgres.nvdijjpgbuzacnnjqxbo postgres sslmode=require
+ref_conferido: nvdijjpgbuzacnnjqxbo
+servidor: ('postgres', 'postgres', '17.12', datetime.datetime(2026, 12, 4, 19, 53, 26, 535332, tzinfo=datetime.timezone.utc))
+ledger_existe: fiscal.schema_migrations
+ledger:
+  ('20261120120000', '20261120120000_fiscal_01_schema.sql', '2a1d07576a22b8f1b57dbac31459f7fc44ea3485b7b44f031d068ea3e0b094e8', datetime.datetime(2026, 11, 21, 15, 10, 56, 852941, tzinfo=datetime.timezone.utc))
+  ('20261120120100', '20261120120100_fiscal_02_rls.sql', '0565b1a2d5fc0a47a0eff603fcb9aef68352feae50a0de1f774906d3d8958287', datetime.datetime(2026, 11, 21, 15, 10, 56, 852941, tzinfo=datetime.timezone.utc))
+  ('20261120120200', '20261120120200_fiscal_03_storage.sql', 'fd610dd4a9f4056d93bad6b5ebb335b81974f45c11f83e14a65b1bf0f7736d54', datetime.datetime(2026, 11, 21, 15, 10, 56, 852941, tzinfo=datetime.timezone.utc))
+  ('20261120120300', '20261120120300_fiscal_04_credit_evidence.sql', '523d62a3f9d4dcbc5413ae4fd69959b0c6c14aed5edc59ac98f5d23953efd763', datetime.datetime(2026, 11, 21, 15, 10, 56, 852941, tzinfo=datetime.timezone.utc))
+  ('20261120120400', '20261120120400_fiscal_05_credit_invariants.sql', 'cc2209f9120feca6857a138466c2aee4f00491732244338fb3aee260eafa0759', datetime.datetime(2026, 11, 21, 15, 10, 56, 852941, tzinfo=datetime.timezone.utc))
+migration_06_no_ledger: False
+notes_existe: None
+trades_total: 0
+trades_side: []
+tax_rules: 0
+audit_log: 2

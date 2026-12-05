@@ -1,0 +1,25 @@
+== repositorio ==
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto
+== branch ==
+main
+== HEAD ==
+74c2fe773d3863c9a2782e5477da2a6b59fd3ea4
+74c2fe7 merge: integrar etapa 3 do nucleo fiscal (namespace fiscal + creditos)
+== status ==
+ M docs/PROPOSTA_SITE_FISCAL_RISCO.md
+?? docs/fiscal/MIGRATION_06.md
+?? docs/fiscal/RPC_CREATE_NOTE.md
+?? docs/fiscal/evidencias/
+?? fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql
+== SQL aprovado no Shared ==
+25c6635ba6d5d00ac36f7bd4de651c17026c0a38c3b7c873614cac73c8444a49  /home/openbot/OpenBot/Shared/fiscal-rpc-create-note-04dez2026/create_note.sql
+== SQL local ==
+25c6635ba6d5d00ac36f7bd4de651c17026c0a38c3b7c873614cac73c8444a49  docs/fiscal/evidencias/rpc-create-note-04dez2026/create_note.sql
+esperado: 25c6635ba6d5d00ac36f7bd4de651c17026c0a38c3b7c873614cac73c8444a49
+== migrations oficiais ==
+20261120120000_fiscal_01_schema.sql
+20261120120100_fiscal_02_rls.sql
+20261120120200_fiscal_03_storage.sql
+20261120120300_fiscal_04_credit_evidence.sql
+20261120120400_fiscal_05_credit_invariants.sql
+20261204150000_fiscal_06_notes.sql

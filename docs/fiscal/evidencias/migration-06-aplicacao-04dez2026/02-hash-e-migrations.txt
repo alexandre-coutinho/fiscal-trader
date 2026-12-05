@@ -1,0 +1,11 @@
+== hash do SQL aprovado ==
+f4dcae69531042ffb203c7888433506d73d629071c6089d49359f70f21f0f538  /home/openbot/OpenBot/Shared/fiscal-migration-06-rev2-04dez2026/fiscal_06_notes.sql
+f4dcae69531042ffb203c7888433506d73d629071c6089d49359f70f21f0f538  docs/fiscal/evidencias/migration-06-rev2-04dez2026/fiscal_06_notes.sql
+esperado: f4dcae69531042ffb203c7888433506d73d629071c6089d49359f70f21f0f538
+
+== migrations na pasta oficial antes da copia ==
+20261120120000_fiscal_01_schema.sql
+20261120120100_fiscal_02_rls.sql
+20261120120200_fiscal_03_storage.sql
+20261120120300_fiscal_04_credit_evidence.sql
+20261120120400_fiscal_05_credit_invariants.sql

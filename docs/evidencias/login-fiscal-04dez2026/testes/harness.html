@@ -1,0 +1,59 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Auth harness</title></head>
+<body>
+<header><span id="authBadge" class="badge local">Modo local</span></header>
+<section>
+  <p id="authHint"></p>
+  <form id="loginForm" novalidate>
+    <label>E-mail <input id="authEmail" type="email" autocomplete="username" required></label>
+    <label>Senha <input id="authPassword" type="password" autocomplete="current-password" required></label>
+    <button id="btnLogin" type="submit">Entrar</button>
+  </form>
+  <div id="authUser" hidden><p>Conectado como <b id="authEmailShow"></b></p><button id="btnLogout" type="button">Sair da conta</button></div>
+  <ul id="authMsg"></ul>
+</section>
+<script>
+  try {
+    const draft = { schema: "fiscal-site-v1", notas: [{ id: "draft-1", nr_nota: "000.000" }], lotes: [], comp: { comum_acum: 0 }, audit: [] };
+    if (!localStorage.getItem("fiscal-robosinais-v1")) localStorage.setItem("fiscal-robosinais-v1", JSON.stringify(draft));
+  } catch (e) {}
+  window.FISCAL_CONFIG = { supabaseUrl: "https://example.supabase.co", supabasePublishableKey: "sb_publishable_test_only" };
+  window.__mock = { calls: [], session: null, failLogin: location.search.includes('bad'), failLogout: location.search.includes('badlogout'), delay: location.search.includes('delay'), getError: location.search.includes('geterr'), initial: null };
+  try { window.__mock.initial = JSON.parse(localStorage.getItem("mock-session") || "null"); } catch (e) {}
+  window.__mock.session = window.__mock.initial;
+  window.supabase = {
+    createClient: function (url, key, opts) {
+      window.__mock.url = url; window.__mock.keyPrefix = String(key).slice(0, 14); window.__mock.opts = opts;
+      return {
+        auth: {
+          onAuthStateChange: function (cb) { window.__mock.cb = cb; return { data: { subscription: { unsubscribe: function(){} } } }; },
+          getSession: function () { return Promise.resolve(window.__mock.getError ? { data: { session: null }, error: { message: 'network' } } : { data: { session: window.__mock.session }, error: null }); },
+          signInWithPassword: function (args) {
+            window.__mock.calls.push({ method: "signInWithPassword", args: { email: args.email } });
+            if (window.__mock.failLogin) return Promise.resolve({ data: { session: null }, error: { message: "Invalid login credentials" } });
+            if (window.__mock.delay) {
+              return new Promise((resolve) => setTimeout(() => {
+                const s = { user: { email: args.email } };
+                window.__mock.session = s;
+                try { window.__mock.cb("SIGNED_IN", s); } catch (e) {}
+                resolve({ data: { session: s }, error: null });
+              }, 800));
+            }
+            const session = { user: { email: args.email } };
+            window.__mock.session = session;
+            try { window.__mock.cb("SIGNED_IN", session); } catch (e) {}
+            return Promise.resolve({ data: { session: session }, error: null });
+          },
+          signOut: function (opts) {
+            window.__mock.calls.push({ method: "signOut", scope: opts && opts.scope || null });
+            if (window.__mock.failLogout && (!opts || opts.scope !== "local")) return Promise.resolve({ error: { message: "network" } });
+            window.__mock.session = null;
+            try { window.__mock.cb("SIGNED_OUT", null); } catch (e) {}
+            return Promise.resolve({ error: null });
+          }
+        }
+      };
+    }
+  };
+</script>
+<script src="auth.js"></script>
+</body></html>

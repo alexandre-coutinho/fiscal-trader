@@ -1,0 +1,49 @@
+== repositorio ==
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto
+== branch ==
+main
+== HEAD ==
+74c2fe773d3863c9a2782e5477da2a6b59fd3ea4
+74c2fe7 merge: integrar etapa 3 do nucleo fiscal (namespace fiscal + creditos)
+== status ==
+ M docs/PROPOSTA_SITE_FISCAL_RISCO.md
+?? docs/fiscal/MIGRATION_06.md
+?? docs/fiscal/evidencias/
+== diff --stat ==
+ docs/PROPOSTA_SITE_FISCAL_RISCO.md | 127 +++++++++++++++++++++++--------------
+ 1 file changed, 81 insertions(+), 46 deletions(-)
+== nao rastreados ==
+docs/fiscal/MIGRATION_06.md
+docs/fiscal/evidencias/migration-06-04dez2026/diff-documental.md
+docs/fiscal/evidencias/migration-06-04dez2026/fiscal_06_notes.sql
+docs/fiscal/evidencias/migration-06-04dez2026/inventario.txt
+docs/fiscal/evidencias/migration-06-04dez2026/relatorio-seguranca.md
+docs/fiscal/evidencias/migration-06-04dez2026/testes-locais.txt
+docs/fiscal/evidencias/migration-06-04dez2026/testes/README.md
+docs/fiscal/evidencias/migration-06-04dez2026/testes/bootstrap06.sql
+docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_01.sql
+docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_cases.sql
+docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_inventory.sql
+docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_v2.sql
+docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/00-git-inicial.txt
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/00-git-inicial.txt
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/SHA256SUMS
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/correcoes.md
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/diff-documental.md
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/fiscal_06_notes.sql
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/hashes-rev2.txt
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/SHA256SUMS
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/MIGRATION_06.md
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/fiscal_06_notes.sql
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/inventario.txt
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/relatorio-seguranca.md
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/testes-locais.txt
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/inventario.txt
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/relatorio-seguranca.md
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes-locais.txt
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/README.md
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/bootstrap_rev2.sql
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_01.sql
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_cases.sql
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_inventory.sql
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_v2.sql

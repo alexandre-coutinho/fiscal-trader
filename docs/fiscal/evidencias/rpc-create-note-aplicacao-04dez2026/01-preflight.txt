@@ -1,0 +1,10 @@
+== saude ==
+rest_v1_http=401
+172.64.149.246  nvdijjpgbuzacnnjqxbo.supabase.co
+104.18.38.10    nvdijjpgbuzacnnjqxbo.supabase.co
+== banco (read-only) ==
+servidor: [('postgres', '17.12')]
+ledger: [('20261120120000', '2a1d07576a22b8f1b57dbac31459f7fc44ea3485b7b44f031d068ea3e0b094e8'), ('20261120120100', '0565b1a2d5fc0a47a0eff603fcb9aef68352feae50a0de1f774906d3d8958287'), ('20261120120200', 'fd610dd4a9f4056d93bad6b5ebb335b81974f45c11f83e14a65b1bf0f7736d54'), ('20261120120300', '523d62a3f9d4dcbc5413ae4fd69959b0c6c14aed5edc59ac98f5d23953efd763'), ('20261120120400', 'cc2209f9120feca6857a138466c2aee4f00491732244338fb3aee260eafa0759'), ('20261204150000', 'f4dcae69531042ffb203c7888433506d73d629071c6089d49359f70f21f0f538')]
+create_note_existe: [(None,)]
+funcoes_create_note: []
+contagens: [(0, 0, 0, 0, 0, 0)]

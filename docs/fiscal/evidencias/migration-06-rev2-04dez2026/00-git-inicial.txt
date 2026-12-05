@@ -1,0 +1,35 @@
+== repositorio ==
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto
+== branch ==
+main
+== HEAD ==
+74c2fe773d3863c9a2782e5477da2a6b59fd3ea4
+74c2fe7 merge: integrar etapa 3 do nucleo fiscal (namespace fiscal + creditos)
+== status ==
+ M docs/PROPOSTA_SITE_FISCAL_RISCO.md
+?? docs/fiscal/MIGRATION_06.md
+?? docs/fiscal/evidencias/
+== diff --stat ==
+ docs/PROPOSTA_SITE_FISCAL_RISCO.md | 127 +++++++++++++++++++++++--------------
+ 1 file changed, 81 insertions(+), 46 deletions(-)
+== nao rastreados ==
+docs/fiscal/MIGRATION_06.md
+docs/fiscal/evidencias/migration-06-04dez2026/diff-documental.md
+docs/fiscal/evidencias/migration-06-04dez2026/fiscal_06_notes.sql
+docs/fiscal/evidencias/migration-06-04dez2026/inventario.txt
+docs/fiscal/evidencias/migration-06-04dez2026/relatorio-seguranca.md
+docs/fiscal/evidencias/migration-06-04dez2026/testes-locais.txt
+docs/fiscal/evidencias/migration-06-04dez2026/testes/README.md
+docs/fiscal/evidencias/migration-06-04dez2026/testes/bootstrap06.sql
+docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_01.sql
+docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_cases.sql
+docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_inventory.sql
+docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_v2.sql
+docs/fiscal/evidencias/migration-06-rev2-04dez2026/00-git-inicial.txt
+== hashes da proposta rev1 ==
+1043c1ec5e726b558003c61e85fa9965c6fde2a7481f7f7f232a5b02bfe50a79  docs/fiscal/MIGRATION_06.md
+b3217f40d704e018698f3cb07c021b4675cd6f8f27b791c927ed75e67a950601  docs/fiscal/evidencias/migration-06-04dez2026/diff-documental.md
+c1486e76883a63737fc5d11e9a11f86b5bdf4ce0b682832aae1c5459d3fddce4  docs/fiscal/evidencias/migration-06-04dez2026/fiscal_06_notes.sql
+2faa504b10eca8f592a1b77f662796af020bbc3df3552ad67f5502a54ff894ed  docs/fiscal/evidencias/migration-06-04dez2026/inventario.txt
+6dae03c31a3810b1dab8f2a5d696913a6ab23abba5304643da253de8322b96b3  docs/fiscal/evidencias/migration-06-04dez2026/relatorio-seguranca.md
+3a8da539c83c5290ebf61ccb21e9511a3fae340340d1d7d453d2e3ac856813b8  docs/fiscal/evidencias/migration-06-04dez2026/testes-locais.txt

@@ -1,0 +1,14 @@
+== git depois da aplicacao ==
+ M docs/PROPOSTA_SITE_FISCAL_RISCO.md
+?? docs/fiscal/MIGRATION_06.md
+?? docs/fiscal/evidencias/
+?? fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql
+
+ M docs/PROPOSTA_SITE_FISCAL_RISCO.md
+?? docs/fiscal/MIGRATION_06.md
+?? docs/fiscal/evidencias/
+?? fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql
+
+== arquivo da migration ==
+-rw-rw-r-- 1 openbot openbot 32682 dez  4 16:54 fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql
+f4dcae69531042ffb203c7888433506d73d629071c6089d49359f70f21f0f538  fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql

@@ -1,0 +1,21 @@
+conexao: ok postgres postgres pg 17.12
+ignorada: 20261120120000 já aplicada
+ignorada: 20261120120100 já aplicada
+ignorada: 20261120120200 já aplicada
+ignorada: 20261120120300 já aplicada
+ignorada: 20261120120400 já aplicada
+aplicada: 20261204150000 84 comandos f4dcae695310
+tabelas_fiscal: 22
+tabelas_com_rls: 22
+grants_anon: 0
+bucket: ('fiscal-documents', False, 52428800)
+politicas_storage: 3
+indices_unicos: ['credit_movements_one_inclusion', 'credit_movements_one_reversal']
+triggers: ['accounts_audit', 'annual_statements_audit', 'audit_log_append_only', 'brokers_audit', 'corporate_actions_audit', 'credit_lots_audit', 'credit_lots_insert_guard', 'credit_lots_touch', 'credit_lots_update_guard', 'credit_movements_append_only', 'credit_movements_audit', 'credit_movements_guard', 'darfs_audit', 'document_imports_audit', 'documents_audit', 'monthly_assessments_audit', 'notes_append_only', 'notes_audit', 'notes_guard_insert', 'notes_guard_update', 'notes_lines_complete', 'notes_touch', 'position_adjustments_audit', 'settings_touch', 'trades_audit', 'trades_note_insert_guard', 'trades_note_link_guard', 'trades_touch']
+tabelas_sem_politica: ['schema_migrations']
+aviso: testes de RLS simulados com SET LOCAL ROLE e request.jwt.claims; não é JWT do Auth nem PostgREST
+rls_dono_ve_simulado: 1 rls_outro_ve_simulado: 0
+rls_anon_simulado: recusado InsufficientPrivilege
+trigger_utilizacao_pendente_simulado: recusado P0001
+credito_fluxo_simulado: ok
+auditoria_guarda_valor_simulado: False

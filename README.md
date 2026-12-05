@@ -1,28 +1,50 @@
 # Fiscal Trader
 
-Módulo Fiscal independente para registro, organização e apuração de operações de renda variável.
+Módulo Fiscal independente para registro, organização e apuração de operações de renda variável. Este repositório contém o núcleo Python, migrations e evidências do schema Supabase, testes e a interface web estática.
 
-Este repositório é público e o projeto destina-se ao uso operacional exclusivo do proprietário. O código-fonte e os arquivos estáticos hospedados no GitHub Pages são públicos; dados fiscais e documentos pessoais não devem ser versionados.
+O projeto foi extraído do Robô Trader Sinais B3 em 04/12/2026. A partir daqui, seu desenvolvimento é independente: o motor de sinais não é dependência do Fiscal e não faz parte deste repositório.
 
-## Estado da importação
+## Estrutura
 
-A exportação original de 04/12/2026 foi auditada e recebeu uma rodada de correções de empacotamento e testes. O pacote de integração resultante está sendo preparado para inclusão neste repositório. Até a conclusão dessa importação, este README não representa a presença de todo o módulo.
+- `src/fiscal/` — núcleo fiscal Python, créditos históricos e caminhos locais.
+- `src/robo_swing_trade_b3/` e `src/daytrade_swingtrade/` — shims de compatibilidade antigos, sem importação do motor de sinais.
+- `fiscal/supabase/migrations/` — migrations 01 a 07 do schema e da RPC `fiscal.create_note`.
+- `fiscal/scripts/` — execução controlada de migrations, verificação, backup/restauração e leitura de credenciais locais.
+- `docs/fiscal/` — arquitetura, banco, contratos, decisões e evidências de homologação/aplicação.
+- `site-fiscal/` — interface HTML/CSS/JavaScript e login Supabase Auth.
+- `tests/` — testes unitários, de integração simulada e de schema.
 
-## Arquitetura pretendida
+## Desenvolvimento local
 
-- **Interface web:** HTML, CSS e JavaScript estáticos em `site-fiscal/`.
-- **Núcleo:** Python em `src/fiscal/`.
-- **Banco e autenticação:** Supabase Auth, PostgreSQL, RLS, RPC e Storage.
-- **Hospedagem:** GitHub Pages para a interface estática, após implementação de barreira de acesso compatível com uso exclusivo.
+Requer Python 3.12 ou superior. Instale as dependências e execute os testes:
 
-## Segurança e estado da aplicação
+```bash
+python -m venv .venv
+# Linux/macOS
+. .venv/bin/activate
+# Windows (PowerShell)
+.\.venv\Scripts\Activate.ps1
 
-A interface originalmente exportada usa Supabase apenas para autenticação. Notas, operações e cálculos permanecem em `localStorage`; não há sincronização com as tabelas nem chamada à RPC `fiscal.create_note`. O login atual apenas identifica a conta e não bloqueia a interface para visitantes não autenticados.
+pip install -e '.[dev,ops]'
+python -m pytest -q -rs
+```
 
-**Não publicar o GitHub Pages nem inserir dados reais até que a autenticação seja uma barreira efetiva de acesso à interface e que a integração com o Supabase seja validada.**
+A suíte usa PostgreSQL/parser somente nos testes que os exigem. Sem os extras instalados, esses testes serão marcados como ignorados pelo `pytest`. Testes de permissão `0600` e de link simbólico dependem de recursos POSIX: no Windows, as verificações equivalentes são condicionais e o motivo do skip é explícito.
 
-Nunca versionar senhas, tokens, `service_role`, chaves secretas, documentos fiscais, backups ou dados financeiros reais. A chave `publishable` pode estar no frontend somente com RLS, grants e políticas adequadas.
+## Supabase
 
-## Desenvolvimento
+A aplicação web usa apenas a URL do projeto e a chave `publishable` pública em `site-fiscal/config.js`. Nunca coloque `service_role`, `sb_secret`, senha de banco ou credencial administrativa no navegador ou neste repositório. A segurança dos dados depende de Supabase Auth, RLS, grants e políticas de Storage; a chave publicável não substitui esses controles.
 
-Requisitos esperados: Python 3.12 ou superior. Após a importação do pacote, consulte `pyproject.toml`, `DEPENDENCIAS.md` e os testes em `tests/` para instruções completas.
+As migrations 01–07 e a RPC `fiscal.create_note` foram aplicadas e verificadas no projeto documentado em `docs/fiscal/evidencias/` em 04/12/2026. Em especial, o cabeçalho da migration 07 preserva literalmente o aviso de candidato da versão originalmente revisada; o relatório de aplicação da mesma data registra que ela foi aplicada e verificada. O SQL é mantido byte a byte para preservar o checksum registrado no ledger. Não reaplique migrations no projeto existente sem verificar o ledger e o estado remoto.
+
+**Estado atual da interface:** o Supabase é usado apenas para autenticação. Notas, operações e cálculos continuam no `localStorage` deste navegador; ainda não existe sincronização com as tabelas ou chamada à RPC `fiscal.create_note`. O login atual identifica a conta, mas ainda não bloqueia a interface para visitantes não autenticados.
+
+## GitHub Pages
+
+O diretório publicado da interface é `site-fiscal/`. O workflow manual em `.github/workflows/pages.yml` publica apenas esse diretório; o restante do repositório não é copiado para o site. O site é público como arquivo estático. Não execute o workflow até que o controle de acesso para uso exclusivo do operador seja concluído. O login atual não é uma barreira de acesso à interface.
+
+## Dados e segredos
+
+Dados fiscais pessoais, documentos, backups e arquivos locais de credenciais não pertencem ao Git. `.env` e `.env.local` são ignorados; use `fiscal/.env.example` somente como modelo. O `config.js` do frontend contém configuração publicável, nunca uma chave secreta.
+
+O fixture `tests/fixtures/creditos-2019.json` é **sintético**: valores, datas e operações foram inventados exclusivamente para os testes e não correspondem a declaração ou relato real. Nenhum valor financeiro real é usado na suíte.

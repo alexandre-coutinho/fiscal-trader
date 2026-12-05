@@ -1,0 +1,4 @@
+3cf5aae49a3063cfdca09c4f08add633a9eea1b014867de0790febf6e68532c8  site-fiscal/index.html
+1ed5987ebaef55addb543d3ce2ef4d292f5b30d42485c1892c93a84ab9073aa0  site-fiscal/auth.js
+3176f1da95a43ba83cbe5bcfebaedc629390eaeb4f6960f82030af3cd916122b  site-fiscal/config.js
+41d8bb734a812c41b876a55beb410fe817b5f3910effa2c0cae5199efdd1e474  site-fiscal/vendor/supabase-js-2.120.0.js

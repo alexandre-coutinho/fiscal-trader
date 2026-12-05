@@ -1,0 +1,13 @@
+backup: /home/openbot/OpenBot/Agents/agent-48c57212-9a10-4d77-b8a6-34caf7b0a007/backups/fiscal-pre06-04dez2026/nvdijjpgbuzacnnjqxbo-pre-migration-06.dump
+bytes: 498916
+sha256: 0a1d46a9e413f4d94d22c792a3d5b2aa0f0249d278ff2c3e440d56538dafdac5
+modo: 0o600
+pg_dump_stderr: (vazio)
+
+== verificacao do backup ==
+arquivo: /home/openbot/OpenBot/Agents/agent-48c57212-9a10-4d77-b8a6-34caf7b0a007/backups/fiscal-pre06-04dez2026/nvdijjpgbuzacnnjqxbo-pre-migration-06.dump
+bytes: 498916
+sha256: 0a1d46a9e413f4d94d22c792a3d5b2aa0f0249d278ff2c3e440d56538dafdac5
+toc_entries: 849
+restore_teste: PostgreSQL 17.12 local, schema=fiscal, rc=0, erros=0
+restore_estado: tabelas=21 ledger=5 trades=0 audit_log=2 notes_existe=f politicas=48 triggers=20

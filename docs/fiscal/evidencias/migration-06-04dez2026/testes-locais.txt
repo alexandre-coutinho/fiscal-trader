@@ -1,0 +1,102 @@
+== bootstrap + migrations 01-05 + 06 ==
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:555: NOTA:  gatilho "credit_movements_append_only" para relação "fiscal.credit_movements" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:560: NOTA:  gatilho "audit_log_append_only" para relação "fiscal.audit_log" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:565: NOTA:  gatilho "settings_touch" para relação "fiscal.settings" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:570: NOTA:  gatilho "brokers_audit" para relação "fiscal.brokers" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:575: NOTA:  gatilho "accounts_audit" para relação "fiscal.accounts" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:580: NOTA:  gatilho "documents_audit" para relação "fiscal.documents" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:585: NOTA:  gatilho "document_imports_audit" para relação "fiscal.document_imports" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:590: NOTA:  gatilho "trades_audit" para relação "fiscal.trades" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:595: NOTA:  gatilho "trades_touch" para relação "fiscal.trades" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:600: NOTA:  gatilho "corporate_actions_audit" para relação "fiscal.corporate_actions" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:605: NOTA:  gatilho "position_adjustments_audit" para relação "fiscal.position_adjustments" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:610: NOTA:  gatilho "credit_lots_audit" para relação "fiscal.credit_lots" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:615: NOTA:  gatilho "credit_movements_audit" para relação "fiscal.credit_movements" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:620: NOTA:  gatilho "monthly_assessments_audit" para relação "fiscal.monthly_assessments" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:625: NOTA:  gatilho "darfs_audit" para relação "fiscal.darfs" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql:630: NOTA:  gatilho "annual_statements_audit" para relação "fiscal.annual_statements" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120300_fiscal_04_credit_evidence.sql:13: NOTA:  restrição "credit_lots_month_requires_year" da relação "credit_lots" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120300_fiscal_04_credit_evidence.sql:23: NOTA:  restrição "credit_lots_homologated_evidence" da relação "credit_lots" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120400_fiscal_05_credit_invariants.sql:257: NOTA:  gatilho "credit_lots_insert_guard" para relação "fiscal.credit_lots" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120400_fiscal_05_credit_invariants.sql:262: NOTA:  gatilho "credit_lots_update_guard" para relação "fiscal.credit_lots" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120400_fiscal_05_credit_invariants.sql:267: NOTA:  gatilho "credit_lots_touch" para relação "fiscal.credit_lots" não existe, ignorando
+psql:/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/supabase/migrations/20261120120400_fiscal_05_credit_invariants.sql:272: NOTA:  gatilho "credit_movements_guard" para relação "fiscal.credit_movements" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:166: NOTA:  restrição "trades_note_fk" da relação "trades" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:171: NOTA:  restrição "trades_note_link" da relação "trades" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:176: NOTA:  restrição "trades_line_positive" da relação "trades" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:181: NOTA:  restrição "trades_direction_valid" da relação "trades" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:186: NOTA:  restrição "trades_direction_side" da relação "trades" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:193: NOTA:  restrição "trades_note_direction" da relação "trades" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:208: NOTA:  restrição "instruments_expiry_derivative" da relação "instruments" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:564: NOTA:  gatilho "notes_guard_insert" para relação "fiscal.notes" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:569: NOTA:  gatilho "notes_guard_update" para relação "fiscal.notes" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:574: NOTA:  gatilho "notes_touch" para relação "fiscal.notes" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:579: NOTA:  gatilho "notes_audit" para relação "fiscal.notes" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:584: NOTA:  gatilho "notes_append_only" para relação "fiscal.notes" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:589: NOTA:  gatilho "notes_lines_complete" para relação "fiscal.notes" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:595: NOTA:  gatilho "trades_note_insert_guard" para relação "fiscal.trades" não existe, ignorando
+psql:/tmp/opencode/fiscal_06_notes.sql:600: NOTA:  gatilho "trades_note_link_guard" para relação "fiscal.trades" não existe, ignorando
+06 aplicada
+
+== T01 fixture: nota + linha ==
+                  id                  | version | status  |                          content_sha256                          | bytes 
+--------------------------------------+---------+---------+------------------------------------------------------------------+-------
+ 5ef31842-eb3a-48b0-bde2-42f3542fa8be |       1 | lancada | fc99be1f4adebc9896cc8c03b2ad77f77060373a38df5d3cf4c7f4986799ecbd |   574
+(1 linha)
+
+ trades 
+--------
+      1
+(1 linha)
+
+
+== casos de recusa ==
+psql:/tmp/opencode/test06_cases.sql:73: NOTA:  T01 OK: client_id repetido recusado
+psql:/tmp/opencode/test06_cases.sql:90: NOTA:  T02 OK: conteúdo idêntico recusado
+psql:/tmp/opencode/test06_cases.sql:108: NOTA:  T03 OK: nota duplicada recusada
+psql:/tmp/opencode/test06_cases.sql:140: NOTA:  T04 OK: hash recalculado pelo banco
+psql:/tmp/opencode/test06_cases.sql:150: NOTA:  T05 OK: hash canônico
+psql:/tmp/opencode/test06_cases.sql:169: NOTA:  T06 OK: chave de dado pessoal recusada (O conteúdo da nota não pode conter chave de dado pessoal.)
+psql:/tmp/opencode/test06_cases.sql:187: NOTA:  T07 OK: data futura recusada (Data do pregão não pode ser futura.)
+psql:/tmp/opencode/test06_cases.sql:205: NOTA:  T08 OK: resumo divergente recusado (Resumo do conteúdo não confere com as colunas da nota.)
+psql:/tmp/opencode/test06_cases.sql:225: NOTA:  T09 OK: nota sem linhas recusada (Nota 9deca6ce-41c9-49a4-bb87-b5208dc35aea tem 1 linha(s) no conteúdo e 0 em trades.)
+psql:/tmp/opencode/test06_cases.sql:237: NOTA:  T10 OK: alteração de conteúdo recusada (Nota lançada é imutável; corrija com uma nova versão.)
+psql:/tmp/opencode/test06_cases.sql:249: NOTA:  T11 OK: exclusão recusada (Tabela fiscal.notes é append-only; use um novo movimento.)
+psql:/tmp/opencode/test06_cases.sql:261: NOTA:  T12 OK: linha de nota imutável (Linha de nota é imutável; corrija com uma nova versão da nota.)
+psql:/tmp/opencode/test06_cases.sql:279: NOTA:  T13 OK: direção incoerente recusada
+psql:/tmp/opencode/test06_cases.sql:294: NOTA:  T14 OK: auditoria redigida (changed={})
+
+== substituicao, RLS e isolamento ==
+ version |   status    | hash_mudou 
+---------+-------------+------------
+       1 | substituida | f
+       2 | lancada     | t
+(2 linhas)
+
+  status_v1  | versao_v1 | net_v1 
+-------------+-----------+--------
+ substituida |         1 | -10.00
+(1 linha)
+
+psql:/tmp/opencode/test06_v2.sql:78: NOTA:  T16 OK: versão fora de sequência recusada (A correção precisa incrementar a versão em 1.)
+psql:/tmp/opencode/test06_v2.sql:102: NOTA:  T17 OK: correção idêntica recusada (A correção não alterou o conteúdo da nota.)
+psql:/tmp/opencode/test06_v2.sql:126: NOTA:  T18 OK: versão já substituída recusada (Só a versão vigente (lancada) pode ser substituída.)
+ notas_visiveis_para_b 
+-----------------------
+                     0
+(1 linha)
+
+psql:/tmp/opencode/test06_v2.sql:163: NOTA:  T20 OK: RLS recusou escrita de B com dono A
+psql:/tmp/opencode/test06_v2.sql:185: NOTA:  T21a OK: UPDATE direto recusado
+psql:/tmp/opencode/test06_v2.sql:185: NOTA:  T21b OK: DELETE direto recusado
+psql:/tmp/opencode/test06_v2.sql:199: NOTA:  T22 OK: anon recusado
+ entity | action | changed  | guardou_conteudo 
+--------+--------+----------+------------------
+ notes  | insert | {}       | 
+ notes  | update | {status} | f
+ notes  | insert | {}       | 
+(3 linhas)
+
+psql:/tmp/opencode/test06_v2.sql:226: NOTA:  T24 OK: linha fora do conteúdo recusada (line_number 2 não existe no conteúdo da nota.)
+psql:/tmp/opencode/test06_v2.sql:244: NOTA:  T25 OK: preço divergente recusado (Linha de trades não confere com o conteúdo da nota.)
+psql:/tmp/opencode/test06_v2.sql:267: NOTA:  T26 OK: vínculo retroativo recusado (Vínculo de linha só é aceito na carga da nota.)

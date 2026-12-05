@@ -1,0 +1,23 @@
+               funcao                | security_definer |        config        |                     acl                     
+-------------------------------------+------------------+----------------------+---------------------------------------------
+ fiscal.create_note(uuid,jsonb,uuid) | f                | {"search_path=\"\""} | {openbot=X/openbot,authenticated=X/openbot}
+(1 linha)
+
+ anon_exec_create_note | auth_exec_create_note 
+-----------------------+-----------------------
+ f                     | t
+(1 linha)
+
+ auth_validate | auth_numfield | auth_hash 
+---------------+---------------+-----------
+ t             | t             | t
+(1 linha)
+
+ table_name |    grantee    |                       privilegios                       
+------------+---------------+---------------------------------------------------------
+ notes      | authenticated | INSERT,SELECT
+ notes      | openbot       | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+ trades     | authenticated | INSERT,SELECT,UPDATE
+ trades     | openbot       | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+(4 linhas)
+

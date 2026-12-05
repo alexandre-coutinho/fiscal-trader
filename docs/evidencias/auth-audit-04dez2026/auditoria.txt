@@ -1,0 +1,13 @@
+== auth settings (somente campos selecionados) ==
+http: 200
+disable_signup: False
+mailer_autoconfirm: False
+external.email: True
+external.phone: False
+external.anonymous: None
+external_keys: ['anonymous_users', 'apple', 'azure', 'bitbucket', 'discord', 'email', 'facebook', 'figma', 'fly', 'github', 'gitlab', 'google', 'kakao', 'keycloak', 'linkedin', 'linkedin_oidc', 'notion', 'phone', 'slack', 'slack_oidc', 'snapchat', 'spotify', 'twitch', 'twitter', 'workos', 'zoom']
+== usuarios Auth (somente colunas seguras) ==
+total: 1
+{'id_final': 'ca0d9c12', 'email': 'co***@gmail.com', 'email_confirmed_at': True, 'confirmed_at': True, 'created_at': '2026-12-04T16:04:33.869168+00:00', 'last_sign_in_at': None, 'banned': False, 'deleted': False, 'anonymous': False, 'sso': False}
+identities_total: 1
+providers: [('email', 1)]

@@ -1,0 +1,93 @@
+{
+  "schema": "credits-report-v1",
+  "reference": "Fixture sintético — declaração simulada de IRPF exercício 2020, ano-calendário 2019, demonstrativo de renda variável (dados fictícios criados exclusivamente para testes; não correspondem a declaração real)",
+  "source_kind": "relato_operador",
+  "entries": [
+    {
+      "kind": "prejuizo",
+      "modality": "day_trade",
+      "asset_category": "futuro_indice",
+      "market": "futuro",
+      "origin_year": null,
+      "origin_month": null,
+      "amount": "2517.43",
+      "note": "Prejuízo sintético de day trade anterior ao período do fixture; o ano de origem não foi informado no cenário.",
+      "divergence": "Cenário sintético: a declaração simulada do exercício anterior registra 'Sem Informações' em renda variável e não identifica prejuízo; o saldo anterior aparece apenas na declaração simulada seguinte. Origem e ano não comprovados.",
+      "requires_analysis": true
+    },
+    {
+      "kind": "prejuizo",
+      "modality": "day_trade",
+      "asset_category": "futuro_indice",
+      "market": "futuro",
+      "origin_year": 2019,
+      "origin_month": 4,
+      "amount": "1120.25",
+      "note": "Prejuízo mensal sintético em Mercado Futuro — Índices, operações day trade.",
+      "requires_analysis": true
+    },
+    {
+      "kind": "prejuizo",
+      "modality": "day_trade",
+      "asset_category": "futuro_indice",
+      "market": "futuro",
+      "origin_year": 2019,
+      "origin_month": 5,
+      "amount": "319.80",
+      "note": "Prejuízo mensal sintético em Mercado Futuro — Índices, operações day trade.",
+      "requires_analysis": true
+    },
+    {
+      "kind": "prejuizo",
+      "modality": "day_trade",
+      "asset_category": "futuro_indice",
+      "market": "futuro",
+      "origin_year": 2019,
+      "origin_month": 7,
+      "amount": "602.44",
+      "note": "Prejuízo mensal sintético em Mercado Futuro — Índices, operações day trade.",
+      "requires_analysis": true
+    },
+    {
+      "kind": "prejuizo",
+      "modality": "day_trade",
+      "asset_category": "futuro_indice",
+      "market": "futuro",
+      "origin_year": 2019,
+      "origin_month": 8,
+      "amount": "440.08",
+      "note": "Prejuízo mensal sintético em Mercado Futuro — Índices, operações day trade.",
+      "requires_analysis": true
+    },
+    {
+      "kind": "irrf",
+      "modality": "day_trade",
+      "asset_category": "outro",
+      "market": "outro",
+      "origin_year": 2019,
+      "origin_month": null,
+      "amount": "12.34",
+      "note": "IRRF sintético de day trade acumulado no cenário. O mês não foi detalhado.",
+      "requires_analysis": true
+    },
+    {
+      "kind": "irrf",
+      "modality": "comum",
+      "asset_category": "outro",
+      "market": "outro",
+      "origin_year": 2019,
+      "origin_month": null,
+      "amount": "5.67",
+      "note": "IRRF sintético de operações comuns acumulado no cenário. O mês não foi detalhado.",
+      "requires_analysis": true
+    }
+  ],
+  "declared_totals": [
+    {
+      "kind": "prejuizo",
+      "modality": "day_trade",
+      "amount": "5000.00",
+      "as_of": "2019-12"
+    }
+  ]
+}

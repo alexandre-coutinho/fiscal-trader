@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fiscal Trader</title>
+<style>
+:root{
+  --bg:#0f141a; --panel:#171e26; --panel2:#1e2732; --border:#2c3846;
+  --text:#e6edf3; --muted:#93a4b5; --accent:#4da3ff; --ok:#3fb950;
+  --warn:#d29922; --err:#f85149;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:20px 24px 8px;border-bottom:1px solid var(--border)}
+h1{margin:0 0 6px;font-size:22px}
+h2{font-size:17px;margin:26px 0 10px}
+h3{font-size:15px;margin:18px 0 8px;color:var(--muted)}
+main{padding:8px 24px 60px;max-width:1080px;margin:0 auto}
+.aviso{background:#2a2113;border:1px solid var(--warn);border-radius:8px;
+  padding:8px 12px;font-size:13px;color:#e7c66a;margin:8px 0}
+.info{background:var(--panel);border:1px solid var(--border);border-radius:8px;
+  padding:8px 12px;font-size:13px;color:var(--muted);margin:8px 0}
+section{background:var(--panel);border:1px solid var(--border);
+  border-radius:10px;padding:16px 18px;margin-top:18px}
+.grid{display:grid;gap:10px 14px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:3px}
+input,select,button,textarea{font:inherit;background:var(--panel2);
+  color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px}
+input:focus,select:focus{outline:1px solid var(--accent)}
+button{cursor:pointer;background:#243447}
+button.primary{background:#1f6feb;border-color:#1f6feb;color:#fff}
+button.ghost{background:transparent}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.small{padding:2px 8px;font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border:1px solid var(--border);padding:5px 7px;text-align:left;
+  vertical-align:middle}
+th{background:var(--panel2);color:var(--muted);font-weight:600}
+td input,td select{width:100%;min-width:60px;padding:3px 5px;font-size:13px}
+.tabela-roll{overflow-x:auto}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:var(--err)}
+.muted{color:var(--muted);font-size:13px}
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;
+  border:1px solid var(--border);background:var(--panel2)}
+.badge.pendente{color:var(--warn);border-color:var(--warn)}
+.badge.homologado{color:var(--ok);border-color:var(--ok)}
+.badge.rejeitado{color:var(--err);border-color:var(--err)}
+.badge.conectado{color:var(--ok);border-color:var(--ok)}
+.badge.local{color:var(--muted)}
+.badge.erro{color:var(--err);border-color:var(--err)}
+[hidden]{display:none!important}
+.authline{display:flex;align-items:center;gap:8px;margin:6px 0}
+.authform{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));align-items:end}
+.authactions{display:flex;align-items:flex-end}
+#authUser p{margin:4px 0}
+#authMsg{min-height:1.2em}
+.res{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.res .card{background:var(--panel2);border:1px solid var(--border);
+  border-radius:8px;padding:10px 12px}
+.res .card .k{font-size:12px;color:var(--muted)}
+.res .card .v{font-size:19px;font-weight:600;margin-top:2px}
+.res .card .v.darf{color:var(--ok)}
+ul.audit{list-style:none;margin:6px 0;padding:0;font-size:13px;color:var(--muted)}
+ul.audit li{padding:3px 0;border-bottom:1px dashed var(--border)}
+.alertas li{margin:4px 0}
+footer{max-width:1080px;margin:24px auto 0;padding:0 24px;font-size:12px;
+  color:var(--muted);border-top:1px solid var(--border);padding-top:12px}
+footer a{color:var(--accent)}
+.separador{border-top:1px solid var(--border);margin-top:16px;padding-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Fiscal Trader</h1>
+  <div class="authline"><span id="authBadge" class="badge local">Modo local</span>
+    <span class="muted">A conta identifica você; os dados fiscais continuam neste dispositivo.</span></div>
+  <div class="aviso">Os dados fiscais ficam <b>somente neste dispositivo</b> (localStorage).
+  O login usa o Supabase Auth apenas para identificar a conta: <b>nenhuma nota é enviada</b> nesta versão.
+  O resultado é uma <b>referência de cálculo</b>: a conferência final e o pagamento são do operador/contador.</div>
+  <div class="info" id="regraInfo">Carregando tabela de regras…</div>
+</header>
+<main>
+
+<!-- ================= CONTA ================= -->
+<section id="authSection">
+  <h2>0. Conta e conexão</h2>
+  <p id="authHint" class="muted">Modo local: os dados fiscais ficam neste dispositivo. O login apenas identifica a conta.</p>
+
+  <form id="loginForm" class="grid authform" novalidate>
+    <label>E-mail
+      <input id="authEmail" type="email" autocomplete="username" spellcheck="false"
+             placeholder="conta dedicada" required>
+    </label>
+    <label>Senha
+      <input id="authPassword" type="password" autocomplete="current-password" required>
+    </label>
+    <div class="authactions">
+      <button id="btnLogin" class="primary" type="submit">Entrar</button>
+    </div>
+  </form>
+
+  <div id="authUser" hidden>
+    <p>Conectado como <b id="authEmailShow"></b></p>
+    <p class="muted">Sessão Supabase Auth ativa. Nenhum dado fiscal foi enviado; as notas continuam no localStorage.</p>
+    <button id="btnLogout" class="ghost" type="button">Sair da conta</button>
+  </div>
+
+  <ul id="authMsg" class="alertas" aria-live="polite"></ul>
+  <p class="muted">O login não cria conta. Nesta versão ele não sincroniza notas, operações, corretoras, contas ou
+  instrumentos com o Supabase; o modo local continua funcionando sem sessão.</p>
+</section>
+
+<!-- ================= NOTA ================= -->
+<section>
+  <h2>1. Nota de corretora (formulário manual — layout Clear)</h2>
+  <div class="grid">
+    <label>Modo
+      <select id="f_modo">
+        <option value="day_trade_futuros">Day trade futuros (WIN/WDO)</option>
+        <option value="acoes_a_vista">Ações à vista</option>
+      </select>
+    </label>
+    <label>Nr. nota <input id="f_nr_nota" placeholder="ex.: 000.000"></label>
+    <label>Folha <input id="f_folha" placeholder="ex.: 1"></label>
+    <label>Data do pregão <input id="f_data" type="date"></label>
+    <label>Corretora <input id="f_corretora" value="Clear"></label>
+    <label>Número da corretora <input id="f_nr_corretora" placeholder="opcional"></label>
+  </div>
+  <div class="info">Nome, CPF, código do cliente e conta <b>não são campos</b> e
+  não devem ser digitados aqui.</div>
+
+  <h3>Negociações (uma linha por operação)</h3>
+  <div class="tabela-roll">
+    <table id="tLinhas">
+      <thead><tr>
+        <th>C/V</th><th>Mercadoria</th><th>Vencimento</th><th>Qtd</th>
+        <th>Preço/Ajuste</th><th>Tipo negócio</th><th>Vlr Operação/Ajuste</th>
+        <th>D/C</th><th>Taxa Oper.</th><th></th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <p><button id="btnAddLinha" class="small">+ adicionar linha</button></p>
+
+  <h3>Resumo da nota</h3>
+  <div class="grid" id="gridResumo">
+    <label>Venda disponível <input data-r="venda_disp" placeholder="0,00"></label>
+    <label>Compra disponível <input data-r="compra_disp" placeholder="0,00"></label>
+    <label>Venda opções <input data-r="venda_opc" placeholder="0,00"></label>
+    <label>Compra opções <input data-r="compra_opc" placeholder="0,00"></label>
+    <label>Valor dos negócios (D/C)
+      <span style="display:flex;gap:6px"><input data-r="valor_negocios" placeholder="10,00">
+      <select data-rs="valor_negocios_dc" style="max-width:64px"><option>D</option><option>C</option></select></span></label>
+    <label>IRRF <input data-r="irrf" placeholder="0,00"></label>
+    <label>IRRF day trade (proj.) <input data-r="irrf_dt" placeholder="0,00"></label>
+    <label>Taxa operacional <input data-r="taxa_operacional" placeholder="0,00"></label>
+    <label>Taxa registro BM&F <input data-r="taxa_registro" placeholder="1,78"></label>
+    <label>Taxas BM&F (emol+f.gar) <input data-r="taxas_bmf" placeholder="0,98"></label>
+    <label>Outros custos <input data-r="outros_custos" placeholder="0,00"></label>
+    <label>Impostos <input data-r="impostos" placeholder="0,00"></label>
+    <label>Ajuste de posição <input data-r="ajuste_posicao" placeholder="0,00"></label>
+    <label>Ajuste day trade <input data-r="ajuste_dt" placeholder="0,00"></label>
+    <label>Total de custos operacionais <input data-r="total_custos" placeholder="2,00"></label>
+    <label>Total conta normal (D/C)
+      <span style="display:flex;gap:6px"><input data-r="total_conta_normal" placeholder="10,00">
+      <select data-rs="total_conta_normal_dc" style="max-width:64px"><option>D</option><option>C</option></select></span></label>
+    <label>Total líquido (#) — só conferência
+      <span style="display:flex;gap:6px"><input data-r="total_conferencia" placeholder="5,00">
+      <select data-rs="total_conferencia_dc" style="max-width:64px"><option>C</option><option>D</option></select></span></label>
+    <label>Total líquido da nota (D/C) — base do DARF
+      <span style="display:flex;gap:6px"><input data-r="total_liquido" placeholder="10,00">
+      <select data-rs="total_liquido_dc" style="max-width:64px"><option>D</option><option>C</option></select></span></label>
+  </div>
+
+  <p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button id="btnSalvarNota" class="primary">Salvar nota no mês</button>
+    <span class="muted" id="notaStatus"></span>
+  </p>
+  <ul class="alertas" id="alertasNota"></ul>
+
+  <h3>Notas lançadas</h3>
+  <div class="tabela-roll"><table id="tNotas">
+    <thead><tr><th>Pregão</th><th>Modo</th><th>Nr. nota</th><th>Total líquido</th>
+      <th>Conferência (#)</th><th></th></tr></thead>
+    <tbody><tr><td colspan="6" class="muted">nenhuma nota lançada</td></tr></tbody>
+  </table></div>
+</section>
+
+<!-- ================= APURAÇÃO ================= -->
+<section>
+  <h2>2. Apuração mensal e DARF</h2>
+  <div class="grid">
+    <label>Competência <input id="f_mes" type="month"></label>
+    <label style="justify-content:flex-end"><span>&nbsp;</span>
+      <button id="btnApurar" class="primary">Apurar mês</button></label>
+  </div>
+  <div id="apuraRes"></div>
+</section>
+
+<!-- ================= CRÉDITOS ================= -->
+<section>
+  <h2>3. Crédito de prejuízo de day trade de anos anteriores</h2>
+  <div class="info">Somente day trade compensa day trade. Aplicação automática do
+  lote mais antigo para o mais novo (FIFO) contra o resultado positivo de day
+  trade do mês. <b>Sem prazo expresso</b> na legislação vigente (IN RFB
+  1585/2015, arts. 64/65; a MP 1.303/2025 perdeu eficácia em 08/10/2025 — Ato
+  Declaratório CN 67/2025). O saldo deve ser declarado todo ano no Demonstrativo
+  de Renda Variável. Lote pendente aparece mas <b>não é aplicado</b>.</div>
+
+  <div class="tabela-roll"><table id="tLotes">
+    <thead><tr><th>Ano origem</th><th>Valor original</th><th>Já compensado</th>
+      <th>Saldo</th><th>Evidência</th><th>Status</th><th>Ações</th></tr></thead>
+    <tbody><tr><td colspan="7" class="muted">nenhum lote cadastrado</td></tr></tbody>
+  </table></div>
+
+  <h3>Novo lote</h3>
+  <div class="grid">
+    <label>Ano de origem <input id="l_ano" type="number" min="1990" max="2100" placeholder="2018"></label>
+    <label>Valor original (R$) <input id="l_orig" placeholder="0,00"></label>
+    <label>Já compensado (R$) <input id="l_comp" placeholder="0,00"></label>
+    <label>Evidência (opcional) <input id="l_evid" placeholder="DIRPF/Demonstrativo (anexar depois)"></label>
+  </div>
+  <p><button id="btnAddLote" class="primary">Adicionar lote</button>
+     <span class="muted" id="loteStatus"></span></p>
+
+  <h3>Trilha de auditoria</h3>
+  <ul class="audit" id="auditList"><li class="muted">sem eventos</li></ul>
+</section>
+
+<!-- ================= BACKUP ================= -->
+<section>
+  <h2>4. Backup e troca de dados</h2>
+  <p class="muted">Exportação gera um arquivo JSON <b>no seu computador</b>;
+  importação substitui os dados deste navegador (com confirmação). Nenhum arquivo
+  sai daqui automaticamente.</p>
+  <p style="display:flex;gap:10px;flex-wrap:wrap">
+    <button id="btnExport">Exportar JSON (backup)</button>
+    <button id="btnExportCsv">Exportar CSV das notas</button>
+    <button id="btnImport">Importar JSON</button>
+    <input type="file" id="fileImport" accept="application/json,.json" hidden>
+    <button id="btnLimpar" class="ghost">Limpar dados deste dispositivo</button>
+  </p>
+</section>
+
+<!-- ================= REGRAS ================= -->
+<section>
+  <h2>5. Tabela de regras tributárias (versão <span id="regraVer"></span>)</h2>
+  <p class="muted" id="regraStatus"></p>
+  <div class="tabela-roll"><table id="tRegras">
+    <thead><tr><th>Tema</th><th>Regra</th><th>Fonte oficial</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <p class="muted">A página exibe a versão da regra e a data-base. Mudança de lei
+  entra como nova versão, validada pelo operador/contador.</p>
+</section>
+
+</main>
+<footer>
+  Página Fiscal v0.1 — 04/12/2026 · gerada pelo Módulo Fiscal; revisão
+  independente (Reviewer) em andamento · cálculo no navegador; login Supabase Auth;
+  sem sincronização de notas.
+  Fontes RFB:
+  <a href="https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/pagamento/renda-variavel/bolsa-de-valores-1">Bolsa de Valores</a> ·
+  <a href="https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/pagamento/renda-variavel/bolsa-de-valores-1/isencoes">Isenções</a> ·
+  <a href="https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/pagamento/renda-variavel/bolsa-de-valores-1/retencoes">Retenções</a> ·
+  <a href="https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/pagamento/renda-variavel/bolsa-de-valores-1/compensacoes">Compensações</a> ·
+  <a href="https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/pagamento/renda-variavel/bolsa-de-valores-1/calculo-e-pagamento-do-imposto">Cálculo e Pagamento</a>
+</footer>
+
+<script src="config.js"></script>
+<script src="vendor/supabase-js-2.120.0.js"></script>
+<script src="auth.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   Fiscal — Robô Trader Sinais (página estática, JS puro)
+   Dados fiscais somente em localStorage; o login usa Supabase Auth
+   apenas para identificar a conta. Sem sincronização de notas.
+   Trabalha em centavos (inteiros) para evitar erro de ponto
+   flutuante; arredondamento meia-unidade para cima na exibição.
+   ============================================================ */
+
+const VERSAO_REGRA = "tab-fiscal-2026-12-04";
+const DATA_BASE = "04/12/2026";
+const SCHEMA = "fiscal-site-v1";
+
+const REGRAS = [
+  ["Alíquota comum", "15% sobre o ganho líquido", "RFB — Bolsa de Valores (alíquotas)"],
+  ["Alíquota day trade", "20% sobre o ganho líquido", "RFB — Bolsa de Valores (alíquotas)"],
+  ["Isenção", "vendas mensais de ações à vista até R$ 20.000,00 (conjunto de ações); não vale para day trade; ouro apurado separado", "RFB — Isenções; Lei 11.033/2004, art. 3º, I"],
+  ["IRRF comum", "0,005% sobre o valor da venda (antecipação)", "RFB — Retenções"],
+  ["IRRF day trade", "1% sobre o resultado líquido do day trade no mesmo dia", "RFB — Retenções"],
+  ["Compensação", "perdas comuns com ganhos comuns; perdas day trade com ganhos day trade; mesmo mês ou posteriores", "RFB — Compensações; IN RFB 1585/2015, arts. 64 e 65"],
+  ["Prazo", "sem prazo expresso na legislação vigente; MP 1.303/2025 perdeu eficácia em 08/10/2025; saldo declarado anualmente no Demonstrativo de Renda Variável", "RFB — Compensações; Ato Declaratório CN 67/2025"],
+  ["Deduções", "custos da compra somam ao custo; custos da venda subtraem do valor de venda", "RFB — Bolsa de Valores"],
+  ["DARF", "código 6015; pagamento até o último dia útil do mês seguinte", "RFB — Cálculo e Pagamento"],
+  ["Day trade futuros (WIN/WDO)", "20% sobre o resultado; IRRF 1% sobre o resultado positivo; sem isenção de R$ 20 mil", "RFB — Bolsa/Retenções; amostra Clear"],
+  ["Escopo 1ª versão", "day trade de WIN/WDO e ações à vista; FII, ETF, opções e outros futuros ficam para expansão", "premissa do projeto + amostra Clear"]
+];
+
+/* ---------- utilidades monetárias (centavos inteiros) ---------- */
+function roundHalfUp(x){ return x < 0 ? -Math.round(-x) : Math.round(x); }
+/* aceita "1.234,56", "1234,56", "1234.56" → centavos */
+function parseBR(s){
+  if (s == null) return NaN;
+  s = String(s).trim().replace(/[R$\s]/g, "");
+  if (s === "") return NaN;
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  const v = Number(s);
+  if (!isFinite(v)) return NaN;
+  return Math.round(v * 100);
+}
+function fmt(cents){
+  if (!isFinite(cents)) return "—";
+  const neg = cents < 0, a = Math.abs(cents);
+  const parts = (a / 100).toFixed(2).split(".");
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return (neg ? "-" : "") + parts[0] + "," + parts[1];
+}
+function fmtSigned(cents, dc){
+  // exibe no padrão da nota: valor absoluto + D/C
+  if (!isFinite(cents)) return "—";
+  if (dc) return fmt(Math.abs(cents)) + " " + dc;
+  if (cents === 0) return "0,00";
+  return fmt(Math.abs(cents)) + " " + (cents < 0 ? "D" : "C");
+}
+function signedFrom(valorCents, dc){ return dc === "D" ? -Math.abs(valorCents) : Math.abs(valorCents); }
+function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2)); }
+function agora(){ return new Date().toISOString(); }
+
+/* ---------- estado ---------- */
+let state = {
+  schema: SCHEMA,
+  notas: [],          // {id, modo, nr_nota, folha, data_pregao, corretora, nr_corretora, linhas[], resumo{}, total_liquido, total_conferencia}
+  lotes: [],          // {id, origin_year, valor_original, valor_ja_compensado, evidencias[], status, homologacao|null, movimentos[]}
+  comp: { comum_acum: 0 },   // prejuízo acumulado comum (centavos positivos = a compensar)
+  audit: []           // {at, who, what}
+};
+const LS_KEY = "fiscal-robosinais-v1";
+
+function save(){
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+  catch (e) { alert("Não foi possível gravar no navegador: " + e.message); }
+}
+function load(){
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      if (s && s.schema === SCHEMA) { state = s; state.comp = state.comp || {comum_acum:0}; }
+      else if (raw) alert("Arquivo/local com schema diferente — dados não carregados.");
+    }
+  } catch (e) { console.error(e); }
+}
+function audit(what){
+  state.audit.push({ at: agora(), who: "operador", what: what });
+}
+
+/* ---------- regras / cabeçalho ---------- */
+function renderRegras(){
+  document.getElementById("regraInfo").innerHTML =
+    "Tabela de regras <b>" + VERSAO_REGRA + "</b> · data-base " + DATA_BASE +
+    " · status: <b>validação do operador/contador</b>. O resultado é referência, não substitui a conferência final.";
+  document.getElementById("regraVer").textContent = VERSAO_REGRA;
+  document.getElementById("regraStatus").textContent =
+    "Data-base: " + DATA_BASE + " — validada pelo operador/contador antes do uso.";
+  const tb = document.querySelector("#tRegras tbody");
+  tb.innerHTML = REGRAS.map(r =>
+    "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td><td class='muted'>" + r[2] + "</td></tr>").join("");
+}
+
+/* ---------- formulário: linhas de negociação ---------- */
+function addLinha(vals){
+  const tb = document.querySelector("#tLinhas tbody");
+  const tr = document.createElement("tr");
+  const v = vals || {};
+  tr.innerHTML =
+    '<td><select data-c="lado"><option value="C"' + (v.lado==="C"?" selected":"") + '>C</option><option value="V"' + (v.lado==="V"?" selected":"") + '>V</option></select></td>' +
+    '<td><input data-c="mercadoria" value="' + esc(v.mercadoria||"") + '" placeholder="WDO F27"></td>' +
+    '<td><input data-c="vencimento" value="' + esc(v.vencimento||"") + '" placeholder="04/01/2027"></td>' +
+    '<td><input data-c="qtd" value="' + esc(v.qtd||"") + '" placeholder="1"></td>' +
+    '<td><input data-c="preco" value="' + esc(v.preco||"") + '" placeholder="1.000,00"></td>' +
+    '<td><input data-c="tipo" value="' + esc(v.tipo||"DAY TRADE") + '"></td>' +
+    '<td><input data-c="valor" value="' + esc(v.valor||"") + '" placeholder="100,00"></td>' +
+    '<td><select data-c="dc"><option value="D"' + (v.dc==="D"?" selected":"") + '>D</option><option value="C"' + (v.dc==="C"?" selected":"") + '>C</option></select></td>' +
+    '<td><input data-c="taxa" value="' + esc(v.taxa||"") + '" placeholder="0,00"></td>' +
+    '<td><button class="small ghost" data-del title="remover">✕</button></td>';
+  tr.querySelector("[data-del]").onclick = () => tr.remove();
+  tb.appendChild(tr);
+}
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;"); }
+
+function lerLinhas(){
+  const linhas = [];
+  const erros = [];
+  document.querySelectorAll("#tLinhas tbody tr").forEach((tr, i) => {
+    const g = c => { const el = tr.querySelector('[data-c="' + c + '"]'); return el ? el.value.trim() : ""; };
+    const lado = g("lado"), dc = g("dc");
+    const valor = parseBR(g("valor"));
+    const qtd = Number(g("qtd"));
+    const taxa = g("taxa") === "" ? 0 : parseBR(g("taxa"));
+    if (!g("mercadoria")) erros.push("Linha " + (i+1) + ": mercadoria vazia.");
+    if (!isFinite(qtd) || qtd <= 0 || !Number.isInteger(qtd)) erros.push("Linha " + (i+1) + ": quantidade inteira > 0.");
+    if (!isFinite(valor)) erros.push("Linha " + (i+1) + ": valor da operação inválido.");
+    if (!isFinite(taxa) || taxa < 0) erros.push("Linha " + (i+1) + ": taxa inválida.");
+    linhas.push({
+      lado, mercadoria: g("mercadoria"), vencimento: g("vencimento"),
+      qtd: qtd, preco: g("preco"), tipo: g("tipo"),
+      valor: valor, dc: dc, taxa: taxa,
+      valor_signed: isFinite(valor) ? signedFrom(valor, dc) : NaN
+    });
+  });
+  if (!linhas.length) erros.push("Nenhuma linha de negociação.");
+  return { linhas, erros };
+}
+
+function lerResumo(){
+  const r = {}, dc = {};
+  document.querySelectorAll("#gridResumo [data-r]").forEach(el => { r[el.dataset.r] = el.value.trim(); });
+  document.querySelectorAll("#gridResumo [data-rs]").forEach(el => { dc[el.dataset.rs] = el.value; });
+  return { r, dc };
+}
+
+/* ---------- salvar nota ---------- */
+function salvarNota(){
+  const al = document.getElementById("alertasNota");
+  al.innerHTML = "";
+  const status = document.getElementById("notaStatus");
+  status.textContent = "";
+  const erros = [];
+
+  const data = document.getElementById("f_data").value;
+  if (!data) erros.push("Data do pregão é obrigatória.");
+  else if (data > new Date().toISOString().slice(0,10)) erros.push("Data do pregão não pode ser futura.");
+
+  const { linhas, erros: le } = lerLinhas();
+  erros.push(...le);
+
+  const { r, dc } = lerResumo();
+  const P = k => parseBR(r[k]);
+  const total_liquido = P("total_liquido");
+  if (!isFinite(total_liquido)) erros.push("Total líquido da nota inválido (obrigatório — é a base do DARF).");
+  const total_liquido_signed = isFinite(total_liquido) ? signedFrom(total_liquido, dc.total_liquido_dc) : NaN;
+  const total_conferencia = P("total_conferencia");
+  const valor_negocios = P("valor_negocios");
+  const total_custos = P("total_custos");
+  const total_conta = P("total_conta_normal");
+
+  if (erros.length) {
+    erros.forEach(e => { const li = document.createElement("li"); li.className = "err"; li.textContent = e; al.appendChild(li); });
+    status.textContent = "Nota não salva — corrija os erros.";
+    return;
+  }
+
+  /* ---- validações de conferência (alertas, nunca bloqueiam) ---- */
+  const alertas = [];
+  const somaLinhas = linhas.reduce((s, l) => s + (isFinite(l.valor_signed) ? l.valor_signed : 0), 0);
+  if (isFinite(valor_negocios)) {
+    const vn = signedFrom(valor_negocios, dc.valor_negocios_dc);
+    if (somaLinhas !== vn)
+      alertas.push("Divergência: soma das Negociações (" + fmtSigned(somaLinhas) + ") ≠ Valor dos negócios (" + fmtSigned(vn) + ").");
+  }
+  const somaCustos = ["taxa_operacional","taxa_registro","taxas_bmf","outros_custos"]
+    .reduce((s, k) => s + (isFinite(P(k)) ? Math.abs(P(k)) : 0), 0);
+  if (isFinite(total_custos) && Math.abs(total_custos) !== somaCustos)
+    alertas.push("Divergência: Total de custos (" + fmt(Math.abs(total_custos)) + ") ≠ soma das taxas do resumo (" + fmt(somaCustos) + ").");
+  if (isFinite(valor_negocios) && isFinite(total_custos) && isFinite(total_conta)) {
+    const esperado = signedFrom(valor_negocios, dc.valor_negocios_dc) - Math.abs(total_custos);
+    if (esperado !== signedFrom(total_conta, dc.total_conta_normal_dc))
+      alertas.push("Divergência: Valor dos negócios − custos (" + fmtSigned(esperado) + ") ≠ Total conta normal (" + fmtSigned(signedFrom(total_conta, dc.total_conta_normal_dc)) + ").");
+  }
+
+  const nota = {
+    id: uid(),
+    modo: document.getElementById("f_modo").value,
+    nr_nota: document.getElementById("f_nr_nota").value.trim(),
+    folha: document.getElementById("f_folha").value.trim(),
+    data_pregao: data,
+    corretora: document.getElementById("f_corretora").value.trim(),
+    nr_corretora: document.getElementById("f_nr_corretora").value.trim(),
+    linhas,
+    resumo: { r, dc },
+    total_liquido: total_liquido_signed,
+    total_conferencia: isFinite(total_conferencia) ? signedFrom(total_conferencia, dc.total_conferencia_dc) : null,
+    salva_em: agora()
+  };
+  state.notas.push(nota);
+  audit("Nota " + (nota.nr_nota || "(sem nr.)") + " de " + nota.data_pregao + " lançada — total líquido " + fmtSigned(nota.total_liquido));
+  save();
+  renderNotas();
+
+  status.innerHTML = '<span class="ok">Nota salva.</span>';
+  if (alertas.length) {
+    alertas.forEach(a => { const li = document.createElement("li"); li.className = "warn"; li.textContent = a; al.appendChild(li); });
+  } else {
+    const li = document.createElement("li"); li.className = "ok";
+    li.textContent = "Conferência OK: linhas fecham com o resumo.";
+    al.appendChild(li);
+  }
+}
+
+function renderNotas(){
+  const tb = document.querySelector("#tNotas tbody");
+  if (!state.notas.length) {
+    tb.innerHTML = '<tr><td colspan="6" class="muted">nenhuma nota lançada</td></tr>';
+    return;
+  }
+  const notas = [...state.notas].sort((a,b) => a.data_pregao.localeCompare(b.data_pregao));
+  tb.innerHTML = notas.map(n =>
+    "<tr><td>" + n.data_pregao + "</td><td>" + (n.modo === "day_trade_futuros" ? "DT futuros" : "Ações à vista") +
+    "</td><td>" + esc(n.nr_nota || "—") + "</td><td class='num'>" + fmtSigned(n.total_liquido) +
+    "</td><td class='num'>" + (n.total_conferencia == null ? "—" : fmtSigned(n.total_conferencia)) +
+    "</td><td><button class='small ghost' data-del='" + n.id + "'>✕</button></td></tr>"
+  ).join("");
+  tb.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+    const n = state.notas.find(x => x.id === b.dataset.del);
+    if (!n) return;
+    if (!confirm("Remover a nota " + (n.nr_nota || n.data_pregao) + "?")) return;
+    state.notas = state.notas.filter(x => x.id !== n.id);
+    audit("Nota " + (n.nr_nota || n.data_pregao) + " removida");
+    save(); renderNotas();
+  });
+}
+
+/* ---------- apuração ---------- */
+function mesesEntre(ini, fim){ // "YYYY-MM"
+  const out = [];
+  let [y, m] = ini.split("-").map(Number);
+  const [fy, fm] = fim.split("-").map(Number);
+  while (y < fy || (y === fy && m <= fm)) {
+    out.push(y + "-" + String(m).padStart(2, "0"));
+    m++; if (m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+function resultadoDtMes(mes){
+  return state.notas
+    .filter(n => n.modo === "day_trade_futuros" && n.data_pregao.startsWith(mes))
+    .reduce((s, n) => s + n.total_liquido, 0);
+}
+function irrfDtMes(mes){
+  // 1% sobre o resultado líquido positivo de cada DIA de day trade.
+  // Duas notas no mesmo dia se compensam ANTES do IRRF (a regra é por dia,
+  // não por nota): uma nota + e outra − no mesmo dia podem zerar o IRRF.
+  const porDia = {};
+  for (const n of state.notas) {
+    if (n.modo !== "day_trade_futuros" || !n.data_pregao.startsWith(mes)) continue;
+    porDia[n.data_pregao] = (porDia[n.data_pregao] || 0) + n.total_liquido;
+  }
+  return roundHalfUp(Object.values(porDia).reduce((s, v) => s + Math.max(0, v) * 0.01, 0));
+}
+function saldoBaseLote(l){
+  // base estática do lote: original − já compensado (movimentos NÃO entram:
+  // eles são derivados da simulação, para o cálculo ser idempotente)
+  return l.valor_original - (l.valor_ja_compensado || 0);
+}
+function saldoLote(l){
+  const datas = state.notas.map(n => n.data_pregao.slice(0,7)).sort();
+  const ultimo = datas[datas.length - 1];
+  if (!ultimo) return saldoBaseLote(l);
+  const sim = simularCreditosAte(ultimo);
+  return sim.saldos[l.id] !== undefined ? sim.saldos[l.id] : saldoBaseLote(l);
+}
+/* Simula os meses em ordem cronológica até `mes`: aplicação FIFO dos lotes
+   homologados e depois do pool de prejuízos do próprio período.
+   Retorna aplicações por lote/pool por mês. */
+function simularCreditosAte(mes){
+  const notasDatas = state.notas.map(n => n.data_pregao.slice(0,7)).sort();
+  const ini = notasDatas.length && notasDatas[0] < mes ? notasDatas[0] : mes;
+  const meses = mesesEntre(ini, mes);
+  const lotes = state.lotes
+    .filter(l => l.status === "homologado")
+    .sort((a,b) => a.origin_year - b.origin_year);
+  const saldos = {}; lotes.forEach(l => saldos[l.id] = saldoBaseLote(l));
+  const aplic = {};      // lotId -> {mes: cents}
+  const poolAplic = {}; // mes -> cents
+  let pool = 0;
+  let saldosIni = null, poolIni = null;
+  for (const m of meses) {
+    if (m === mes) { saldosIni = Object.assign({}, saldos); poolIni = pool; }
+    const res = resultadoDtMes(m);
+    if (res <= 0) { pool += -res; continue; } // sem DARF; prejuízo soma ao saldo
+    let disp = res;
+    for (const l of lotes) {
+      if (disp <= 0) break;
+      if (saldos[l.id] <= 0) continue;
+      const a = Math.min(saldos[l.id], disp);
+      saldos[l.id] -= a; disp -= a;
+      aplic[l.id] = aplic[l.id] || {};
+      aplic[l.id][m] = (aplic[l.id][m] || 0) + a;
+    }
+    const ap = Math.min(pool, disp);
+    if (ap > 0) { pool -= ap; disp -= ap; poolAplic[m] = ap; }
+  }
+  if (!saldosIni) { saldosIni = Object.assign({}, saldos); poolIni = pool; }
+  return { aplic, poolAplic, saldos, saldosIni, pool, poolIni };
+}
+
+/* ---------- apuração comum (ações à vista): FIFO por ativo ---------- */
+function apurarComum(mes){
+  const notas = state.notas
+    .filter(n => n.modo === "acoes_a_vista" && n.data_pregao.startsWith(mes))
+    .sort((a,b) => a.data_pregao.localeCompare(b.data_pregao));
+  const filas = {}; // ticker -> [{qtd, custo_unit_centavos}]
+  let ganho = 0, vendas = 0, sem_alocacao = 0;
+  for (const n of notas) {
+    for (const l of n.linhas) {
+      const preco = parseBR(l.preco);
+      if (!isFinite(preco)) continue;
+      const valorBruto = l.qtd * preco;                 // centavos
+      const taxa = isFinite(l.taxa) ? l.taxa : 0;
+      const tk = l.mercadoria.toUpperCase();
+      if (l.lado === "C") {
+        (filas[tk] = filas[tk] || []).push({ qtd: l.qtd, custo: valorBruto + taxa }); // custo da compra soma
+      } else {
+        vendas += valorBruto;
+        let restante = l.qtd, liquidoVenda = valorBruto - taxa; // custo da venda subtrai
+        const custoTotalVenda = valorBruto;
+        while (restante > 0 && filas[tk] && filas[tk].length) {
+          const lote = filas[tk][0];
+          const pega = Math.min(restante, lote.qtd);
+          const frac = lote.qtd > 0 ? pega / lote.qtd : 0;
+          const custoPeg = lote.custo * frac;
+          const recebPeg = custoTotalVenda > 0 ? (liquidoVenda * (pega / l.qtd)) : 0;
+          ganho += recebPeg - custoPeg;
+          lote.custo -= custoPeg; lote.qtd -= pega;
+          restante -= pega;
+          if (lote.qtd <= 0) filas[tk].shift();
+        }
+        // quantidade que não casou com compra: ignorada (posição aberta) — aviso
+        if (restante > 0) sem_alocacao += restante;
+      }
+    }
+  }
+  return { ganho: roundHalfUp(ganho), vendas: roundHalfUp(vendas), notas: notas.length, sem_alocacao };
+}
+
+/* Simula o saldo comum (ações à vista) até `mes`, em ordem cronológica:
+   prejuízo do mês soma ao saldo; mês positivo abate o saldo primeiro.
+   Derivado das notas — não muta estado (clicar "Apurar" N vezes é idempotente). */
+function simularComumAte(mes){
+  const datas = state.notas.filter(n => n.modo === "acoes_a_vista")
+    .map(n => n.data_pregao.slice(0,7)).sort();
+  const ini = datas.length && datas[0] < mes ? datas[0] : mes;
+  const meses = mesesEntre(ini, mes);
+  let pool = 0;
+  const aplic = {}; // mes -> cents aplicados
+  let ultimo = null;
+  for (const m of meses) {
+    const c = apurarComum(m);
+    if (m === mes) ultimo = c;
+    if (c.ganho < 0) { pool += -c.ganho; continue; }
+    const a = Math.min(pool, c.ganho);
+    if (a > 0) { pool -= a; aplic[m] = a; }
+  }
+  return { ganho: ultimo ? ultimo.ganho : 0, vendas: ultimo ? ultimo.vendas : 0,
+    sem_alocacao: ultimo ? ultimo.sem_alocacao : 0, aplic, pool };
+}
+
+function vencimentoDarf(mes){
+  // último dia do mês seguinte, voltando enquanto for fim de semana
+  // (feriados nacionais: item em aberto — não incluídos)
+  let [y, m] = mes.split("-").map(Number);
+  m += 1; if (m > 12) { m = 1; y++; }
+  const d = new Date(y, m, 0); // último dia do mês
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  return dd + "/" + mm + "/" + d.getFullYear();
+}
+
+function apurar(){
+  const mes = document.getElementById("f_mes").value;
+  const box = document.getElementById("apuraRes");
+  if (!mes) { box.innerHTML = '<p class="err">Escolha a competência.</p>'; return; }
+
+  const notasMes = state.notas.filter(n => n.data_pregao.startsWith(mes));
+  if (!notasMes.length) {
+    box.innerHTML = '<p class="muted">Nenhuma nota lançada em ' + mes + '.</p>';
+    return;
+  }
+
+  /* ---- DAY TRADE (futuros WIN/WDO) ---- */
+  const resDt = resultadoDtMes(mes);
+  const irrfDt = irrfDtMes(mes);
+  const sim = simularCreditosAte(mes);
+  const aplicadoLotes = Object.keys(sim.aplic).reduce((s, id) =>
+    s + (sim.aplic[id][mes] || 0), 0);
+  const aplicadoPool = sim.poolAplic[mes] || 0;
+  const aplicadoTotal = aplicadoLotes + aplicadoPool;
+  const positivo = Math.max(0, resDt);
+  const base = positivo - aplicadoTotal;
+  const impostoAntes = roundHalfUp(positivo * 0.20);
+  const imposto = roundHalfUp(base * 0.20);
+  const darfDt = Math.max(0, imposto - irrfDt);
+
+  /* ---- AÇÕES À VISTA (comum) — derivado, sem mutação ---- */
+  const comSim = simularComumAte(mes);
+  const temComum = comSim.vendas > 0 || comSim.ganho !== 0;
+  const poolComumAplic = comSim.aplic[mes] || 0;
+  const ganhoPosComum = Math.max(0, comSim.ganho);
+  const baseComum = ganhoPosComum - poolComumAplic;
+  const tributavel = comSim.vendas > 2000000; // R$ 20.000,00
+  const motivoIsencao = tributavel ? "" : "vendas do mês ≤ R$ 20.000,00 — ganho isento";
+  const impostoComum = tributavel ? roundHalfUp(baseComum * 0.15) : 0;
+  const irrfComum = roundHalfUp(comSim.vendas * 0.00005);
+
+  const venc = vencimentoDarf(mes);
+  const temDarf = darfDt > 0 || impostoComum > 0;
+
+  /* ---- montagem da tela ---- */
+  let html = "";
+  html += '<div class="res">';
+  html += card("Resultado day trade do mês", fmtSigned(resDt) + (resDt < 0 ? " — sem DARF" : ""), resDt < 0 ? "warn" : "");
+  html += card("IRRF day trade (1%, já retido)", fmt(irrfDt), "");
+  html += card("Saldo de prejuízo aplicado (FIFO)", fmt(aplicadoTotal) + (aplicadoTotal ? " (" + detalheAplic(sim, mes) + ")" : ""), "");
+  html += card("Base tributável day trade", fmt(base), "");
+  html += card("IRRF antes/depois", fmt(impostoAntes) + " → " + fmt(imposto), "");
+  html += card("DARF day trade (6015)", darfDt > 0 ? "R$ " + fmt(darfDt) : "R$ 0,00", darfDt > 0 ? "darf" : "");
+  if (temComum) {
+    html += card("Resultado comum (ações à vista)", fmtSigned(comSim.ganho), comSim.ganho < 0 ? "warn" : "");
+    html += card("Vendas do mês (ações)", "R$ " + fmt(comSim.vendas) + (tributavel ? "" : " — isento"), "");
+    html += card("Saldo comum aplicado", fmt(poolComumAplic) + (comSim.pool && !poolComumAplic ? " (saldo anterior R$ " + fmt(comSim.pool) + ")" : ""), "");
+    html += card("DARF comum (6015)", impostoComum > 0 ? "R$ " + fmt(impostoComum) : "R$ 0,00" + (motivoIsencao ? " · " + motivoIsencao : ""), impostoComum > 0 ? "darf" : "");
+    html += card("IRRF comum (0,005% antecipação)", fmt(irrfComum) + " — retido, não abate este DARF", "");
+  }
+  html += "</div>";
+
+  html += '<div class="info"><b>DARF 6015 total do mês: R$ ' + fmt(darfDt + impostoComum) +
+    '</b> · vencimento <b>' + venc + '</b> (último dia útil do mês seguinte; ' +
+    '<span class="warn">calendário de feriados nacionais ainda não incluído — item em aberto</span>).' +
+    (temDarf ? "" : " Nenhum DARF a pagar neste mês.") + '</div>';
+
+  if (temComum && comSim.sem_alocacao > 0)
+    html += '<div class="info warn">Aviso: ' + comSim.sem_alocacao + ' unidade(s) de venda sem compra correspondente (posição aberta) — fora do ganho apurado.</div>';
+
+  html += '<h3>Crédito de prejuízo de day trade — aplicação neste mês</h3>';
+  html += "<div class='tabela-roll'><table><thead><tr><th>Lote (ano)</th><th>Saldo anterior</th><th>Aplicado</th><th>Saldo após</th></tr></thead><tbody>";
+  const linhasLotes = state.lotes
+    .filter(l => l.status === "homologado")
+    .sort((a,b) => a.origin_year - b.origin_year)
+    .map(l => {
+      const aq = (sim.aplic[l.id] && sim.aplic[l.id][mes]) || 0;
+      const saldoAntes = sim.saldosIni[l.id] !== undefined ? sim.saldosIni[l.id] : saldoBaseLote(l);
+      const saldoApos = sim.saldos[l.id] !== undefined ? sim.saldos[l.id] : saldoBaseLote(l);
+      return "<tr><td>" + l.origin_year + "</td><td class='num'>" + fmt(saldoAntes) +
+        "</td><td class='num'>" + (aq ? fmt(aq) : "—") +
+        "</td><td class='num'>" + fmt(saldoApos) + "</td></tr>";
+    });
+  html += (linhasLotes.length ? linhasLotes.join("") :
+    "<tr><td colspan='4' class='muted'>nenhum lote homologado</td></tr>");
+  if (aplicadoPool > 0)
+    html += "<tr><td>Prejuízo acumulado do período</td><td class='num'>" + fmt(sim.poolIni || 0) +
+      "</td><td class='num'>" + fmt(aplicadoPool) + "</td><td class='num'>" + fmt(sim.pool) + "</td></tr>";
+  html += "</tbody></table></div>";
+  const pend = state.lotes.filter(l => l.status !== "homologado").length;
+  if (pend) html += '<p class="muted">' + pend + ' lote(s) não homologado(s) — exibidos na seção 3, <b>não aplicados</b>.</p>';
+
+  html += '<p class="muted">Movimentos de utilização são derivados da simulação e regerados no export JSON — <b>desvio intencional</b> da página em relação ao core (que mantém cadeia append-only/hash): aqui o lote e a homologação são append-only, e os movimentos ficam marcados como <code>derivado: true</code>.</p>';
+
+  box.innerHTML = html;
+  // sem mutação aqui: movimentos são regerados no export (movimentosExport),
+  // então clicar "Apurar" N vezes produz sempre o mesmo resultado.
+}
+function card(k, v, cls){
+  return '<div class="card"><div class="k">' + k + '</div><div class="v ' + (cls||"") + '">' + v + '</div></div>';
+}
+function detalheAplic(sim, mes){
+  const partes = [];
+  for (const id of Object.keys(sim.aplic)) {
+    const v = sim.aplic[id][mes] || 0;
+    if (v) { const l = state.lotes.find(x => x.id === id); partes.push((l ? l.origin_year : "?") + ": " + fmt(v)); }
+  }
+  const p = sim.poolAplic[mes] || 0;
+  if (p) partes.push("prejuízo do período: " + fmt(p));
+  return partes.join(", ");
+}
+
+/* ---------- lotes de crédito ---------- */
+function renderLotes(){
+  const tb = document.querySelector("#tLotes tbody");
+  if (!state.lotes.length) {
+    tb.innerHTML = '<tr><td colspan="7" class="muted">nenhum lote cadastrado</td></tr>';
+    renderAudit(); return;
+  }
+  const lotes = [...state.lotes].sort((a,b) => a.origin_year - b.origin_year);
+  tb.innerHTML = lotes.map(l => {
+    const s = saldoLote(l);
+    const podeAgr = l.status === "pendente_conciliacao" || l.status === "pendente";
+    const podeRej = l.status !== "rejeitado";
+    const acoes = [];
+    if (podeAgr) acoes.push("<button class='small' data-hom='" + l.id + "'>confirmar</button>");
+    if (podeRej) acoes.push("<button class='small ghost' data-rej='" + l.id + "'>rejeitar</button>");
+    acoes.push("<button class='small ghost' data-evid='" + l.id + "'>anexar evidência</button>");
+    if (podeAgr && !(l.movimentos||[]).length) acoes.push("<button class='small ghost' data-rm='" + l.id + "'>✕</button>");
+    return "<tr><td>" + l.origin_year + "</td><td class='num'>" + fmt(l.valor_original) +
+      "</td><td class='num'>" + fmt(l.valor_ja_compensado || 0) +
+      "</td><td class='num'>" + fmt(s) +
+      "</td><td class='muted'>" + esc((l.evidencias || []).join("; ") || "—") +
+      "</td><td><span class='badge " + stCls(l.status) + "'>" + stTxt(l.status) + "</span>" +
+        (l.homologacao ? "<div class='muted'>por " + esc(l.homologacao.who) + " em " + l.homologacao.at.slice(0,10) + "</div>" : "") +
+      "</td><td>" + acoes.join(" ") + "</td></tr>";
+  }).join("");
+
+  tb.querySelectorAll("[data-hom]").forEach(b => b.onclick = () => {
+    const l = state.lotes.find(x => x.id === b.dataset.hom);
+    if (!l) return;
+    // D-072: homologação exige evidência DIFERENTE do relato do operador
+    // (confirmação auditada: quem, quando, o que comprova).
+    const evid = prompt("Confirmação auditada — quem confirmou, quando e o que comprova (evidência diferente do relato do operador; ex.: 'contador Fulano, 04/12/2026, conferiu DIRPF 2025'):");
+    if (!evid || evid.trim().length < 10) {
+      alert("Homologação cancelada: é obrigatória uma evidência distinta do relato do operador (mín. 10 caracteres).");
+      return;
+    }
+    const quando = new Date().toLocaleString("pt-BR");
+    l.status = "homologado";
+    l.evidencias = l.evidencias || [];
+    l.evidencias.push("homologação: " + evid.trim());
+    l.homologacao = { who: "operador (contador)", at: agora(),
+      what: "lote " + l.origin_year + " confirmado", evidence: evid.trim() };
+    audit("Lote " + l.origin_year + " homologado por confirmação auditada — quem: operador, quando: " + quando + ", o quê: " + evid.trim());
+    save(); renderLotes();
+  });
+  tb.querySelectorAll("[data-rej]").forEach(b => b.onclick = () => {
+    const l = state.lotes.find(x => x.id === b.dataset.rej);
+    if (!l) return;
+    if (!confirm("Rejeitar o lote " + l.origin_year + "? Ele nunca será aplicado.")) return;
+    l.status = "rejeitado";
+    audit("Lote " + l.origin_year + " rejeitado");
+    save(); renderLotes();
+  });
+  tb.querySelectorAll("[data-evid]").forEach(b => b.onclick = () => {
+    const l = state.lotes.find(x => x.id === b.dataset.evid);
+    if (!l) return;
+    const v = prompt("Referência da evidência (DIRPF/Demonstrativo ou outro):");
+    if (!v || !v.trim()) return;
+    l.evidencias = l.evidencias || [];
+    l.evidencias.push(v.trim());
+    audit("Evidência anexada ao lote " + l.origin_year + ": " + v.trim() + " (anexo posterior, sem alterar histórico)");
+    save(); renderLotes();
+  });
+  tb.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => {
+    const l = state.lotes.find(x => x.id === b.dataset.rm);
+    if (!l) return;
+    if (!confirm("Remover o lote " + l.origin_year + " (pendente, sem movimentos)?")) return;
+    state.lotes = state.lotes.filter(x => x.id !== l.id);
+    audit("Lote " + l.origin_year + " removido (pendente, sem movimentos)");
+    save(); renderLotes();
+  });
+  renderAudit();
+}
+function stCls(s){ return s === "homologado" ? "homologado" : s === "rejeitado" ? "rejeitado" : "pendente"; }
+function stTxt(s){ return s === "homologado" ? "homologado" : s === "rejeitado" ? "rejeitado" : "pendente"; }
+
+function addLote(){
+  const st = document.getElementById("loteStatus");
+  st.textContent = "";
+  const ano = Number(document.getElementById("l_ano").value);
+  const orig = parseBR(document.getElementById("l_orig").value);
+  const comp = document.getElementById("l_comp").value.trim() === "" ? 0 : parseBR(document.getElementById("l_comp").value);
+  const evid = document.getElementById("l_evid").value.trim();
+  if (!Number.isInteger(ano) || ano < 1990 || ano > 2100) { st.innerHTML = '<span class="err">Ano inválido.</span>'; return; }
+  if (!isFinite(orig) || orig <= 0) { st.innerHTML = '<span class="err">Valor original inválido.</span>'; return; }
+  if (!isFinite(comp) || comp < 0 || comp > orig) { st.innerHTML = '<span class="err">Valor já compensado inválido (0 ≤ x ≤ original).</span>'; return; }
+  if (state.lotes.some(l => l.origin_year === ano)) { st.innerHTML = '<span class="err">Já existe lote para ' + ano + ' — não duplicamos; se for outro lote, ajuste a política com o contador.</span>'; return; }
+  state.lotes.push({
+    id: uid(), origin_year: ano, valor_original: orig, valor_ja_compensado: comp,
+    evidencias: evid ? [evid] : [], status: "pendente_conciliacao",
+    homologacao: null, movimentos: [],
+    kind: "prejuizo", modality: "day_trade", source_kind: "relato_operador",
+    created_at: agora()
+  });
+  audit("Lote de prejuízo " + ano + " incluído (original " + fmt(orig) + ", já compensado " + fmt(comp) + ") — status pendente");
+  save(); renderLotes();
+  st.innerHTML = '<span class="ok">Lote adicionado como pendente. Confirme (homologue) para aplicar — a homologação pedirá a evidência auditada.</span>';
+  ["l_ano","l_orig","l_comp","l_evid"].forEach(id => document.getElementById(id).value = "");
+}
+
+function renderAudit(){
+  const ul = document.getElementById("auditList");
+  const evs = [...state.audit].reverse().slice(0, 50);
+  ul.innerHTML = evs.length ? evs.map(e =>
+    "<li>" + e.at.slice(0,16).replace("T"," ") + " — <b>" + esc(e.who) + "</b>: " + esc(e.what) + "</li>"
+  ).join("") : '<li class="muted">sem eventos</li>';
+}
+
+/* ---------- backup ---------- */
+function movimentosExport(){
+  // regera os movimentos de utilização a partir da simulação (derivados):
+  // substitui os kind=utilizacao em vez de acumular, para não sobrar
+  // movimento obsoleto se uma nota for corrigida/apagada.
+  const datas = state.notas.map(n => n.data_pregao.slice(0,7)).sort();
+  const ultimo = datas[datas.length - 1];
+  for (const l of state.lotes)
+    l.movimentos = (l.movimentos || []).filter(x => x.kind !== "utilizacao");
+  if (!ultimo) return;
+  const sim = simularCreditosAte(ultimo);
+  for (const id of Object.keys(sim.aplic)) {
+    const l = state.lotes.find(x => x.id === id);
+    if (!l) continue;
+    l.movimentos = l.movimentos || [];
+    for (const m of Object.keys(sim.aplic[id]))
+      l.movimentos.push({ kind: "utilizacao", mes: m, valor: sim.aplic[id][m], at: agora(), derivado: true });
+  }
+}
+function exportar(){
+  movimentosExport();
+  const payload = {
+    schema: SCHEMA, exported_at: agora(),
+    regra: { versao: VERSAO_REGRA, data_base: DATA_BASE },
+    notas: state.notas, lotes: state.lotes, comp: state.comp, audit: state.audit
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "fiscal-backup-" + new Date().toISOString().slice(0,10) + ".json";
+  a.click(); URL.revokeObjectURL(a.href);
+  audit("Backup JSON exportado");
+  save(); renderAudit();
+}
+function exportarCsv(){
+  const head = ["data_pregao","modo","nr_nota","lado","mercadoria","vencimento","qtd","preco","tipo","valor","dc","taxa"];
+  const rows = [head.join(";")];
+  for (const n of state.notas) for (const l of n.linhas)
+    rows.push([n.data_pregao, n.modo, n.nr_nota, l.lado, l.mercadoria, l.vencimento,
+      l.qtd, l.preco, l.tipo, (Math.abs(l.valor)/100).toFixed(2).replace(".",","), l.dc,
+      (l.taxa/100).toFixed(2).replace(".",",")].join(";"));
+  const blob = new Blob(["﻿" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "fiscal-notas-" + new Date().toISOString().slice(0,10) + ".csv";
+  a.click(); URL.revokeObjectURL(a.href);
+}
+function importar(file){
+  const fr = new FileReader();
+  fr.onload = () => {
+    let s;
+    try { s = JSON.parse(fr.result); } catch (e) { alert("Arquivo JSON inválido."); return; }
+    if (!s || s.schema !== SCHEMA) { alert("Schema diferente (" + (s && s.schema) + ") — não importado."); return; }
+    if (!confirm("Importar substitui TODOS os dados deste navegador. Continuar?")) return;
+    state = { schema: SCHEMA, notas: s.notas || [], lotes: s.lotes || [],
+      comp: s.comp || { comum_acum: 0 }, audit: s.audit || [] };
+    audit("Backup importado de arquivo (" + (s.exported_at || "sem data") + ")");
+    save(); renderNotas(); renderLotes();
+    alert("Importado: " + state.notas.length + " nota(s), " + state.lotes.length + " lote(s).");
+  };
+  fr.readAsText(file);
+}
+
+/* ---------- init ---------- */
+document.addEventListener("DOMContentLoaded", () => {
+  load();
+  renderRegras();
+  addLinha(); addLinha(); addLinha(); addLinha(); // amostra: 4 negociações
+  document.getElementById("btnAddLinha").onclick = () => addLinha();
+  document.getElementById("btnSalvarNota").onclick = salvarNota;
+  document.getElementById("btnApurar").onclick = apurar;
+  document.getElementById("btnAddLote").onclick = addLote;
+  document.getElementById("btnExport").onclick = exportar;
+  document.getElementById("btnExportCsv").onclick = exportarCsv;
+  document.getElementById("btnImport").onclick = () => document.getElementById("fileImport").click();
+  document.getElementById("fileImport").onchange = e => { if (e.target.files[0]) importar(e.target.files[0]); e.target.value = ""; };
+  document.getElementById("btnLimpar").onclick = () => {
+    if (!confirm("APAGAR todos os dados fiscais deste navegador? Exporte um backup antes.")) return;
+    state = { schema: SCHEMA, notas: [], lotes: [], comp: { comum_acum: 0 }, audit: [] };
+    audit("Dados locais apagados");
+    save(); renderNotas(); renderLotes();
+  };
+  // padrões úteis
+  document.getElementById("f_data").value = new Date().toISOString().slice(0,10);
+  const hoje = new Date();
+  document.getElementById("f_mes").value = hoje.getFullYear() + "-" + String(hoje.getMonth()+1).padStart(2,"0");
+  renderNotas(); renderLotes();
+});
+</script>
+</body>
+</html>

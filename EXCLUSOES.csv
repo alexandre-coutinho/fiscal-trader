@@ -1,0 +1,19 @@
+path,kind,bytes,reason
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/.env.local,segredo,456,credencial local; contém URL/chaves; nunca exportar
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/.env.local.save,segredo,342,cópia de credencial local; nunca exportar
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/fiscal/scripts/__pycache__,gerado,66359,cache Python gerado; não é fonte
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/src/fiscal/__pycache__,gerado,79209,cache Python gerado; não é fonte
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/src/daytrade_swingtrade/__pycache__,gerado,1346,cache Python gerado; não é fonte
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/src/robo_swing_trade_b3/__pycache__,gerado,379982,cache Python gerado; não é fonte
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/tests/__pycache__,gerado,3301019,cache Python gerado; não é fonte
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/data/fiscal/creditos.jsonl,dados-financeiros,10465,dados financeiros reais do operador (créditos); não exportar
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/backups,backup,178,backups operacionais; podem conter dados; não exportar
+/home/openbot/OpenBot/Agents/agent-48c57212-9a10-4d77-b8a6-34caf7b0a007/backups/fiscal-pre06-04dez2026/nvdijjpgbuzacnnjqxbo-pre-migration-06.dump,backup,498916,dump do banco com dados de Auth; não exportar
+/home/openbot/OpenBot/Agents/agent-48c57212-9a10-4d77-b8a6-34caf7b0a007/etapa3-fiscal,duplicado,6589233,worktree antigo da mesma branch; duplicado do main já integrado; não exportar
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto/docs/PROPOSTA_SITE_FISCAL_RISCO.md,escopo,21467,documento misto Fiscal/Risco e alteração preexistente; fora do escopo do módulo
+/home/openbot/OpenBot/Agents/agent-48c57212-9a10-4d77-b8a6-34caf7b0a007/evidencias/migration-06-04dez2026,duplicado,143797,duplicado das evidências já incluídas em docs/fiscal/evidencias
+/home/openbot/OpenBot/Agents/agent-48c57212-9a10-4d77-b8a6-34caf7b0a007/evidencias/migration-06-aplicacao-04dez2026,duplicado,19521,duplicado das evidências já incluídas em docs/fiscal/evidencias
+/home/openbot/OpenBot/Agents/agent-48c57212-9a10-4d77-b8a6-34caf7b0a007/evidencias/migration-06-rev2-04dez2026,duplicado,147650,duplicado das evidências já incluídas em docs/fiscal/evidencias
+/home/openbot/OpenBot/Agents/agent-48c57212-9a10-4d77-b8a6-34caf7b0a007/evidencias/rpc-create-note-04dez2026,duplicado,32595,duplicado das evidências já incluídas em docs/fiscal/evidencias
+/home/openbot/OpenBot/Agents/agent-48c57212-9a10-4d77-b8a6-34caf7b0a007/evidencias/rpc-create-note-aplicacao-04dez2026,duplicado,25187,duplicado das evidências já incluídas em docs/fiscal/evidencias
+/home/openbot/OpenBot/Agents/agent-48c57212-9a10-4d77-b8a6-34caf7b0a007/evidencias/login-fiscal-04dez2026/02-estatico.txt,duplicado,41908,dump estático bruto redundante; resumo em 04-estatico.md/05-seguranca.txt

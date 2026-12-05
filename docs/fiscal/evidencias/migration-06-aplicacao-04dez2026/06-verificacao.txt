@@ -1,0 +1,90 @@
+trades_constraints_novas:
+  ('trades_direction_side', "CHECK (((direction IS NULL) OR ((side = 'compra'::text) AND (direction = 'D'::text)) OR ((side = 'venda'::text) AND (direction = 'C'::text))))")
+  ('trades_direction_valid', "CHECK (((direction IS NULL) OR (direction = ANY (ARRAY['D'::text, 'C'::text]))))")
+  ('trades_line_positive', 'CHECK (((line_number IS NULL) OR (line_number > 0)))')
+  ('trades_note_direction', 'CHECK (((note_id IS NULL) OR (direction IS NOT NULL)))')
+  ('trades_note_fk', 'FOREIGN KEY (note_id, owner_id) REFERENCES fiscal.notes(id, owner_id)')
+  ('trades_note_link', 'CHECK (((note_id IS NULL) = (line_number IS NULL)))')
+trades_indices_novos: [('trades_note_idx',), ('trades_note_line_uq',)]
+indices_todos:
+  accounts_id_owner_id_key
+  accounts_owner_id_broker_id_label_key
+  accounts_pkey
+  annual_statements_id_owner_id_key
+  annual_statements_owner_id_calendar_year_key
+  annual_statements_pkey
+  asset_categories_pkey
+  audit_log_owner_at_idx
+  audit_log_pkey
+  brokers_id_owner_id_key
+  brokers_owner_id_name_key
+  brokers_pkey
+  capacity_checks_pkey
+  corporate_actions_id_owner_id_key
+  corporate_actions_pkey
+  credit_lots_id_owner_id_key
+  credit_lots_pkey
+  credit_movements_credit_idx
+  credit_movements_id_owner_id_key
+  credit_movements_one_inclusion
+  credit_movements_one_reversal
+  credit_movements_pkey
+  darfs_id_owner_id_key
+  darfs_pkey
+  document_imports_id_owner_id_key
+  document_imports_pkey
+  documents_id_owner_id_key
+  documents_owner_id_sha256_key
+  documents_pkey
+  documents_storage_path_key
+  import_rows_import_id_row_number_key
+  import_rows_pkey
+  instruments_pkey
+  instruments_ticker_unique
+  markets_pkey
+  monthly_assessments_id_owner_id_key
+  monthly_assessments_key_uq
+  monthly_assessments_pkey
+  notes_id_owner_id_key
+  notes_identity_uq
+  notes_owner_date_idx
+  notes_owner_id_client_id_key
+  notes_owner_id_content_sha256_key
+  notes_owner_id_supersedes_id_key
+  notes_owner_updated_idx
+  notes_pkey
+  position_adjustments_id_owner_id_key
+  position_adjustments_pkey
+  schema_migrations_pkey
+  settings_pkey
+  tax_rules_pkey
+  tax_rules_version_unique
+  trades_execution_ref_uq
+  trades_id_owner_id_key
+  trades_note_idx
+  trades_note_line_uq
+  trades_owner_date_idx
+  trades_pkey
+instruments_expiry: [('expiry_date', 'date', 'YES')]
+instruments_check: [('instruments_expiry_derivative', "CHECK (((expiry_date IS NULL) OR (asset_category = ANY (ARRAY['opcao'::text, 'futuro_indice'::text, 'futuro_dolar'::text]))))")]
+grants_notes: [('authenticated', 'INSERT,SELECT'), ('postgres', 'DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE')]
+anon_select_notes: [(False,)]
+auth_update_notes: [(False,)]
+auth_delete_notes: [(False,)]
+exec_guard_note_insert: [(False,)]
+exec_validate: [(False,)]
+notes_lines_complete: [('notes_lines_complete', True, True)]
+definer_flags: [('check_note_lines', False, ['search_path=""']), ('guard_note_insert', True, ['search_path=""']), ('guard_note_update', False, ['search_path=""']), ('guard_trade_note_insert', False, ['search_path=""']), ('guard_trade_note_link', False, ['search_path=""']), ('validate_note_content', False, ['search_path=""'])]
+contagens:
+  notes 0
+  trades 0
+  tax_rules 0
+  credit_lots 0
+  credit_movements 0
+  monthly_assessments 0
+  darfs 0
+  annual_statements 0
+  audit_log 2
+trades_note_id_nao_nulo: 0
+notes_audit_rows: 0
+ledger_total: 6

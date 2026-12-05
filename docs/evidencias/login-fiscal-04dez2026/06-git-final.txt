@@ -1,0 +1,10 @@
+== git piloto final ==
+ M docs/PROPOSTA_SITE_FISCAL_RISCO.md
+?? docs/fiscal/MIGRATION_06.md
+?? docs/fiscal/RPC_CREATE_NOTE.md
+?? docs/fiscal/evidencias/
+?? fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql
+?? fiscal/supabase/migrations/20261204170000_fiscal_07_create_note.sql
+== pagina publicada (inalterada) ==
+http=200 bytes=48745
+019ecd256d1cfbd715e104a2cb6edd4f001fc3a488c6fa05124cfcafab6b4a67  /tmp/opencode/pagina-publicada-final.html

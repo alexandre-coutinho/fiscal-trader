@@ -1,0 +1,14 @@
+== repositorio ==
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto
+== branch ==
+main
+== HEAD ==
+74c2fe773d3863c9a2782e5477da2a6b59fd3ea4
+74c2fe7 merge: integrar etapa 3 do nucleo fiscal (namespace fiscal + creditos)
+== status ==
+ M docs/PROPOSTA_SITE_FISCAL_RISCO.md
+?? docs/fiscal/MIGRATION_06.md
+?? docs/fiscal/evidencias/
+?? fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql
+== SQL aplicado ==
+f4dcae69531042ffb203c7888433506d73d629071c6089d49359f70f21f0f538  fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql

@@ -1,0 +1,20 @@
+6021260 fix: preservar alias BRT na API do nucleo fiscal
+9135726 feat: mover nucleo fiscal e creditos para o namespace fiscal
+b558a1e test: cobrir arvore monolitica e imports dinamicos na fronteira
+57806e7 feat: criar namespaces signals, risk, fiscal e shared com teste de fronteira
+commit 6021260279c9cff73e418df23cec51582ecd208a
+Author: OpenBot Pilot <openbot@robo.sinais>
+Date:   Thu Dec 3 19:59:44 2026 -0300
+
+    fix: preservar alias BRT na API do nucleo fiscal
+    
+    ressalva do parecer APROVADA_COM_RESSALVAS: o modulo antigo expunha o
+    nome publico BRT (reexport de market_data) e o shim por star-import nao o
+    repassava. fiscal/fiscal.py passa a definir BRT = FISCAL_TZ e o teste de
+    shim cobre o nome. Suite completa: 1038 testes verdes.
+    
+    Co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>
+
+ src/fiscal/fiscal.py           | 3 +++
+ tests/test_fiscal_migration.py | 4 ++++
+ 2 files changed, 7 insertions(+)

@@ -1,0 +1,18 @@
+== git final ==
+ M docs/PROPOSTA_SITE_FISCAL_RISCO.md
+?? docs/fiscal/MIGRATION_06.md
+?? docs/fiscal/RPC_CREATE_NOTE.md
+?? docs/fiscal/evidencias/
+?? fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql
+?? fiscal/supabase/migrations/20261204170000_fiscal_07_create_note.sql
+
+ M docs/PROPOSTA_SITE_FISCAL_RISCO.md
+?? docs/fiscal/MIGRATION_06.md
+?? docs/fiscal/RPC_CREATE_NOTE.md
+?? docs/fiscal/evidencias/
+?? fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql
+?? fiscal/supabase/migrations/20261204170000_fiscal_07_create_note.sql
+
+== migration 07 ==
+-rw-rw-r-- 1 openbot openbot 11482 dez  4 17:18 fiscal/supabase/migrations/20261204170000_fiscal_07_create_note.sql
+25c6635ba6d5d00ac36f7bd4de651c17026c0a38c3b7c873614cac73c8444a49  fiscal/supabase/migrations/20261204170000_fiscal_07_create_note.sql

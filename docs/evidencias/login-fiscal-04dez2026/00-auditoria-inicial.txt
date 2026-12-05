@@ -1,0 +1,29 @@
+== repo ==
+/home/openbot/OpenBot/Agents/agent-57ea88b9-582a-4b91-8b46-b0a9676ad7d7/robo-swing-trade-sinais-piloto
+== branch ==
+main
+== HEAD ==
+74c2fe773d3863c9a2782e5477da2a6b59fd3ea4
+74c2fe7 merge: integrar etapa 3 do nucleo fiscal (namespace fiscal + creditos)
+== status ==
+ M docs/PROPOSTA_SITE_FISCAL_RISCO.md
+?? docs/fiscal/MIGRATION_06.md
+?? docs/fiscal/RPC_CREATE_NOTE.md
+?? docs/fiscal/evidencias/
+?? fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql
+?? fiscal/supabase/migrations/20261204170000_fiscal_07_create_note.sql
+== site-fiscal ==
+ls: não foi possível acessar 'site-fiscal/': Arquivo ou diretório inexistente
+== linhas ==
+wc: site-fiscal/index.html: Arquivo ou diretório inexistente
+== package/lock ==
+== supabase refs ==
+grep: site-fiscal/index.html: Arquivo ou diretório inexistente
+== storage ==
+grep: site-fiscal/index.html: Arquivo ou diretório inexistente
+== publicacao ==
+http=200 bytes=48745
+019ecd256d1cfbd715e104a2cb6edd4f001fc3a488c6fa05124cfcafab6b4a67  /tmp/opencode/pagina-publicada.html
+== chave publica (somente prefixo) ==
+SUPABASE_URL https://nvdijjpgbuzacnnjqxbo.supabase.co
+SUPABASE_ANON_KEY prefixo=sb_publishable... len=46

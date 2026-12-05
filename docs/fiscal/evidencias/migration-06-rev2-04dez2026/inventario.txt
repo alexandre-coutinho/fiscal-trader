@@ -1,0 +1,132 @@
+O uso do paginador está desativado.
+== tabelas e RLS ==
+       relname        | rls 
+----------------------+-----
+ accounts             | t
+ annual_statements    | t
+ asset_categories     | t
+ audit_log            | t
+ brokers              | t
+ capacity_checks      | t
+ corporate_actions    | t
+ credit_lots          | t
+ credit_movements     | t
+ darfs                | t
+ document_imports     | t
+ documents            | t
+ import_rows          | t
+ instruments          | t
+ markets              | t
+ monthly_assessments  | t
+ notes                | t
+ position_adjustments | t
+ settings             | t
+ tax_rules            | t
+ trades               | t
+(21 linhas)
+
+== politicas de notes ==
+    policyname    |  cmd   |      roles      |                   qual                   |                with_check                
+------------------+--------+-----------------+------------------------------------------+------------------------------------------
+ notes_insert_own | INSERT | {authenticated} |                                          | (owner_id = ( SELECT auth.uid() AS uid))
+ notes_select_own | SELECT | {authenticated} | (owner_id = ( SELECT auth.uid() AS uid)) | 
+(2 linhas)
+
+== grants de notes ==
+    grantee    |                       privilegios                       
+---------------+---------------------------------------------------------
+ authenticated | INSERT,SELECT
+ openbot       | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+(2 linhas)
+
+== constraints de notes ==
+              conname              |                                                definicao                                                 
+-----------------------------------+----------------------------------------------------------------------------------------------------------
+ notes_account_id_owner_id_fkey    | FOREIGN KEY (account_id, owner_id) REFERENCES fiscal.accounts(id, owner_id)
+ notes_broker_id_owner_id_fkey     | FOREIGN KEY (broker_id, owner_id) REFERENCES fiscal.brokers(id, owner_id)
+ notes_content_object              | CHECK ((jsonb_typeof(content) = 'object'::text))
+ notes_content_size                | CHECK ((octet_length((content)::text) <= 1048576))
+ notes_costs_non_negative          | CHECK ((total_costs >= (0)::numeric))
+ notes_id_owner_id_key             | UNIQUE (id, owner_id)
+ notes_irrf_non_negative           | CHECK (((irrf >= (0)::numeric) AND (irrf_day_trade >= (0)::numeric)))
+ notes_lines_complete              | TRIGGER DEFERRABLE INITIALLY DEFERRED
+ notes_mode_check                  | CHECK ((mode = ANY (ARRAY['day_trade_futuros'::text, 'acoes_a_vista'::text])))
+ notes_number_not_blank            | CHECK ((btrim(note_number) <> ''::text))
+ notes_owner_id_client_id_key      | UNIQUE (owner_id, client_id)
+ notes_owner_id_content_sha256_key | UNIQUE (owner_id, content_sha256)
+ notes_owner_id_supersedes_id_key  | UNIQUE (owner_id, supersedes_id)
+ notes_pkey                        | PRIMARY KEY (id)
+ notes_sheet_positive              | CHECK ((note_sheet > 0))
+ notes_source_check                | CHECK ((source = 'manual'::text))
+ notes_status_check                | CHECK ((status = ANY (ARRAY['lancada'::text, 'substituida'::text])))
+ notes_supersedes_id_owner_id_fkey | FOREIGN KEY (supersedes_id, owner_id) REFERENCES fiscal.notes(id, owner_id)
+ notes_version_positive            | CHECK ((version > 0))
+ notes_version_root                | CHECK ((((supersedes_id IS NULL) AND (version = 1)) OR ((supersedes_id IS NOT NULL) AND (version > 1))))
+(20 linhas)
+
+== indices novos ==
+        indexname        |                                                                           indexdef                                                                            
+-------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------
+ notes_identity_uq       | CREATE UNIQUE INDEX notes_identity_uq ON fiscal.notes USING btree (owner_id, broker_id, trade_date, note_number, note_sheet) WHERE (status = 'lancada'::text)
+ notes_owner_date_idx    | CREATE INDEX notes_owner_date_idx ON fiscal.notes USING btree (owner_id, trade_date DESC)
+ notes_owner_updated_idx | CREATE INDEX notes_owner_updated_idx ON fiscal.notes USING btree (owner_id, updated_at DESC)
+ trades_note_idx         | CREATE INDEX trades_note_idx ON fiscal.trades USING btree (owner_id, note_id)
+ trades_note_line_uq     | CREATE UNIQUE INDEX trades_note_line_uq ON fiscal.trades USING btree (note_id, line_number) WHERE (note_id IS NOT NULL)
+(5 linhas)
+
+== triggers novos ==
+          tgname          | tgenabled |                                                                             definicao                                                                             
+--------------------------+-----------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ notes_append_only        | O         | CREATE TRIGGER notes_append_only BEFORE DELETE ON fiscal.notes FOR EACH ROW EXECUTE FUNCTION fiscal.reject_mutation()
+ notes_audit              | O         | CREATE TRIGGER notes_audit AFTER INSERT OR UPDATE ON fiscal.notes FOR EACH ROW EXECUTE FUNCTION fiscal.log_change()
+ notes_guard_insert       | O         | CREATE TRIGGER notes_guard_insert BEFORE INSERT ON fiscal.notes FOR EACH ROW EXECUTE FUNCTION fiscal.guard_note_insert()
+ notes_guard_update       | O         | CREATE TRIGGER notes_guard_update BEFORE UPDATE ON fiscal.notes FOR EACH ROW EXECUTE FUNCTION fiscal.guard_note_update()
+ notes_lines_complete     | O         | CREATE CONSTRAINT TRIGGER notes_lines_complete AFTER INSERT ON fiscal.notes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fiscal.check_note_lines()
+ notes_touch              | O         | CREATE TRIGGER notes_touch BEFORE UPDATE ON fiscal.notes FOR EACH ROW EXECUTE FUNCTION fiscal.touch_updated_at()
+ trades_note_insert_guard | O         | CREATE TRIGGER trades_note_insert_guard BEFORE INSERT ON fiscal.trades FOR EACH ROW EXECUTE FUNCTION fiscal.guard_trade_note_insert()
+ trades_note_link_guard   | O         | CREATE TRIGGER trades_note_link_guard BEFORE UPDATE ON fiscal.trades FOR EACH ROW EXECUTE FUNCTION fiscal.guard_trade_note_link()
+(8 linhas)
+
+== funcoes novas e security definer ==
+         proname         | security_definer |      proconfig       
+-------------------------+------------------+----------------------
+ check_note_lines        | f                | {"search_path=\"\""}
+ guard_note_insert       | t                | {"search_path=\"\""}
+ guard_note_update       | f                | {"search_path=\"\""}
+ guard_trade_note_insert | f                | {"search_path=\"\""}
+ guard_trade_note_link   | f                | {"search_path=\"\""}
+ note_number_field       | f                | {"search_path=\"\""}
+ sha256_text             | f                | {"search_path=\"\""}
+ validate_note_content   | f                | {"search_path=\"\""}
+(8 linhas)
+
+== colunas novas em trades e instruments ==
+ table_name  | column_name | data_type | is_nullable 
+-------------+-------------+-----------+-------------
+ instruments | expiry_date | date      | YES
+ trades      | direction   | text      | YES
+ trades      | line_number | integer   | YES
+ trades      | note_id     | uuid      | YES
+(4 linhas)
+
+== tax_rules ==
+ linhas_tax_rules 
+------------------
+                0
+(1 linha)
+
+== contagens ==
+ notes | notas_vigentes | linhas_de_nota | auditoria_notas 
+-------+----------------+----------------+-----------------
+     3 |              2 |              3 |               4
+(1 linha)
+
+== auditoria: chaves gravadas ==
+ action | changed  | chaves_before | chaves_after 
+--------+----------+---------------+--------------
+ insert | {}       | -             | id,status
+ insert | {}       | -             | id,status
+ update | {status} | id,status     | id,status
+ insert | {}       | -             | id,status
+(4 linhas)
+

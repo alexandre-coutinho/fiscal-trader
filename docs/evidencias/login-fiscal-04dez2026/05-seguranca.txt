@@ -1,0 +1,30 @@
+== index.html ==
+sb_publishable_value: False
+sb_secret_value: False
+jwt_like: False
+db_url: False
+service_role_value: False
+signup: False
+localStorage_in_auth: n/a
+
+== auth.js ==
+sb_publishable_value: False
+sb_secret_value: False
+jwt_like: False
+db_url: False
+service_role_value: False
+signup: False
+localStorage_in_auth: False
+
+== config.js ==
+sb_publishable_value: True
+sb_secret_value: False
+jwt_like: False
+db_url: False
+service_role_value: False
+signup: False
+localStorage_in_auth: n/a
+
+config_key_prefix: sb_publishable
+config_key_len: 46
+vendor_project_ref: False

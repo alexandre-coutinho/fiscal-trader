@@ -1,0 +1,30 @@
+== workspace ==
+/home/openbot/OpenBot/Agents/agent-48c57212-9a10-4d77-b8a6-34caf7b0a007
+== git do workspace ==
+fatal: not a git repository (or any of the parent directories): .git
+sem repositorio git
+== site-fiscal ==
+total 56
+drwxrwxr-x  2 openbot openbot  4096 dez  4 10:30 .
+drwx------ 10 openbot openbot  4096 dez  4 16:53 ..
+-rw-rw-r--  1 openbot openbot 48745 dez  4 11:06 index.html
+== linhas ==
+935 site-fiscal/index.html
+== package/lock no workspace e piloto ==
+== supabase/auth ==
+== storage ==
+69:  <div class="aviso">Os dados ficam <b>somente neste dispositivo</b> (localStorage).
+236:   Dados somente em localStorage. Sem rede, sem backend.
+291:  schema: SCHEMA,
+297:const LS_KEY = "fiscal-robosinais-v1";
+300:  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+305:    const raw = localStorage.getItem(LS_KEY);
+308:      if (s && s.schema === SCHEMA) { state = s; state.comp = state.comp || {comum_acum:0}; }
+309:      else if (raw) alert("Arquivo/local com schema diferente — dados não carregados.");
+867:    schema: SCHEMA, exported_at: agora(),
+897:    if (!s || s.schema !== SCHEMA) { alert("Schema diferente (" + (s && s.schema) + ") — não importado."); return; }
+899:    state = { schema: SCHEMA, notas: s.notas || [], lotes: s.lotes || [],
+923:    state = { schema: SCHEMA, notas: [], lotes: [], comp: { comum_acum: 0 }, audit: [] };
+== hash local x publicado ==
+019ecd256d1cfbd715e104a2cb6edd4f001fc3a488c6fa05124cfcafab6b4a67  site-fiscal/index.html
+019ecd256d1cfbd715e104a2cb6edd4f001fc3a488c6fa05124cfcafab6b4a67  /tmp/opencode/pagina-publicada.html
