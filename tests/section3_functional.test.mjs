@@ -137,19 +137,27 @@ function criarDocumento() {
   return documento;
 }
 
-function criarContexto() {
+function criarContexto(opcoes) {
+  opcoes = opcoes || {};
   const documento = criarDocumento();
   const armazenamento = new Map();
+  if (opcoes.armazenamentoInicial !== undefined) {
+    armazenamento.set("fiscal-robosinais-v1", String(opcoes.armazenamentoInicial));
+  }
+  const estadoArmazenamento = { falhar: !!opcoes.falharPersistencia };
   const localStorage = {
     getItem(chave) {
       return armazenamento.has(chave) ? armazenamento.get(chave) : null;
     },
     setItem(chave, valor) {
+      if (estadoArmazenamento.falhar) throw new Error("falha simulada de persistência");
       armazenamento.set(chave, String(valor));
     },
     removeItem(chave) {
       armazenamento.delete(chave);
-    }
+    },
+    _armazenamento: armazenamento,
+    _estado: estadoArmazenamento
   };
 
   class BlobSimulado {
@@ -173,6 +181,8 @@ function criarContexto() {
     console,
     document: documento,
     localStorage,
+    __armazenamento: armazenamento,
+    __estadoArmazenamento: estadoArmazenamento,
     Blob: BlobSimulado,
     FileReader: FileReaderSimulado,
     URL: {
@@ -198,7 +208,7 @@ function criarContexto() {
     parseInt,
     isNaN: Number.isNaN,
     isFinite,
-    alert() {},
+    alert(msg) { contexto.__ultimoAlerta = msg; },
     prompt() {
       return "responsavel de teste com evidencia suficiente";
     },
@@ -554,13 +564,16 @@ test("compatibilidade de backups antigos e novos com saldo simplificado", () => 
 
   const backupAntigo = JSON.stringify({
     schema: "fiscal-site-v1",
-    notas: [{ id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 100000 }],
-    lotes: [{ id: "l1", origin_year: 2024, valor_original: 500000, valor_ja_compensado: 0, status: "pendente_conciliacao" }],
+    notas: [{ id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 100000, salva_em: "2026-01-10T12:00:00Z" }],
+    lotes: [{ id: "l1", origin_year: 2024, valor_original: 500000, valor_ja_compensado: 0, status: "pendente_conciliacao", created_at: "2026-01-10T12:00:00Z" }],
     comp: { comum_acum: 0 },
     audit: []
   });
 
-  valorContexto(contexto, `importar({ content: ${JSON.stringify(backupAntigo)} });`);
+  valorContexto(contexto, `globalThis.__ultimoAlerta = ""; importar({ content: ${JSON.stringify(backupAntigo)} });`);
+  console.error("DEBUG alerta:", valorContexto(contexto, "globalThis.__ultimoAlerta"));
+  console.error("DEBUG notas:", valorContexto(contexto, "state.notas.length"));
+  console.error("DEBUG lotes:", valorContexto(contexto, "state.lotes.length"));
   assert.equal(valorContexto(contexto, "state.abertura"), null);
   assert.equal(JSON.stringify(valorContexto(contexto, "state.conferencias")), "{}");
   assert.equal(valorContexto(contexto, "state.notas.length"), 1);
@@ -575,7 +588,12 @@ test("compatibilidade de backups antigos e novos com saldo simplificado", () => 
   const exportado = valorContexto(contexto, "__ultimoExport");
 
   valorContexto(contexto, `state = { schema: "fiscal-site-v1", notas: [], lotes: [], abertura: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };`);
+  valorContexto(contexto, "globalThis.__ultimoAlerta = '';");
   valorContexto(contexto, `importar({ content: ${JSON.stringify(exportado)} });`);
+  console.error("DEBUG alerta:", valorContexto(contexto, "globalThis.__ultimoAlerta"));
+  console.error("DEBUG notas:", valorContexto(contexto, "state.notas.length"));
+  console.error("DEBUG lotes:", valorContexto(contexto, "state.lotes.length"));
+  console.error("DEBUG abertura:", valorContexto(contexto, "state.abertura"));
 
   assert.equal(valorContexto(contexto, "state.abertura.status"), "homologado");
   assert.equal(valorContexto(contexto, "state.abertura.valor"), 1000000);
@@ -889,4 +907,122 @@ test("painel: dezembro apresenta saldo de R$ 31.608,13", () => {
   assert.equal(valorContexto(contexto, 'document.getElementById("painelDarf").textContent'), "R$ 0,00");
   assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 31.608,13");
   assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Nenhum DARF a pagar/);
+});
+
+
+test("recuperação: localStorage inválido bloqueia gravação", () => {
+  const { contexto } = criarContexto({ armazenamentoInicial: "{invalid json" });
+  valorContexto(contexto, "load();");
+
+  assert.equal(valorContexto(contexto, "dadosLocaisInvalidos"), true);
+  assert.equal(valorContexto(contexto, "state.notas.length"), 0);
+  assert.equal(valorContexto(contexto, "save()"), false);
+});
+
+test("recuperação: falha de persistência preserva dados originais", () => {
+  const backupValido = JSON.stringify({
+    schema: "fiscal-site-v1",
+    notas: [{ id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 100000, salva_em: "2026-01-10T12:00:00Z" }],
+    lotes: [{ id: "l1", origin_year: 2024, valor_original: 500000, valor_ja_compensado: 0, status: "pendente_conciliacao", created_at: "2026-01-10T12:00:00Z" }],
+    comp: { comum_acum: 0 },
+    audit: []
+  });
+
+  const { contexto } = criarContexto({ armazenamentoInicial: "{invalid json" });
+  valorContexto(contexto, "load();");
+  const conteudoOriginal = valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")');
+
+  valorContexto(contexto, "globalThis.__estadoArmazenamento.falhar = true;");
+  valorContexto(contexto, `globalThis.__ultimoAlerta = ""; importar({ content: ${JSON.stringify(backupValido)} });`);
+
+  assert.match(valorContexto(contexto, "globalThis.__ultimoAlerta"), /Não foi possível persistir/);
+  assert.equal(valorContexto(contexto, "state.notas.length"), 0);
+  assert.equal(valorContexto(contexto, "state.lotes.length"), 0);
+  assert.equal(valorContexto(contexto, "localStorage.getItem(\"fiscal-robosinais-v1\")"), conteudoOriginal);
+  assert.equal(valorContexto(contexto, "dadosLocaisInvalidos"), true);
+});
+
+test("recuperação: nova tentativa explícita persiste após falha", () => {
+  const backupValido = JSON.stringify({
+    schema: "fiscal-site-v1",
+    notas: [{ id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 100000, salva_em: "2026-01-10T12:00:00Z" }],
+    lotes: [{ id: "l1", origin_year: 2024, valor_original: 500000, valor_ja_compensado: 0, status: "pendente_conciliacao", created_at: "2026-01-10T12:00:00Z" }],
+    comp: { comum_acum: 0 },
+    audit: []
+  });
+
+  const { contexto } = criarContexto({ armazenamentoInicial: "{invalid json" });
+  valorContexto(contexto, "load();");
+
+  valorContexto(contexto, "globalThis.__estadoArmazenamento.falhar = true;");
+  valorContexto(contexto, `globalThis.__ultimoAlerta = ""; importar({ content: ${JSON.stringify(backupValido)} });`);
+  assert.match(valorContexto(contexto, "globalThis.__ultimoAlerta"), /Não foi possível persistir/);
+
+  valorContexto(contexto, "globalThis.__estadoArmazenamento.falhar = false;");
+  valorContexto(contexto, `globalThis.__ultimoAlerta = ""; importar({ content: ${JSON.stringify(backupValido)} });`);
+  assert.match(valorContexto(contexto, "globalThis.__ultimoAlerta"), /Importado:/);
+  assert.equal(valorContexto(contexto, "state.notas.length"), 1);
+  assert.equal(valorContexto(contexto, "state.lotes.length"), 1);
+  assert.equal(valorContexto(contexto, "dadosLocaisInvalidos"), false);
+  assert.match(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")'), /"notas"/);
+});
+
+test("recuperação: falha persistente mantém bloqueio e dados originais", () => {
+  const backupValido = JSON.stringify({
+    schema: "fiscal-site-v1",
+    notas: [{ id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 100000, salva_em: "2026-01-10T12:00:00Z" }],
+    lotes: [{ id: "l1", origin_year: 2024, valor_original: 500000, valor_ja_compensado: 0, status: "pendente_conciliacao", created_at: "2026-01-10T12:00:00Z" }],
+    comp: { comum_acum: 0 },
+    audit: []
+  });
+
+  const { contexto } = criarContexto({ armazenamentoInicial: "{invalid json" });
+  valorContexto(contexto, "load();");
+  const conteudoOriginal = valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")');
+
+  valorContexto(contexto, "globalThis.__estadoArmazenamento.falhar = true;");
+  valorContexto(contexto, `globalThis.__ultimoAlerta = ""; importar({ content: ${JSON.stringify(backupValido)} });`);
+  assert.match(valorContexto(contexto, "globalThis.__ultimoAlerta"), /Não foi possível persistir/);
+  assert.equal(valorContexto(contexto, "state.notas.length"), 0);
+  assert.equal(valorContexto(contexto, "state.lotes.length"), 0);
+  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")'), conteudoOriginal);
+  assert.equal(valorContexto(contexto, "dadosLocaisInvalidos"), true);
+
+  valorContexto(contexto, `globalThis.__ultimoAlerta = ""; importar({ content: ${JSON.stringify(backupValido)} });`);
+  assert.match(valorContexto(contexto, "globalThis.__ultimoAlerta"), /Não foi possível persistir/);
+  assert.equal(valorContexto(contexto, "state.notas.length"), 0);
+  assert.equal(valorContexto(contexto, "state.lotes.length"), 0);
+  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")'), conteudoOriginal);
+  assert.equal(valorContexto(contexto, "dadosLocaisInvalidos"), true);
+});
+
+test("recuperação: falha de importação preserva dados válidos anteriores", () => {
+  const backupA = JSON.stringify({
+    schema: "fiscal-site-v1",
+    notas: [{ id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 100000, salva_em: "2026-01-10T12:00:00Z" }],
+    lotes: [{ id: "l1", origin_year: 2024, valor_original: 500000, valor_ja_compensado: 0, status: "pendente_conciliacao", created_at: "2026-01-10T12:00:00Z" }],
+    comp: { comum_acum: 0 },
+    audit: []
+  });
+  const backupB = JSON.stringify({
+    schema: "fiscal-site-v1",
+    notas: [{ id: "n2", modo: "day_trade_futuros", data_pregao: "2026-02-10", total_liquido: 200000, salva_em: "2026-02-10T12:00:00Z" }],
+    lotes: [{ id: "l2", origin_year: 2025, valor_original: 600000, valor_ja_compensado: 0, status: "pendente_conciliacao", created_at: "2026-02-10T12:00:00Z" }],
+    comp: { comum_acum: 0 },
+    audit: []
+  });
+
+  const { contexto } = criarContexto({ armazenamentoInicial: backupA });
+  valorContexto(contexto, "load();");
+  const conteudoAnterior = valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")');
+
+  valorContexto(contexto, "globalThis.__estadoArmazenamento.falhar = true;");
+  valorContexto(contexto, `globalThis.__ultimoAlerta = ""; importar({ content: ${JSON.stringify(backupB)} });`);
+
+  assert.match(valorContexto(contexto, "globalThis.__ultimoAlerta"), /Não foi possível persistir/);
+  assert.equal(valorContexto(contexto, "state.notas.length"), 1);
+  assert.equal(valorContexto(contexto, "state.lotes.length"), 1);
+  assert.equal(valorContexto(contexto, 'state.notas[0].id'), "n1");
+  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")'), conteudoAnterior);
+  assert.equal(valorContexto(contexto, "dadosLocaisInvalidos"), false);
 });

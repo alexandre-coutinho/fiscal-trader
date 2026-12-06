@@ -63,8 +63,8 @@ def test_secao_acesso_remove_mensagem_duplicada_e_logout_fica_por_ultimo() -> No
     assert "Acesso autorizado." not in auth
     assert "Conectado como" in html
     assert (
-        "Sessão Supabase Auth validada. Nenhum dado fiscal foi enviado; "
-        "as notas continuam no localStorage."
+        "Dados fiscais permanecem neste dispositivo. Exporte backups regularmente. "
+        "O resultado é uma referência de cálculo: a conferência final e o pagamento são do operador/contador."
     ) in html
 
     secao = html[html.index('<section id="authSection">'):html.index("</section>")]
@@ -119,7 +119,8 @@ def test_resumo_persistencia_e_json_usam_o_objeto_resumo() -> None:
     html = _texto(INDEX)
     assert "resumo: { r, dc }" in html
     assert "notas: state.notas" in html
-    assert "notas: s.notas || []" in html
+    assert "validarBackup(s)" in html
+    assert "state = novoEstado" in html
     assert "document.querySelectorAll(\"#gridResumo [data-r]\").forEach" in html
 
 
@@ -194,8 +195,8 @@ def test_backup_json_preserva_abertura_e_conferencias() -> None:
     html = _texto(INDEX)
     assert "abertura: state.abertura" in html
     assert "conferencias: state.conferencias" in html
-    assert "abertura: s.abertura || null" in html
-    assert "conferencias: s.conferencias || {}" in html
+    assert "validarBackup(s)" in html
+    assert "state = novoEstado" in html
 
 
 def test_pdf_import_usa_onpassword_e_limpa_referencias() -> None:

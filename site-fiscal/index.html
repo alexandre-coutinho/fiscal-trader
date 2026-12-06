@@ -117,9 +117,8 @@ footer a{color:var(--accent)}
   <div class="header-inner">
     <h1>Fiscal Trader</h1>
     <div class="authline"><span id="authBadge" class="badge local">Sem sessão</span>
-      <span class="muted">Acesso protegido por Supabase Auth; a aplicação só abre após validar a sessão.</span></div>
-    <div class="aviso">Acesso restrito. Entre com sua conta para liberar a interface. Os dados fiscais ficam
-    <b>somente neste dispositivo</b> (localStorage); <b>nenhuma nota é enviada</b> ao Supabase nesta versão.
+      <span class="muted">Acesso restrito. Entre com suas credenciais para continuar.</span></div>
+    <div class="aviso">Acesso restrito. Entre com suas credenciais para continuar.
     O resultado é uma <b>referência de cálculo</b>: a conferência final e o pagamento são do operador/contador.</div>
     <div class="info" id="regraInfo" hidden>Carregando tabela de regras…</div>
   </div>
@@ -147,7 +146,7 @@ footer a{color:var(--accent)}
 
   <div id="authUser" hidden>
     <p>Conectado como <b id="authEmailShow"></b></p>
-    <p class="muted">Sessão Supabase Auth validada. Nenhum dado fiscal foi enviado; as notas continuam no localStorage.</p>
+    <p class="muted">Dados fiscais permanecem neste dispositivo. Exporte backups regularmente. O resultado é uma referência de cálculo: a conferência final e o pagamento são do operador/contador.</p>
   </div>
 
   <ul id="authMsg" class="alertas" aria-live="polite"></ul>
@@ -509,6 +508,351 @@ function signedFrom(valorCents, dc){
 function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2)); }
 function agora(){ return new Date().toISOString(); }
 
+
+/* ---------- validação estrutural de backups e localStorage ---------- */
+const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
+const MAX_NOTAS = 10000;
+const MAX_LOTES = 1000;
+const MAX_AUDIT = 100000;
+const MAX_LINHAS_NOTA = 1000;
+const MAX_EVIDENCIAS = 100;
+const MAX_MOVIMENTOS = 100000;
+const STATUS_LOTE = ["pendente_conciliacao", "homologado", "rejeitado"];
+const STATUS_CONFERENCIA = ["pendente", "conferido", "sem_operacoes"];
+const MODOS_NOTA = ["day_trade_futuros", "acoes_a_vista"];
+const TIPOS_MOVIMENTO = ["inclusao", "ajuste", "utilizacao", "estorno"];
+const TIPOS_FONTE_CREDITO = ["declaracao_irpf", "darf", "extrato", "relato_operador"];
+
+function ehObjetoSimples(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+function temChavePerigosa(obj) {
+  return Object.keys(obj).some(function (k) {
+    return k === "__proto__" || k === "prototype" || k === "constructor";
+  });
+}
+
+function chavesDesconhecidas(obj, permitidas) {
+  return Object.keys(obj).some(function (k) { return !permitidas.has(k); });
+}
+
+function validarTextoSeguro(v, max, obrigatorio) {
+  if (v === null || v === undefined) {
+    if (obrigatorio) throw new Error("campo de texto obrigatório ausente");
+    return "";
+  }
+  if (typeof v !== "string") throw new Error("campo de texto inválido");
+  if (v.length > max) throw new Error("campo de texto excede o limite permitido");
+  return v;
+}
+
+function validarInteiroSeguro(v, min, max, obrigatorio) {
+  if (v === null || v === undefined) {
+    if (obrigatorio) throw new Error("campo numérico obrigatório ausente");
+    return null;
+  }
+  if (typeof v !== "number" || !Number.isFinite(v) || !Number.isInteger(v)) {
+    throw new Error("campo numérico inválido");
+  }
+  if (v < min || v > max) throw new Error("campo numérico fora do limite permitido");
+  return v;
+}
+
+function validarDataIso(v) {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error("data inválida");
+  const d = new Date(v + "T00:00:00Z");
+  if (isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) throw new Error("data inválida");
+  return v;
+}
+
+function validarDataHoraIso(v) {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(v)) {
+    throw new Error("data e hora inválidas");
+  }
+  if (isNaN(Date.parse(v))) throw new Error("data e hora inválidas");
+  return v;
+}
+
+function validarMesCompetencia(v) {
+  if (typeof v !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) throw new Error("competência inválida");
+  return v;
+}
+
+function validarIdSeguro(v, obrigatorio) {
+  if (v === null || v === undefined) {
+    if (obrigatorio) throw new Error("identificador obrigatório ausente");
+    return null;
+  }
+  if (typeof v !== "string" || v.length === 0 || v.length > 128 || !/^[A-Za-z0-9_-]+$/.test(v)) {
+    throw new Error("identificador inválido");
+  }
+  return v;
+}
+
+function validarHomologacao(v) {
+  if (v === null || v === undefined) return null;
+  if (!ehObjetoSimples(v) || temChavePerigosa(v)) throw new Error("homologação inválida");
+  const permitidas = new Set(["who", "at", "what", "evidence", "fonte", "tipo_documento", "referencia", "data_documento", "confirmacao_independencia", "confirmacao_responsavel"]);
+  if (chavesDesconhecidas(v, permitidas)) throw new Error("homologação contém campos não permitidos");
+  const resultado = {};
+  if (v.who !== undefined) resultado.who = validarTextoSeguro(v.who, 200, true);
+  if (v.at !== undefined) resultado.at = validarDataHoraIso(v.at);
+  if (v.what !== undefined) resultado.what = validarTextoSeguro(v.what, 2000, false);
+  if (v.evidence !== undefined) resultado.evidence = validarTextoSeguro(v.evidence, 5000, false);
+  if (v.fonte !== undefined) resultado.fonte = validarTextoSeguro(v.fonte, 500, false);
+  if (v.tipo_documento !== undefined) resultado.tipo_documento = validarTextoSeguro(v.tipo_documento, 200, false);
+  if (v.referencia !== undefined) resultado.referencia = validarTextoSeguro(v.referencia, 1000, false);
+  if (v.data_documento !== undefined) resultado.data_documento = validarDataIso(v.data_documento);
+  if (v.confirmacao_independencia !== undefined) {
+    if (typeof v.confirmacao_independencia !== "boolean") throw new Error("confirmação de independência inválida");
+    resultado.confirmacao_independencia = v.confirmacao_independencia;
+  }
+  if (v.confirmacao_responsavel !== undefined) {
+    if (typeof v.confirmacao_responsavel !== "boolean") throw new Error("confirmação do responsável inválida");
+    resultado.confirmacao_responsavel = v.confirmacao_responsavel;
+  }
+  return resultado;
+}
+
+function validarMovimento(m) {
+  if (!ehObjetoSimples(m) || temChavePerigosa(m)) throw new Error("movimento inválido");
+  const permitidas = new Set(["id", "kind", "delta", "occurred_on", "reason", "created_at", "competence_month", "reverses_movement_id", "actor"]);
+  if (chavesDesconhecidas(m, permitidas)) throw new Error("movimento contém campos não permitidos");
+  const resultado = {
+    id: validarIdSeguro(m.id, true),
+    kind: validarTextoSeguro(m.kind, 50, true),
+    delta: validarInteiroSeguro(m.delta, -1000000000000, 1000000000000, true),
+    occurred_on: validarDataIso(m.occurred_on),
+    reason: validarTextoSeguro(m.reason, 1000, true),
+    created_at: validarDataHoraIso(m.created_at),
+    actor: validarTextoSeguro(m.actor || "operador", 200, true)
+  };
+  if (TIPOS_MOVIMENTO.indexOf(resultado.kind) === -1) throw new Error("tipo de movimento inválido");
+  if (m.competence_month !== undefined && m.competence_month !== null) resultado.competence_month = validarMesCompetencia(m.competence_month);
+  if (m.reverses_movement_id !== undefined && m.reverses_movement_id !== null) resultado.reverses_movement_id = validarIdSeguro(m.reverses_movement_id, true);
+  return resultado;
+}
+
+function validarLote(l) {
+  if (!ehObjetoSimples(l) || temChavePerigosa(l)) throw new Error("lote inválido");
+  const permitidas = new Set(["id", "origin_year", "valor_original", "valor_ja_compensado", "evidencias", "status", "homologacao", "movimentos", "kind", "modality", "source_kind", "created_at", "origin_month"]);
+  if (chavesDesconhecidas(l, permitidas)) throw new Error("lote contém campos não permitidos");
+  const id = validarIdSeguro(l.id, true);
+  const originYear = validarInteiroSeguro(l.origin_year, 1900, 2100, true);
+  const valorOriginal = validarInteiroSeguro(l.valor_original, 0, 1000000000000, true);
+  const valorCompensado = validarInteiroSeguro(l.valor_ja_compensado || 0, 0, valorOriginal, true);
+  const evidencias = validarArrayStrings(l.evidencias || [], MAX_EVIDENCIAS, 500);
+  const status = validarTextoSeguro(l.status, 50, true);
+  if (STATUS_LOTE.indexOf(status) === -1) throw new Error("status de lote inválido");
+  const kind = validarTextoSeguro(l.kind || "prejuizo", 50, true);
+  const modality = validarTextoSeguro(l.modality || "day_trade", 50, true);
+  const sourceKind = validarTextoSeguro(l.source_kind || "relato_operador", 50, true);
+  if (TIPOS_FONTE_CREDITO.indexOf(sourceKind) === -1) throw new Error("origem de crédito inválida");
+  const movimentos = validarArray(l.movimentos || [], MAX_MOVIMENTOS, validarMovimento);
+  const homologacao = validarHomologacao(l.homologacao);
+  const created = validarDataHoraIso(l.created_at);
+  const resultado = {
+    id: id,
+    origin_year: originYear,
+    valor_original: valorOriginal,
+    valor_ja_compensado: valorCompensado,
+    evidencias: evidencias,
+    status: status,
+    homologacao: homologacao,
+    movimentos: movimentos,
+    kind: kind,
+    modality: modality,
+    source_kind: sourceKind,
+    created_at: created
+  };
+  if (l.origin_month !== undefined && l.origin_month !== null) resultado.origin_month = validarInteiroSeguro(l.origin_month, 1, 12, true);
+  return resultado;
+}
+
+function validarLinhaNota(linha) {
+  if (!ehObjetoSimples(linha) || temChavePerigosa(linha)) throw new Error("linha de negociação inválida");
+  const permitidas = new Set(["lado", "mercadoria", "vencimento", "qtd", "preco", "tipo", "valor", "dc", "taxa", "valor_signed"]);
+  if (chavesDesconhecidas(linha, permitidas)) throw new Error("linha contém campos não permitidos");
+  const resultado = {
+    lado: validarTextoSeguro(linha.lado, 4, true),
+    mercadoria: validarTextoSeguro(linha.mercadoria, 100, true),
+    vencimento: validarTextoSeguro(linha.vencimento || "", 40, false),
+    qtd: validarInteiroSeguro(linha.qtd, 1, 1000000000, true),
+    preco: validarTextoSeguro(linha.preco || "", 50, false),
+    tipo: validarTextoSeguro(linha.tipo || "", 50, false),
+    valor: validarInteiroSeguro(linha.valor, -1000000000000, 1000000000000, true),
+    dc: validarTextoSeguro(linha.dc, 2, true),
+    taxa: validarInteiroSeguro(linha.taxa === undefined ? 0 : linha.taxa, 0, 1000000000000, true)
+  };
+  if (resultado.lado !== "C" && resultado.lado !== "V") throw new Error("lado de negociação inválido");
+  if (resultado.dc !== "D" && resultado.dc !== "C") throw new Error("indicador D/C inválido");
+  if (linha.valor_signed !== undefined && linha.valor_signed !== null) {
+    resultado.valor_signed = validarInteiroSeguro(linha.valor_signed, -1000000000000, 1000000000000, true);
+  }
+  return resultado;
+}
+
+function validarResumoNota(resumo) {
+  if (!ehObjetoSimples(resumo) || temChavePerigosa(resumo)) throw new Error("resumo inválido");
+  const permitidas = new Set(["r", "dc"]);
+  if (chavesDesconhecidas(resumo, permitidas)) throw new Error("resumo contém campos não permitidos");
+  const r = resumo.r === undefined ? {} : resumo.r;
+  const dc = resumo.dc === undefined ? {} : resumo.dc;
+  if (!ehObjetoSimples(r) || !ehObjetoSimples(dc) || temChavePerigosa(r) || temChavePerigosa(dc)) throw new Error("resumo inválido");
+  const resultadoR = {};
+  const resultadoDc = {};
+  for (const k of Object.keys(r)) {
+    if (k.length > 80) throw new Error("campo de resumo inválido");
+    resultadoR[k] = validarTextoSeguro(r[k], 100, false);
+  }
+  for (const k of Object.keys(dc)) {
+    if (k.length > 80) throw new Error("campo de resumo inválido");
+    resultadoDc[k] = validarTextoSeguro(dc[k], 10, false);
+  }
+  return { r: resultadoR, dc: resultadoDc };
+}
+
+function validarNota(nota) {
+  if (!ehObjetoSimples(nota) || temChavePerigosa(nota)) throw new Error("nota inválida");
+  const permitidas = new Set(["id", "modo", "nr_nota", "folha", "data_pregao", "corretora", "nr_corretora", "linhas", "resumo", "total_liquido", "total_conferencia", "salva_em"]);
+  if (chavesDesconhecidas(nota, permitidas)) throw new Error("nota contém campos não permitidos");
+  const id = validarIdSeguro(nota.id, true);
+  const modo = validarTextoSeguro(nota.modo, 50, true);
+  if (MODOS_NOTA.indexOf(modo) === -1) throw new Error("modalidade de nota inválida");
+  const linhas = validarArray(nota.linhas || [], MAX_LINHAS_NOTA, validarLinhaNota);
+  const resumo = validarResumoNota(nota.resumo || { r: {}, dc: {} });
+  const totalLiquido = validarInteiroSeguro(nota.total_liquido === undefined ? null : nota.total_liquido, -1000000000000, 1000000000000, false);
+  const totalConferencia = validarInteiroSeguro(nota.total_conferencia === undefined ? null : nota.total_conferencia, -1000000000000, 1000000000000, false);
+  return {
+    id: id,
+    modo: modo,
+    nr_nota: validarTextoSeguro(nota.nr_nota || "", 100, false),
+    folha: validarTextoSeguro(nota.folha || "", 20, false),
+    data_pregao: validarDataIso(nota.data_pregao),
+    corretora: validarTextoSeguro(nota.corretora || "", 200, false),
+    nr_corretora: validarTextoSeguro(nota.nr_corretora || "", 50, false),
+    linhas: linhas,
+    resumo: resumo,
+    total_liquido: totalLiquido,
+    total_conferencia: totalConferencia,
+    salva_em: validarDataHoraIso(nota.salva_em)
+  };
+}
+
+function validarAbertura(abertura) {
+  if (abertura === null || abertura === undefined) return null;
+  if (!ehObjetoSimples(abertura) || temChavePerigosa(abertura)) throw new Error("saldo de abertura inválido");
+  const permitidas = new Set(["id", "valor", "data_base", "inicio_utilizacao", "ano_calendario", "exercicio", "modalidade", "referencia", "observacao", "responsavel", "evidencias", "status", "homologacao", "created_at"]);
+  if (chavesDesconhecidas(abertura, permitidas)) throw new Error("saldo de abertura contém campos não permitidos");
+  const status = validarTextoSeguro(abertura.status || "pendente_conciliacao", 50, true);
+  if (STATUS_LOTE.indexOf(status) === -1) throw new Error("status de saldo de abertura inválido");
+  return {
+    id: validarIdSeguro(abertura.id, true),
+    valor: validarInteiroSeguro(abertura.valor, 1, 1000000000000, true),
+    data_base: validarTextoSeguro(abertura.data_base, 20, true),
+    inicio_utilizacao: validarTextoSeguro(abertura.inicio_utilizacao, 20, true),
+    ano_calendario: validarInteiroSeguro(abertura.ano_calendario, 1900, 2100, true),
+    exercicio: validarInteiroSeguro(abertura.exercicio, 1900, 2100, true),
+    modalidade: validarTextoSeguro(abertura.modalidade, 50, true),
+    referencia: validarTextoSeguro(abertura.referencia || "", 1000, false),
+    observacao: validarTextoSeguro(abertura.observacao || "", 2000, false),
+    responsavel: validarTextoSeguro(abertura.responsavel || "", 200, false),
+    evidencias: validarArrayStrings(abertura.evidencias || [], MAX_EVIDENCIAS, 2000),
+    status: status,
+    homologacao: validarHomologacao(abertura.homologacao),
+    created_at: validarDataHoraIso(abertura.created_at)
+  };
+}
+
+function validarConferencias(conferencias) {
+  if (conferencias === null || conferencias === undefined) return {};
+  if (!ehObjetoSimples(conferencias) || temChavePerigosa(conferencias)) throw new Error("conferências inválidas");
+  const resultado = {};
+  for (const k of Object.keys(conferencias)) {
+    validarMesCompetencia(k);
+    const c = conferencias[k];
+    if (!ehObjetoSimples(c) || temChavePerigosa(c)) throw new Error("conferência inválida");
+    const permitidas = new Set(["status", "at", "who", "note", "reaberta_em"]);
+    if (chavesDesconhecidas(c, permitidas)) throw new Error("conferência contém campos não permitidos");
+    const status = validarTextoSeguro(c.status, 50, true);
+    if (STATUS_CONFERENCIA.indexOf(status) === -1) throw new Error("status de conferência inválido");
+    resultado[k] = {
+      status: status,
+      at: validarDataHoraIso(c.at),
+      who: validarTextoSeguro(c.who || "", 200, false),
+      note: validarTextoSeguro(c.note || "", 1000, false)
+    };
+    if (c.reaberta_em !== undefined && c.reaberta_em !== null) resultado[k].reaberta_em = validarDataHoraIso(c.reaberta_em);
+  }
+  return resultado;
+}
+
+function validarComp(comp) {
+  if (comp === null || comp === undefined) return { comum_acum: 0 };
+  if (!ehObjetoSimples(comp) || temChavePerigosa(comp)) throw new Error("compensação inválida");
+  const permitidas = new Set(["comum_acum"]);
+  if (chavesDesconhecidas(comp, permitidas)) throw new Error("compensação contém campos não permitidos");
+  return { comum_acum: validarInteiroSeguro(comp.comum_acum === undefined ? 0 : comp.comum_acum, 0, 1000000000000, true) };
+}
+
+function validarAudit(audit) {
+  if (audit === null || audit === undefined) return [];
+  if (!Array.isArray(audit) || audit.length > MAX_AUDIT) throw new Error("auditoria inválida");
+  return audit.map(function (e) {
+    if (!ehObjetoSimples(e) || temChavePerigosa(e)) throw new Error("evento de auditoria inválido");
+    const permitidas = new Set(["at", "who", "what"]);
+    if (chavesDesconhecidas(e, permitidas)) throw new Error("evento de auditoria contém campos não permitidos");
+    return {
+      at: validarDataHoraIso(e.at),
+      who: validarTextoSeguro(e.who || "operador", 200, true),
+      what: validarTextoSeguro(e.what || "", 2000, true)
+    };
+  });
+}
+
+function validarArray(arr, max, validador) {
+  if (!Array.isArray(arr)) throw new Error("lista inválida");
+  if (arr.length > max) throw new Error("lista excede o limite permitido");
+  return arr.map(validador);
+}
+
+function validarArrayStrings(arr, max, maxItem) {
+  if (!Array.isArray(arr)) throw new Error("lista de textos inválida");
+  if (arr.length > max) throw new Error("lista de textos excede o limite permitido");
+  return arr.map(function (v) {
+    if (typeof v !== "string" || v.length > maxItem) throw new Error("texto inválido");
+    return v;
+  });
+}
+
+function validarBackup(backup) {
+  if (!ehObjetoSimples(backup) || temChavePerigosa(backup)) throw new Error("backup inválido");
+  const permitidasTopo = new Set(["schema", "notas", "lotes", "abertura", "conferencias", "comp", "audit", "exported_at", "regra"]);
+  if (chavesDesconhecidas(backup, permitidasTopo)) throw new Error("backup contém campos não permitidos");
+  if (backup.schema !== SCHEMA) throw new Error("schema do backup inválido");
+  const notas = backup.notas === undefined ? [] : validarArray(backup.notas, MAX_NOTAS, validarNota);
+  const lotes = backup.lotes === undefined ? [] : validarArray(backup.lotes, MAX_LOTES, validarLote);
+  const abertura = validarAbertura(backup.abertura);
+  const conferencias = validarConferencias(backup.conferencias);
+  const comp = validarComp(backup.comp);
+  const audit = validarAudit(backup.audit);
+  return {
+    schema: SCHEMA,
+    notas: notas,
+    lotes: lotes,
+    abertura: abertura,
+    conferencias: conferencias,
+    comp: comp,
+    audit: audit
+  };
+}
+
+function normalizarBackup(backup) {
+  return validarBackup(backup);
+}
+
+
 /* ---------- estado ---------- */
 let state = {
   schema: SCHEMA,
@@ -520,20 +864,34 @@ let state = {
   audit: []           // {at, who, what}
 };
 const LS_KEY = "fiscal-robosinais-v1";
+let dadosLocaisInvalidos = false;
 
 function save(){
-  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
-  catch (e) { alert("Não foi possível gravar no navegador: " + e.message); }
+  if (dadosLocaisInvalidos) {
+    alert("Os dados locais não foram carregados com segurança. Importe um backup válido ou limpe manualmente antes de gravar.");
+    return false;
+  }
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); return true; }
+  catch (e) { alert("Não foi possível gravar no navegador: " + e.message); return false; }
 }
 function load(){
   try {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
-      const s = JSON.parse(raw);
-      if (s && s.schema === SCHEMA) { state = s; state.comp = state.comp || {comum_acum:0}; state.lotes = state.lotes || []; state.abertura = state.abertura || null; state.conferencias = state.conferencias || {}; state.audit = state.audit || []; }
-      else if (raw) alert("Arquivo/local com schema diferente — dados não carregados.");
+      let s;
+      try { s = JSON.parse(raw); }
+      catch (e) { throw new Error("JSON inválido no armazenamento local."); }
+      try {
+        state = validarBackup(s);
+        dadosLocaisInvalidos = false;
+      } catch (e) {
+        dadosLocaisInvalidos = true;
+        state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
+        console.error(e);
+        alert("Os dados locais não passaram na validação e não foram carregados: " + e.message + " Importe um backup válido ou limpe manualmente.");
+      }
     }
-  } catch (e) { console.error(e); }
+  } catch (e) { console.error(e); dadosLocaisInvalidos = true; alert("Não foi possível ler os dados locais: " + e.message); }
 }
 function audit(what, who){
   state.audit.push({ at: agora(), who: who || "operador", what: what });
@@ -571,7 +929,7 @@ function addLinha(vals){
   tr.querySelector("[data-del]").onclick = () => tr.remove();
   tb.appendChild(tr);
 }
-function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;"); }
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
 
 function lerLinhas(){
   const linhas = [];
@@ -707,10 +1065,10 @@ function renderNotas(){
   }
   const notas = [...state.notas].sort((a,b) => a.data_pregao.localeCompare(b.data_pregao));
   tb.innerHTML = notas.map(n =>
-    "<tr><td>" + n.data_pregao + "</td><td>" + (n.modo === "day_trade_futuros" ? "DT futuros" : "Ações à vista") +
+    "<tr><td>" + esc(n.data_pregao) + "</td><td>" + (n.modo === "day_trade_futuros" ? "DT futuros" : "Ações à vista") +
     "</td><td>" + esc(n.nr_nota || "—") + "</td><td class='num'>" + fmtSigned(n.total_liquido) +
     "</td><td class='num'>" + (n.total_conferencia == null ? "—" : fmtSigned(n.total_conferencia)) +
-    "</td><td><button class='small ghost' data-del='" + n.id + "'>✕</button></td></tr>"
+    "</td><td><button class='small ghost' data-del=\"" + esc(n.id) + "\">✕</button></td></tr>"
   ).join("");
   tb.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     const n = state.notas.find(x => x.id === b.dataset.del);
@@ -1243,7 +1601,7 @@ function apurar(){
   const ap = calcularApuracao(mes);
   atualizarPainelApuracao();
   if (!ap.notasMes.length) {
-    box.innerHTML = '<p class="muted">Nenhuma nota lançada em ' + mes + '.</p>';
+    box.innerHTML = '<p class="muted">Nenhuma nota lançada em ' + esc(mes) + '.</p>';
     return;
   }
 
@@ -1345,10 +1703,10 @@ function renderLotes(){
     const podeAgr = l.status === "pendente_conciliacao" || l.status === "pendente";
     const podeRej = l.status !== "rejeitado";
     const acoes = [];
-    if (podeAgr) acoes.push("<button class='small' data-hom='" + l.id + "'>confirmar</button>");
-    if (podeRej) acoes.push("<button class='small ghost' data-rej='" + l.id + "'>rejeitar</button>");
-    acoes.push("<button class='small ghost' data-evid='" + l.id + "'>Referência documental</button>");
-    if (podeAgr && !(l.movimentos||[]).length) acoes.push("<button class='small ghost' data-rm='" + l.id + "'>✕</button>");
+    if (podeAgr) acoes.push("<button class='small' data-hom=\"" + esc(l.id) + "\">confirmar</button>");
+    if (podeRej) acoes.push("<button class='small ghost' data-rej=\"" + esc(l.id) + "\">rejeitar</button>");
+    acoes.push("<button class='small ghost' data-evid=\"" + esc(l.id) + "\">Referência documental</button>");
+    if (podeAgr && !(l.movimentos||[]).length) acoes.push("<button class='small ghost' data-rm=\"" + esc(l.id) + "\">✕</button>");
     return "<tr><td>" + l.origin_year + "</td><td class='num'>" + fmt(l.valor_original) +
       "</td><td class='num'>" + fmt(l.valor_ja_compensado || 0) +
       "</td><td class='num'>" + fmt(s) +
@@ -1627,17 +1985,35 @@ function exportarCsv(){
   a.click(); URL.revokeObjectURL(a.href);
 }
 function importar(file){
+  if (!file) return;
+  if (file.size > MAX_BACKUP_BYTES) {
+    alert("O backup excede o limite de 10 MB e não foi importado.");
+    return;
+  }
   const fr = new FileReader();
   fr.onload = () => {
     let s;
-    try { s = JSON.parse(fr.result); } catch (e) { alert("Arquivo JSON inválido."); return; }
-    if (!s || s.schema !== SCHEMA) { alert("Schema diferente (" + (s && s.schema) + ") — não importado."); return; }
-    if (!confirm("Importar substitui TODOS os dados deste navegador. Continuar?")) return;
-    state = { schema: SCHEMA, notas: s.notas || [], lotes: s.lotes || [],
-      abertura: s.abertura || null, conferencias: s.conferencias || {},
-      comp: s.comp || { comum_acum: 0 }, audit: s.audit || [] };
+    try { s = JSON.parse(fr.result); }
+    catch (e) { alert("Arquivo JSON inválido."); return; }
+    const bloqueioAnterior = dadosLocaisInvalidos;
+    let novoEstado;
+    try { novoEstado = validarBackup(s); }
+    catch (e) { alert("Backup inválido: " + e.message); return; }
+    dadosLocaisInvalidos = false;
+    if (!confirm("Importar substitui TODOS os dados deste navegador. Continuar?")) {
+      dadosLocaisInvalidos = bloqueioAnterior;
+      return;
+    }
+    const estadoAnterior = state;
+    state = novoEstado;
     audit("Backup importado de arquivo (" + (s.exported_at || "sem data") + ")");
-    save(); renderNotas(); renderLotes(); atualizarPainelApuracao();
+    if (!save()) {
+      state = estadoAnterior;
+      dadosLocaisInvalidos = bloqueioAnterior;
+      alert("Não foi possível persistir o backup. Os dados anteriores foram mantidos.");
+      return;
+    }
+    renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
     alert("Importado: " + state.notas.length + " nota(s), " + state.lotes.length + " lote(s).");
   };
   fr.readAsText(file);
