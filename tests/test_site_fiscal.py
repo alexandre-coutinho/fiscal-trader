@@ -199,6 +199,10 @@ def test_pdf_import_usa_onpassword_e_limpa_referencias() -> None:
     assert "ocorrenciasRotulo" in js
     assert "diagnosticoEstrutural" in js
     assert "contemValores: false" in js
+    assert "versao: 2" in js
+    assert "candidatosNaCelula" in js
+    assert "linhasCompletas" in js
+    assert "excluirSeguinte" in js
     assert "vendor/pdfjs/legacy/build/pdf.min.js" in js
     assert "vendor/pdfjs/legacy/build/pdf.worker.min.js" in js
     assert 'localUrl("vendor/pdfjs/")' in js

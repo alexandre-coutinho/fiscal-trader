@@ -16,6 +16,11 @@ function item(str, x, y, width) {
   };
 }
 
+function itemDireita(str, bordaDireita, y, recuo) {
+  const width = Math.max(12, str.length * 6);
+  return item(str, bordaDireita - width - (recuo || 0), y, width);
+}
+
 function layout(itensPorPagina) {
   return {
     paginas: itensPorPagina.map((itens, indice) => ({
@@ -86,6 +91,93 @@ function notaSintetica(opcoes) {
       ])
     ]
   ]);
+}
+
+function layoutResumoDireita() {
+  const campos = [
+    { chave: "venda_disp", rotulo: "Venda disponivel" },
+    { chave: "compra_disp", rotulo: "Compra disponivel" },
+    { chave: "venda_opc", rotulo: "Venda Opcoes" },
+    { chave: "compra_opc", rotulo: "Compra Opcoes" },
+    { chave: "valor_negocios", rotulo: "Valor dos negocios" },
+    { chave: "irrf", rotulo: "IRRF" },
+    { chave: "irrf_dt", rotulo: "IRRF Day Trade (proj.)" },
+    { chave: "taxa_operacional", rotulo: "Taxa operacional" },
+    { chave: "taxa_registro", rotulo: "Taxa registro BM&F" },
+    { chave: "taxas_bmf", rotulo: "Taxas BM&F (emol+f.gar)" },
+    { chave: "outros_custos", rotulo: "+Outros Custos" },
+    { chave: "impostos", rotulo: "Impostos" },
+    { chave: "ajuste_posicao", rotulo: "Ajuste de posicao" },
+    { chave: "ajuste_dt", rotulo: "Ajuste day trade" },
+    { chave: "total_custos", rotulo: "Total de custos operacionais" },
+    { chave: "outros", rotulo: "Outros" },
+    { chave: "irrf_operacional", rotulo: "IRRF operacional" },
+    { chave: "total_conta_investimento", rotulo: "Total Conta Investimento" },
+    { chave: "total_conta_normal", rotulo: "Total Conta Normal" },
+    { chave: "total_conferencia", rotulo: "Total liquido (#)" },
+    { chave: "total_liquido", rotulo: "Total liquido da nota" }
+  ];
+  const valores = [
+    "1,01", "2,02", "3,03", "4,04", "5,05",
+    "6,06", "7,07", "8,08", "9,09", "10,10",
+    "11,11", "12,12", "13,13", "14,14", "15,15",
+    "16,16", "17,17", "18,18", "19,19", "20,20", "21,21"
+  ];
+  const dcs = {
+    valor_negocios: "D",
+    total_conta_normal: "D",
+    total_conferencia: "C",
+    total_liquido: "D"
+  };
+  const grupos = [
+    {
+      y: 500, valorY: 485,
+      inicios: [30, 145, 260, 375, 490],
+      fins: [141, 256, 371, 486, 596],
+      campos: [0, 1, 2, 3, 4]
+    },
+    {
+      y: 460, valorY: 445,
+      inicios: [30, 145, 260, 375, 490],
+      fins: [141, 256, 371, 486, 596],
+      campos: [5, 6, 7, 8, 9]
+    },
+    {
+      y: 420, valorY: 405,
+      inicios: [30, 145, 260, 375, 490],
+      fins: [141, 256, 371, 486, 596],
+      campos: [10, 11, 12, 13, 14]
+    },
+    {
+      y: 380, valorY: 365,
+      inicios: [30, 124, 218, 312, 406, 500],
+      fins: [120, 214, 308, 402, 496, 596],
+      campos: [15, 16, 17, 18, 19, 20]
+    }
+  ];
+
+  const itens = [
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("Resumo financeiro", 30, 520)
+  ];
+  const esperado = {};
+
+  grupos.forEach(grupo => {
+    grupo.campos.forEach((indiceCampo, coluna) => {
+      const campo = campos[indiceCampo];
+      const valor = valores[indiceCampo];
+      const dc = dcs[campo.chave] || "";
+      itens.push(item(campo.rotulo, grupo.inicios[coluna], grupo.y));
+      itens.push(itemDireita(valor, grupo.fins[coluna] - (dc ? 12 : 0), grupo.valorY));
+      if (dc) {
+        itens.push(item(dc, grupo.fins[coluna] - 7, grupo.valorY, 6));
+      }
+      esperado[campo.chave] = { valor: valor, dc: dc || null };
+    });
+  });
+
+  itens.push(item("B3 OUTROS CUSTOS EXPLICATIVOS 9,99", 30, 350, 300));
+  return { layout: layout([itens]), campos: campos, esperado: esperado };
 }
 
 test("extrai dados gerais, negociações e resumo com D/C", () => {
@@ -486,6 +578,185 @@ test("reconhece os 21 campos do resumo e separa Outros, IRRF operacional e Conta
   );
 });
 
+test("associa os 21 campos com valores alinhados à direita e limites de célula", () => {
+  const base = layoutResumoDireita();
+  const resultado = pdf.interpretarNota(base.layout);
+  assert.equal(resultado.ok, true);
+
+  const obtido = {};
+  for (const campo of base.campos) {
+    obtido[campo.chave] = {
+      valor: resultado.resumo[campo.chave].valor,
+      dc: resultado.resumo[campo.chave].dc
+    };
+  }
+  assert.deepEqual(obtido, base.esperado);
+  assert.equal(resultado.resumo.outros_custos.valor, "11,11");
+  assert.equal(resultado.resumo.outros.valor, "16,16");
+  assert.equal(resultado.resumo.irrf_operacional.valor, "17,17");
+  assert.equal(resultado.resumo.total_conta_investimento.valor, "18,18");
+
+  const diagnostico = pdf.diagnosticoEstrutural(base.layout, resultado);
+  assert.equal(diagnostico.versao, 2);
+  assert.equal(diagnostico.resumoFinanceiro.campos.length, 21);
+
+  for (const campo of base.campos) {
+    const detalhe = diagnostico.resumoFinanceiro.campos.find(c => c.chave === campo.chave);
+    assert.ok(detalhe, campo.chave);
+    assert.equal(detalhe.rotulosEncontrados, 1, campo.chave);
+    assert.equal(detalhe.valorAssociado, true, campo.chave);
+    assert.equal(detalhe.ocorrencias.length, 1, campo.chave);
+    const ocorrencia = detalhe.ocorrencias[0];
+    assert.equal(ocorrencia.resultado, "associado", campo.chave);
+    assert.ok(Number.isFinite(ocorrencia.rotulo.x), campo.chave);
+    assert.ok(Number.isFinite(ocorrencia.rotulo.y), campo.chave);
+    assert.ok(ocorrencia.faixa.xDir > ocorrencia.faixa.xEsq, campo.chave);
+    assert.ok(ocorrencia.candidatosNaCelula >= 1, campo.chave);
+    assert.ok(ocorrencia.candidatos.some(c => c.dentro), campo.chave);
+    assert.equal(typeof ocorrencia.candidatos[0].dy, "number", campo.chave);
+  }
+
+  const json = JSON.stringify(diagnostico);
+  assert.equal(json.includes("21,21"), false);
+  assert.equal(json.includes("11,11"), false);
+  assert.equal(json.includes("EXEMPLO"), false);
+  assert.equal(json.includes("123456"), false);
+});
+
+test("reconhece Outros Custos nas três representações sem confundir com Outros", () => {
+  for (const rotulo of ["Outros Custos", "+ Outros Custos", "+Outros Custos"]) {
+    const itens = [
+      item("NOTA DE NEGOCIACAO", 230, 760),
+      item("Resumo financeiro", 30, 520),
+      item("Venda disponivel", 30, 500),
+      item(rotulo, 150, 500),
+      item("Impostos", 270, 500),
+      itemDireita("1,01", 141, 485),
+      itemDireita("11,11", 261, 485),
+      itemDireita("12,12", 381, 485),
+      item("B3 OUTROS CUSTOS EXPLICATIVOS 9,99", 30, 470, 300)
+    ];
+    const resultado = pdf.interpretarNota(layout([itens]));
+    assert.equal(resultado.resumo.outros_custos.valor, "11,11", rotulo);
+    assert.equal(resultado.resumo.outros.valor, null, rotulo);
+    assert.equal(resultado.resumo.impostos.valor, "12,12", rotulo);
+  }
+});
+
+test("não captura Outros Custos em texto explicativo dentro do resumo", () => {
+  const itens = [
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("Resumo financeiro", 30, 520),
+    item("+Outros Custos", 30, 500),
+    item("Impostos", 150, 500),
+    itemDireita("11,11", 141, 485),
+    itemDireita("12,12", 256, 485),
+    item("Outros", 30, 460),
+    item("IRRF operacional", 150, 460),
+    itemDireita("16,16", 141, 445),
+    itemDireita("17,17", 256, 445),
+    item("OBSERVACAO OUTROS CUSTOS EXPLICATIVOS 9,99", 30, 430, 300)
+  ];
+  const layoutNota = layout([itens]);
+  const resultado = pdf.interpretarNota(layoutNota);
+  assert.equal(resultado.resumo.outros_custos.valor, "11,11");
+  assert.equal(resultado.resumo.outros.valor, "16,16");
+
+  const diagnostico = pdf.diagnosticoEstrutural(layoutNota, resultado);
+  const outrosCustos = diagnostico.resumoFinanceiro.campos.find(
+    campo => campo.chave === "outros_custos"
+  );
+  const outros = diagnostico.resumoFinanceiro.campos.find(
+    campo => campo.chave === "outros"
+  );
+  assert.equal(outrosCustos.rotulosEncontrados, 1);
+  assert.equal(outros.rotulosEncontrados, 1);
+});
+
+test("extrai Folha da própria célula sem capturar nota, data ou corretora", () => {
+  const itens = [
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("Nr. nota", 30, 730),
+    item("Folha", 170, 730),
+    item("Data do pregao", 260, 730),
+    item("Numero da corretora", 450, 730),
+    itemDireita("123456", 166, 715),
+    itemDireita("2", 256, 715),
+    itemDireita("05/12/2026", 446, 715),
+    itemDireita("9-9", 596, 715)
+  ];
+  const resultado = pdf.interpretarNota(layout([itens]));
+  assert.equal(resultado.dadosGerais.nr_nota, "123456");
+  assert.equal(resultado.dadosGerais.folha, "2");
+  assert.equal(resultado.dadosGerais.data_pregao, "2026-12-05");
+  assert.equal(resultado.dadosGerais.nr_corretora, "9-9");
+});
+
+test("não captura valor da linha financeira seguinte", () => {
+  const itens = [
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    item("Resumo financeiro", 30, 520),
+    item("Impostos", 30, 500),
+    itemDireita("1,11", 141, 485),
+    itemDireita("9,99", 141, 460)
+  ];
+  const resultado = pdf.interpretarNota(layout([itens]));
+  assert.equal(resultado.resumo.impostos.valor, "1,11");
+});
+
+test("diagnóstico v2 confirma a completude das quatro negociações", () => {
+  const itens = [
+    item("NOTA DE NEGOCIACAO", 230, 760),
+    ...cabecalhoNegociacoes()
+  ];
+  const negociacoes = [
+    ["C", "WDO F27", "04/01/2027", "1.111,00", "11,11", "D"],
+    ["C", "WIN Z26", "16/12/2026", "2.222,00", "22,22", "D"],
+    ["V", "WDO F27", "04/01/2027", "3.333,00", "33,33", "C"],
+    ["V", "WIN Z26", "16/12/2026", "4.444,00", "44,44", "C"]
+  ];
+  negociacoes.forEach((negociacao, indice) => {
+    const y = 620 - indice * 20;
+    itens.push(
+      item(negociacao[0], 30, y, 10),
+      item(negociacao[1], 60, y, 50),
+      item(negociacao[2], 150, y, 60),
+      item("1", 230, y, 8),
+      item(negociacao[3], 280, y, 50),
+      item("DAY TRADE", 350, y, 60),
+      item(negociacao[4], 430, y, 40),
+      item(negociacao[5], 550, y, 10),
+      item("0,00", 575, y, 30)
+    );
+  });
+
+  const layoutNota = layout([itens]);
+  const resultado = pdf.interpretarNota(layoutNota);
+  assert.equal(resultado.linhas.length, 4);
+
+  const diagnostico = pdf.diagnosticoEstrutural(layoutNota, resultado);
+  assert.equal(diagnostico.versao, 2);
+  assert.equal(diagnostico.tabelaNegociacoes.linhasReconhecidas, 4);
+  assert.equal(diagnostico.tabelaNegociacoes.linhas.length, 4);
+  assert.equal(diagnostico.tabelaNegociacoes.linhasCompletas, 4);
+
+  const colunasEsperadas = {
+    lado: true,
+    mercadoria: true,
+    vencimento: true,
+    quantidade: true,
+    preco: true,
+    tipo: true,
+    valor: true,
+    dc: true,
+    taxa: true
+  };
+  for (const linha of diagnostico.tabelaNegociacoes.linhas) {
+    assert.deepEqual(linha.colunas, colunasEsperadas);
+    assert.equal(linha.completa, true);
+  }
+});
+
 test("não escolhe Total de custos operacionais quando há dois valores na célula", () => {
   const itens = [
     item("NOTA DE NEGOCIACAO", 230, 760),
@@ -518,6 +789,7 @@ test("diagnóstico estrutural não expõe valores, nomes ou CNPJ", () => {
   const resultado = pdf.interpretarNota(layoutNota);
   const diagnostico = pdf.diagnosticoEstrutural(layoutNota, resultado);
   const json = JSON.stringify(diagnostico);
+  assert.equal(diagnostico.versao, 2);
   assert.equal(diagnostico.contemValores, false);
   assert.ok(diagnostico.tabelaNegociacoes.colunas.some(c => c.chave === "valor"));
   assert.ok(diagnostico.resumoFinanceiro.campos.some(c => c.campo === "Total líquido da nota" && c.valorAssociado));

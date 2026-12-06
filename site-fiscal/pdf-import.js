@@ -372,6 +372,7 @@
         }
         linhas.push({
           pagina: pagina.numero,
+          largura: pagina.largura,
           altura: pagina.altura,
           top: grupo.top,
           xIni: xIni,
@@ -575,11 +576,65 @@
       .trim();
   }
 
-  function tokensAposRotulo(linha, xRotuloFim, limiteX) {
+  const MARGEM_CELULA = 2;
+  const LIMITE_VERTICAL_CABECALHO = 60;
+  const PREFIXOS_ROTULO = { "+": true, "-": true, "*": true };
+
+  function tokenDentroDaFaixa(token, xEsq, xDir) {
+    const inicio = Number(token.x) || 0;
+    const largura = Math.max(0, Number(token.largura) || 0);
+    const fim = inicio + largura;
+    const centro = inicio + largura / 2;
+    return centro >= xEsq - 2 && centro <= xDir + 2 &&
+      inicio >= xEsq - 8 && fim <= xDir + 2;
+  }
+
+  function faixaDaCelula(linha, xIni, xFim, referencias) {
+    const larguraPagina = Number(linha.largura) || 0;
+    const fimPagina = larguraPagina > 0
+      ? larguraPagina - 2
+      : Math.max(Number(linha.xFim) || 0, xFim) + 60;
+    let proximo = Infinity;
+    let temAnterior = false;
+    for (const referencia of referencias) {
+      if (referencia.inicio < xIni - 2) temAnterior = true;
+      if (referencia.inicio > xIni + 2 && referencia.inicio < proximo) {
+        proximo = referencia.inicio;
+      }
+    }
+    return {
+      xEsq: temAnterior ? Math.max(0, xIni - 1) : 0,
+      xDir: proximo < Infinity
+        ? Math.max(xIni + 1, proximo - MARGEM_CELULA)
+        : fimPagina
+    };
+  }
+
+  function ocorrenciasRotulosGerais(linha) {
+    const porChave = {};
+    for (const chave of Object.keys(ROTULOS_GERAIS)) {
+      for (const re of ROTULOS_GERAIS[chave]) {
+        const m = re.exec(linha.normalizado);
+        if (!m || m.index > 240) continue;
+        const pos = posicaoAproximadaRotulo(linha, m);
+        if (!porChave[chave] || pos.inicio < porChave[chave].inicio) {
+          porChave[chave] = { chave: chave, inicio: pos.inicio, fim: pos.fim };
+        }
+      }
+    }
+    return Object.keys(porChave).map(function (chave) { return porChave[chave]; });
+  }
+
+  function linhaTemRotuloGeral(linha) {
+    return ocorrenciasRotulosGerais(linha).length > 0;
+  }
+
+  function tokensAposRotulo(linha, xEsq, xRotuloFim, xDir) {
     const candidatos = linha.tokens
       .filter(function (t) {
         const centro = t.x + t.largura / 2;
-        return centro >= xRotuloFim - 8 && t.x <= limiteX;
+        return centro >= xRotuloFim - 8 && centro <= xDir + 2 &&
+          t.x >= xEsq - 8 && t.x + t.largura <= xDir + 4;
       })
       .sort(function (a, b) { return a.x - b.x; });
     const usados = [];
@@ -595,13 +650,15 @@
     let rotuloEncontrado = false;
 
     for (const linha of linhas) {
+      const referencias = ocorrenciasRotulosGerais(linha);
       for (const re of regexes) {
         const m = re.exec(linha.normalizado);
         if (!m || m.index > 240) continue;
         rotuloEncontrado = true;
         const pos = posicaoAproximadaRotulo(linha, m);
+        const faixa = faixaDaCelula(linha, pos.inicio, pos.fim, referencias);
 
-        const naLinha = tokensAposRotulo(linha, pos.fim, pos.fim + 240);
+        const naLinha = tokensAposRotulo(linha, faixa.xEsq, pos.fim, faixa.xDir);
         const valorNaLinha = naLinha.length ? extrair(textoDosTokens(naLinha), linha) : "";
         if (valorNaLinha) {
           achados.push({ valor: valorNaLinha, linha: linha });
@@ -613,30 +670,32 @@
           if (alvo.pagina !== linha.pagina) break;
           const distancia = alvo.top - linha.top;
           if (distancia <= 0) continue;
-          if (distancia > 45) break;
+          if (distancia > LIMITE_VERTICAL_CABECALHO) break;
+          if (linhaTemRotuloGeral(alvo) || linhaTemRotuloResumo(alvo) ||
+              MARCADORES_FIM_RESUMO.test(alvo.normalizado)) {
+            break;
+          }
+
+          const temNumero = alvo.tokens.some(function (token) {
+            return /\d/.test(token.texto);
+          });
+          if (!temNumero) continue;
 
           const candidatos = [];
           for (const token of alvo.tokens) {
             if (ROTULOS_QUE_INTERROMPEM.test(token.normalizado)) continue;
-            const centro = token.x + token.largura / 2;
-            const distanciaX = Math.abs(centro - pos.inicio);
-            if (distanciaX > 110) continue;
+            if (!tokenDentroDaFaixa(token, faixa.xEsq, faixa.xDir)) continue;
             const valor = extrair(token.texto, alvo);
             if (valor) {
-              candidatos.push({ valor: valor, linha: alvo, distancia: distanciaX });
+              candidatos.push({
+                valor: valor,
+                linha: alvo,
+                distancia: Math.abs((token.x + token.largura / 2) - pos.inicio)
+              });
             }
           }
-          if (candidatos.length) {
-            candidatos.sort(function (a, b) { return a.distancia - b.distancia; });
-            if (candidatos.length > 1 &&
-                candidatos[1].distancia - candidatos[0].distancia < 20 &&
-                candidatos[1].valor !== candidatos[0].valor) {
-              achados.push(candidatos[0], candidatos[1]);
-            } else {
-              achados.push(candidatos[0]);
-            }
-            break;
-          }
+          for (const candidato of candidatos) achados.push(candidato);
+          break;
         }
       }
     }
@@ -647,7 +706,7 @@
       avisos.push({
         nivel: "atencao",
         campo: rotulo,
-        mensagem: "Mais de um valor distinto encontrado para " + rotulo +
+        mensagem: "Mais de um valor distinto encontrado na célula de " + rotulo +
           "; o campo ficou vazio para conferência."
       });
       return "";
@@ -669,8 +728,8 @@
   }
 
   function extrairFolha(resto) {
-    const m = /^(\d{1,3}(?:\/\d{1,3})?)/.exec(resto);
-    return m ? m[1] : "";
+    const m = /^(\d{1,3}(?:\s*\/\s*\d{1,3})?)$/.exec(String(resto || "").trim());
+    return m ? m[1].replace(/\s+/g, "") : "";
   }
 
   function extrairNrCorretora(resto) {
@@ -830,7 +889,7 @@
     { chave: "ajuste_posicao", rotulo: "AJUSTE DE POSICAO", texto: "Ajuste de posição" },
     { chave: "ajuste_dt", rotulo: "AJUSTE DAY TRADE", texto: "Ajuste day trade" },
     { chave: "total_custos", rotulos: ["TOTAL DE CUSTOS OPERACIONAIS", "TOTAL CUSTOS OPERACIONAIS"], rotulo: "TOTAL DE CUSTOS OPERACIONAIS", texto: "Total de custos operacionais" },
-    { chave: "outros", rotulo: "OUTROS", texto: "Outros", excluir: /^CUSTOS\b/, inicioCelula: true },
+    { chave: "outros", rotulo: "OUTROS", texto: "Outros", excluir: /^CUSTOS\b/, excluirSeguinte: "CUSTOS", inicioCelula: true },
     { chave: "irrf_operacional", rotulo: "IRRF OPERACIONAL", texto: "IRRF operacional" },
     { chave: "total_conta_investimento", rotulo: "TOTAL CONTA INVESTIMENTO", texto: "Total Conta Investimento" },
     { chave: "total_conta_normal", rotulo: "TOTAL CONTA NORMAL", texto: "Total conta normal", dc: true },
@@ -885,6 +944,13 @@
     return campo.rotulos || [campo.rotulo];
   }
 
+  function tokenCombinaPalavraRotulo(token, palavra, primeira) {
+    if (!token) return false;
+    const alvo = primeira ? String(palavra).replace(/^\+/, "") : palavra;
+    const valor = primeira ? token.normalizado.replace(/^\+/, "") : token.normalizado;
+    return valor === alvo;
+  }
+
   function ocorrenciasRotulo(linha, campo) {
     const achados = [];
     for (const rotulo of rotulosDoCampo(campo)) {
@@ -892,25 +958,35 @@
       for (let i = 0; i + palavras.length <= linha.tokens.length; i++) {
         let combina = true;
         for (let j = 0; j < palavras.length; j++) {
-          if (linha.tokens[i + j].normalizado !== palavras[j]) {
+          if (!tokenCombinaPalavraRotulo(linha.tokens[i + j], palavras[j], j === 0)) {
             combina = false;
             break;
           }
         }
         if (!combina) continue;
-        const primeiro = linha.tokens[i];
-        const ultimo = linha.tokens[i + palavras.length - 1];
+
+        let inicioIdx = i;
+        let primeiro = linha.tokens[i];
+        const anteriorImediato = linha.tokens[i - 1];
+        if (anteriorImediato && PREFIXOS_ROTULO[anteriorImediato.normalizado] &&
+            primeiro.x - (anteriorImediato.x + anteriorImediato.largura) <= 12) {
+          inicioIdx = i - 1;
+          primeiro = anteriorImediato;
+        }
         if (campo.inicioCelula) {
-          const anterior = linha.tokens[i - 1];
+          const anterior = linha.tokens[inicioIdx - 1];
           if (anterior) {
             const gapAnterior = primeiro.x - (anterior.x + anterior.largura);
-            if (gapAnterior <= 12 &&
-                anterior.normalizado !== "+" && anterior.normalizado !== "-") {
-              continue;
-            }
+            if (gapAnterior <= 12) continue;
           }
         }
+
+        const ultimo = linha.tokens[i + palavras.length - 1];
         const proximo = linha.tokens[i + palavras.length];
+        if (campo.excluirSeguinte && proximo &&
+            proximo.normalizado === campo.excluirSeguinte) {
+          continue;
+        }
         const gapProximo = proximo ? proximo.x - (ultimo.x + ultimo.largura) : Infinity;
         const mesmaCelula = gapProximo <= 12;
         const depois = mesmaCelula
@@ -929,6 +1005,17 @@
       }
     }
     return achados;
+  }
+
+  function linhaTemRotuloResumo(linha) {
+    if (CAMPOS_RESUMO.some(function (campo) {
+      return ocorrenciasRotulo(linha, campo).length > 0;
+    })) {
+      return true;
+    }
+    return ROTULOS_FORTES_RESUMO.some(function (rotulo) {
+      return linha.normalizado.includes(rotulo);
+    });
   }
 
   function valorDoTokenResumo(token) {
@@ -978,47 +1065,103 @@
     return candidatos[0].dc;
   }
 
+  const LIMITE_VERTICAL_RESUMO = 60;
+
+  function linhaInterrompeResumo(linha) {
+    if (MARCADORES_FIM_RESUMO.test(linha.normalizado)) return true;
+    if (/\bC\/V\b/.test(linha.normalizado) && /MERCADORIA/.test(linha.normalizado)) {
+      return true;
+    }
+    return linhaTemRotuloGeral(linha);
+  }
+
+  function candidatosDaLinhaResumo(linha, ocorrencia, xEsq, xDir, mesmaLinha) {
+    return valoresDaLinha(linha).map(function (valor) {
+      const inicio = valor.token.x;
+      const largura = Math.max(0, Number(valor.token.largura) || 0);
+      const depoisDoRotulo = !mesmaLinha || inicio >= ocorrencia.xFim - 8;
+      return {
+        valor: valor.valor,
+        dc: valor.dc,
+        token: valor.token,
+        linha: linha,
+        dy: linha.top - ocorrencia.linha.top,
+        dentro: depoisDoRotulo && tokenDentroDaFaixa(valor.token, xEsq, xDir)
+      };
+    });
+  }
+
+  function avaliarCandidatosResumo(candidatos, linhaValor, xEsq, xDir) {
+    const dentro = candidatos.filter(function (c) { return c.dentro; });
+    const distintos = unicosResumo(dentro);
+    if (distintos.length > 1) {
+      return {
+        ambiguo: true,
+        valor: null,
+        dc: null,
+        linha: null,
+        candidatos: candidatos,
+        candidatosNaCelula: dentro.length,
+        motivo: "ambiguo"
+      };
+    }
+    if (distintos.length === 1) {
+      const escolhido = distintos[0];
+      return {
+        ambiguo: false,
+        valor: escolhido.valor,
+        dc: dcDoValor(linhaValor, escolhido, xEsq, xDir),
+        linha: linhaValor,
+        candidatos: candidatos,
+        candidatosNaCelula: dentro.length,
+        motivo: "associado"
+      };
+    }
+    return {
+      ambiguo: false,
+      valor: null,
+      dc: null,
+      linha: null,
+      candidatos: candidatos,
+      candidatosNaCelula: 0,
+      motivo: candidatos.length ? "sem_candidato_na_celula" : "sem_candidato"
+    };
+  }
+
   function encontrarValorResumo(linhas, ocorrencia, xEsq, xDir) {
     const linha = ocorrencia.linha;
 
-    function candidatosDaLinha(alvo, mesmaLinha) {
-      return valoresDaLinha(alvo)
-        .map(function (valor) {
-          const centro = valor.token.x + valor.token.largura / 2;
-          return { valor: valor.valor, dc: valor.dc, token: valor.token, centro: centro };
-        })
-        .filter(function (valor) {
-          if (valor.centro < xEsq - 2 || valor.centro > xDir + 2) return false;
-          if (mesmaLinha && valor.token.x < ocorrencia.xFim - 8) return false;
-          return true;
-        });
-    }
-
-    function escolher(candidatos, linhaValor) {
-      if (!candidatos.length) return null;
-      if (candidatos.length > 1) return { ambiguo: true };
-      const escolhido = candidatos[0];
-      return {
-        valor: escolhido.valor,
-        dc: dcDoValor(linhaValor, escolhido, xEsq, xDir),
-        linha: linhaValor
-      };
-    }
-
-    const naMesmaLinha = candidatosDaLinha(linha, true);
+    // Um valor na mesma linha do rótulo é a primeira evidência.
+    const naMesmaLinha = candidatosDaLinhaResumo(linha, ocorrencia, xEsq, xDir, true);
     if (naMesmaLinha.length) {
-      return escolher(naMesmaLinha, linha);
+      return avaliarCandidatosResumo(naMesmaLinha, linha, xEsq, xDir);
     }
 
+    // Caso contrário, procure a primeira linha de valores abaixo do rótulo.
+    // Ao encontrar uma nova região de rótulos, o rodapé ou uma distância
+    // excessiva, interrompa para não capturar a linha financeira seguinte.
     for (let i = linha.indice + 1; i < linhas.length; i++) {
       const alvo = linhas[i];
       if (alvo.pagina !== linha.pagina) break;
-      if (alvo.top - linha.top > 100) break;
-      const abaixo = candidatosDaLinha(alvo, false);
-      if (!abaixo.length) continue;
-      return escolher(abaixo, alvo);
+      const distancia = alvo.top - linha.top;
+      if (distancia <= 0) continue;
+      if (distancia > LIMITE_VERTICAL_RESUMO) break;
+      if (linhaInterrompeResumo(alvo) || linhaTemRotuloResumo(alvo)) break;
+
+      const candidatos = candidatosDaLinhaResumo(alvo, ocorrencia, xEsq, xDir, false);
+      if (!candidatos.length) continue;
+      return avaliarCandidatosResumo(candidatos, alvo, xEsq, xDir);
     }
-    return null;
+
+    return {
+      ambiguo: false,
+      valor: null,
+      dc: null,
+      linha: null,
+      candidatos: [],
+      candidatosNaCelula: 0,
+      motivo: "sem_candidato"
+    };
   }
 
   function unicosResumo(itens) {
@@ -1050,19 +1193,24 @@
     }
 
     function adicionar(campo, ocorrencia) {
+      const lista = porCampo[campo.chave] = porCampo[campo.chave] || [];
+      if (lista.some(function (existente) {
+        return existente.linha === ocorrencia.linha &&
+          Math.abs(existente.xIni - ocorrencia.xIni) <= 1;
+      })) {
+        return;
+      }
       const item = {
         campo: campo,
         linha: ocorrencia.linha,
         xIni: ocorrencia.xIni,
         xFim: ocorrencia.xFim,
         xCentro: ocorrencia.xCentro,
-        xEsq: -Infinity,
-        xDir: Infinity
+        xEsq: 0,
+        xDir: 0
       };
       bandaDaLinha(ocorrencia.linha).itens.push(item);
-      if (campo.chave !== "__limite") {
-        (porCampo[campo.chave] = porCampo[campo.chave] || []).push(item);
-      }
+      lista.push(item);
     }
 
     // Todos os campos do resumo também delimitam as faixas geométricas.
@@ -1077,25 +1225,56 @@
 
     for (const banda of bandas) {
       banda.itens.sort(function (a, b) { return a.xIni - b.xIni; });
+      const larguraPagina = Number(banda.itens[0] && banda.itens[0].linha.largura) || 0;
+      const fimPagina = larguraPagina > 0
+        ? larguraPagina - 2
+        : Math.max.apply(null, banda.itens.map(function (item) { return item.xFim; })
+          .concat([Number(banda.itens[0] && banda.itens[0].linha.xFim) || 0])) + 60;
+
       for (let i = 0; i < banda.itens.length; i++) {
+        const item = banda.itens[i];
         const anterior = banda.itens[i - 1];
         const proximo = banda.itens[i + 1];
-        banda.itens[i].xEsq = anterior
-          ? (anterior.xIni + banda.itens[i].xIni) / 2
-          : -Infinity;
-        banda.itens[i].xDir = proximo
-          ? (banda.itens[i].xIni + proximo.xIni) / 2
-          : Infinity;
+        item.xEsq = anterior ? Math.max(0, item.xIni - 1) : 0;
+        item.xDir = proximo
+          ? Math.max(item.xEsq + 1, proximo.xIni - MARGEM_CELULA)
+          : fimPagina;
       }
     }
 
     return porCampo;
   }
 
-  function extrairResumo(linhas, avisos) {
+  function detalheDaOcorrencia(ocorrencia, analise) {
+    return {
+      rotulo: {
+        x: Math.round(ocorrencia.xIni),
+        y: Math.round(ocorrencia.linha.top)
+      },
+      faixa: {
+        xEsq: Math.round(ocorrencia.xEsq),
+        xDir: Math.round(ocorrencia.xDir)
+      },
+      candidatosEncontrados: analise.candidatos.length,
+      candidatos: analise.candidatos.map(function (candidato) {
+        return {
+          x: Math.round(candidato.token.x),
+          y: Math.round(candidato.linha.top),
+          dy: Math.round(candidato.dy),
+          dentro: !!candidato.dentro
+        };
+      }),
+      candidatosNaCelula: analise.candidatosNaCelula,
+      resultado: analise.motivo
+    };
+  }
+
+  function analisarResumo(linhas, avisos) {
     const resumo = {};
+    const detalhes = {};
     for (const campo of CAMPOS_RESUMO) {
       resumo[campo.chave] = { valor: null, dc: null, rotulo: campo.texto };
+      detalhes[campo.chave] = [];
     }
 
     const blocoInfo = localizarBlocoResumo(linhas);
@@ -1105,7 +1284,7 @@
         campo: "Resumo financeiro",
         mensagem: "Seção \"Resumo financeiro\" não reconhecida; os valores do resumo ficaram vazios."
       });
-      return resumo;
+      return { resumo: resumo, detalhes: detalhes };
     }
 
     const bloco = linhas.slice(blocoInfo.inicio, blocoInfo.fim);
@@ -1113,19 +1292,20 @@
     for (const campo of CAMPOS_RESUMO) {
       const achados = [];
       for (const ocorrencia of (ocorrenciasPorCampo[campo.chave] || [])) {
-        const achado = encontrarValorResumo(
+        const analise = encontrarValorResumo(
           linhas, ocorrencia, ocorrencia.xEsq, ocorrencia.xDir
         );
-        if (achado && achado.ambiguo) {
+        detalhes[campo.chave].push(detalheDaOcorrencia(ocorrencia, analise));
+        if (analise.ambiguo) {
           avisos.push({
             nivel: "atencao",
             campo: campo.texto,
-            mensagem: "Mais de um valor numérico próximo de " + campo.texto +
+            mensagem: "Mais de um valor numérico na mesma célula de " + campo.texto +
               "; o campo ficou vazio para conferência."
           });
           achados.push({ valor: null, dc: null, linha: ocorrencia.linha, semValor: true });
-        } else if (achado) {
-          achados.push({ valor: achado.valor, dc: achado.dc, linha: achado.linha });
+        } else if (analise.valor !== null) {
+          achados.push({ valor: analise.valor, dc: analise.dc, linha: analise.linha });
         } else {
           achados.push({ valor: null, dc: null, linha: ocorrencia.linha, semValor: true });
         }
@@ -1161,12 +1341,17 @@
         avisos.push({
           nivel: "atencao",
           campo: campo.texto,
-          mensagem: "Rótulo de " + campo.texto + " encontrado, mas sem valor numérico próximo."
+          mensagem: "Rótulo de " + campo.texto +
+            " encontrado, mas nenhum valor numérico ficou dentro da célula."
         });
       }
     }
 
-    return resumo;
+    return { resumo: resumo, detalhes: detalhes };
+  }
+
+  function extrairResumo(linhas, avisos) {
+    return analisarResumo(linhas, avisos).resumo;
   }
 
   /* ---------------- negociações ---------------- */
@@ -1642,9 +1827,11 @@
     const blocoResumo = localizarBlocoResumo(linhas);
     const cabecalho = acharCabecalhoNegociacoes(linhas);
     const ancoras = cabecalho ? montarAncoras(cabecalho.linhas) : {};
-    const resumo = (resultado && resultado.resumo) || {};
+    const analise = analisarResumo(linhas, []);
+    const resumo = (resultado && resultado.resumo) || analise.resumo;
     const dadosGerais = (resultado && resultado.dadosGerais) || {};
     const contagem = (resultado && resultado.contagem) || {};
+    const negociacoes = (resultado && resultado.linhas) || [];
 
     const colunas = Object.keys(ancoras)
       .map(function (chave) {
@@ -1653,25 +1840,43 @@
       .sort(function (a, b) { return a.x - b.x; });
 
     const camposResumo = CAMPOS_RESUMO.map(function (campo) {
-      const encontrados = blocoResumo
-        ? linhas.slice(blocoResumo.inicio, blocoResumo.fim).reduce(function (total, linha) {
-          return total + ocorrenciasRotulo(linha, campo).length;
-        }, 0)
-        : 0;
+      const ocorrencias = analise.detalhes[campo.chave] || [];
       const item = resumo[campo.chave] || {};
       return {
         campo: campo.texto,
-        rotulosEncontrados: encontrados,
+        chave: campo.chave,
+        rotulosEncontrados: ocorrencias.length,
+        ocorrencias: ocorrencias,
         valorAssociado: !!item.valor,
         dcAssociado: !!item.dc
       };
     });
 
+    const linhasNegociacao = negociacoes.map(function (linha) {
+      const colunasPreenchidas = {
+        lado: !!linha.lado,
+        mercadoria: !!linha.mercadoria,
+        vencimento: !!linha.vencimento,
+        quantidade: !!linha.qtd,
+        preco: !!linha.preco,
+        tipo: !!linha.tipo,
+        valor: !!linha.valor,
+        dc: !!linha.dc,
+        taxa: !!linha.taxa
+      };
+      return {
+        colunas: colunasPreenchidas,
+        completa: Object.keys(colunasPreenchidas).every(function (chave) {
+          return colunasPreenchidas[chave];
+        })
+      };
+    });
+
     return {
       tipo: "fiscal-trader-pdf-diagnostico",
-      versao: 1,
+      versao: 2,
       contemValores: false,
-      observacao: "Diagnóstico somente estrutural: não contém PDF, texto, valores, senha ou dados pessoais.",
+      observacao: "Diagnóstico estrutural v2: não contém PDF, texto, valores, senha ou dados pessoais.",
       paginas: ((layout && layout.paginas) || []).map(function (pagina) {
         return {
           numero: pagina.numero,
@@ -1684,7 +1889,11 @@
       tabelaNegociacoes: {
         cabecalhoReconhecido: !!cabecalho,
         colunas: colunas,
-        linhasReconhecidas: (resultado && resultado.linhas ? resultado.linhas.length : 0),
+        linhasReconhecidas: negociacoes.length,
+        linhas: linhasNegociacao,
+        linhasCompletas: linhasNegociacao.filter(function (linha) {
+          return linha.completa;
+        }).length,
         candidatas: contagem.candidatas || 0,
         naoInterpretadas: contagem.naoInterpretadas || 0
       },
