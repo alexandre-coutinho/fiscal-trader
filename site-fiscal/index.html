@@ -103,6 +103,13 @@ footer a{color:var(--accent)}
 .audit-details[open] > summary::before{content:"▾ ";color:var(--muted)}
 .audit-details > ul{margin-top:8px}
 .footer-separator{border:0;border-top:1px solid var(--border);margin:12px 0 16px;width:100%}
+.section-details{margin:10px 0 16px}
+.section-details > summary{cursor:pointer;user-select:none;font-size:1.15rem;font-weight:700;list-style:none;padding:4px 0}
+.section-details > summary::-webkit-details-marker{display:none}
+.section-details > summary::before{content:"▸ ";color:var(--muted)}
+.section-details[open] > summary::before{content:"▾ ";color:var(--muted)}
+.section-details > *:not(summary){margin-top:10px}
+@media (max-width:640px){.section-details > summary{font-size:1.05rem}}
 </style>
 </head>
 <body>
@@ -121,7 +128,8 @@ footer a{color:var(--accent)}
 
 <!-- ================= CONTA ================= -->
 <section id="authSection">
-  <h2>0. Acesso</h2>
+  <details class="section-details">
+    <summary>0. Acesso</summary>
   <p id="authHint" class="muted">Entre com sua conta para acessar o Fiscal Trader.</p>
 
   <form id="loginForm" class="grid authform" novalidate>
@@ -146,13 +154,15 @@ footer a{color:var(--accent)}
   <noscript><p class="err">Ative o JavaScript para usar o login do Fiscal Trader.</p></noscript>
   <p><button id="btnRetry" class="ghost" type="button" hidden>Recarregar</button></p>
   <p id="authLogout" class="separador" hidden><button id="btnLogout" class="ghost" type="button">Sair da conta</button></p>
+  </details>
 </section>
 
 <div id="appContent" hidden>
 
 <!-- ================= NOTA ================= -->
 <section>
-  <h2>1. Nota de corretora (formulário manual — layout Clear)</h2>
+  <details class="section-details">
+    <summary>1. Nota de corretora (formulário manual — layout Clear)</summary>
 
   <div class="pdf-import">
     <div class="pdf-import-actions">
@@ -256,11 +266,13 @@ footer a{color:var(--accent)}
       <th>Conferência (#)</th><th></th></tr></thead>
     <tbody><tr><td colspan="6" class="muted">nenhuma nota lançada</td></tr></tbody>
   </table></div>
+  </details>
 </section>
 
 <!-- ================= APURAÇÃO ================= -->
 <section>
-  <h2>2. Apuração mensal e DARF</h2>
+  <details class="section-details">
+    <summary>2. Apuração mensal e DARF</summary>
   <div class="grid">
     <label>Competência <input id="f_mes" type="month"></label>
     <label style="justify-content:flex-end"><span>&nbsp;</span>
@@ -282,11 +294,13 @@ footer a{color:var(--accent)}
     </div>
   </div>
   <div id="painelApuracaoAviso" class="info" hidden></div>
+  </details>
 </section>
 
 <!-- ================= CRÉDITOS ================= -->
 <section>
-  <h2>3. Saldo de prejuízo de Day Trade e competências de 2026</h2>
+  <details class="section-details">
+    <summary>3. Saldo de prejuízo de Day Trade e competências de 2026</summary>
   <div class="info">Somente day trade compensa day trade. O saldo de abertura é o
   prejuízo líquido ainda disponível em 31/12/2025. Prejuízos de 2026 são derivados
   das notas lançadas. Competências anteriores pendentes impedem resultado fiscal
@@ -348,11 +362,13 @@ footer a{color:var(--accent)}
     <summary>Trilha de auditoria</summary>
     <ul class="audit" id="auditList"><li class="muted">sem eventos</li></ul>
   </details>
+  </details>
 </section>
 
 <!-- ================= BACKUP ================= -->
 <section>
-  <h2>4. Backup e troca de dados</h2>
+  <details class="section-details">
+    <summary>4. Backup e troca de dados</summary>
   <p class="muted">Exportação gera um arquivo JSON <b>no seu computador</b>;
   importação substitui os dados deste navegador (com confirmação). Nenhum arquivo
   sai daqui automaticamente.</p>
@@ -363,11 +379,13 @@ footer a{color:var(--accent)}
     <input type="file" id="fileImport" accept="application/json,.json" hidden>
     <button id="btnLimpar" class="ghost">Limpar dados deste dispositivo</button>
   </p>
+  </details>
 </section>
 
 <!-- ================= REGRAS ================= -->
 <section>
-  <h2>5. Tabela de regras tributárias (versão <span id="regraVer"></span>)</h2>
+  <details class="section-details">
+    <summary>5. Tabela de regras tributárias (versão <span id="regraVer"></span>)</summary>
   <p class="muted" id="regraStatus"></p>
   <div class="tabela-roll"><table id="tRegras">
     <thead><tr><th>Tema</th><th>Regra</th><th>Fonte oficial</th></tr></thead>
@@ -375,6 +393,7 @@ footer a{color:var(--accent)}
   </table></div>
   <p class="muted">A página exibe a versão da regra e a data-base. Mudança de lei
   entra como nova versão, validada pelo operador/contador.</p>
+  </details>
 </section>
 
 </div>
