@@ -69,8 +69,6 @@ def test_secao_acesso_remove_mensagem_duplicada_e_logout_fica_por_ultimo() -> No
 
     secao = html[html.index('<section id="authSection">'):html.index("</section>")]
     pos_logout = secao.index('id="authLogout"')
-    pos_texto_final = secao.index("O acesso é obrigatório")
-    assert pos_logout > pos_texto_final
     assert re.search(
         r'<p id="authLogout"[^>]*>\s*<button[^>]*>Sair da conta</button>\s*</p>\s*$',
         secao,

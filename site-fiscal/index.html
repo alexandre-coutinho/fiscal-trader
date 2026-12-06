@@ -89,6 +89,16 @@ footer a{color:var(--accent)}
 #pdfStatus{margin-top:10px}
 #pdfStatus ul{margin:6px 0 0;padding-left:20px}
 #pdfAlertas{margin:8px 0 0}
+.abertura-cards-wide{grid-column:1/-1;display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.abertura-confirmacao-linha{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.abertura-confirmacao-linha > label{flex:1 1 260px;min-width:0}
+.abertura-confirmacao{flex:2 1 420px;display:flex;align-items:center;gap:8px;min-width:0}
+.abertura-confirmacao input{flex:0 0 auto}
+.evolucao-cards{display:grid;gap:8px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.evolucao-cards .v{white-space:nowrap}
+@media (max-width:900px){.evolucao-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.evolucao-cards{grid-template-columns:repeat(2,minmax(0,1fr))};.abertura-cards-wide{grid-template-columns:1fr}}
+@media (max-width:420px){.evolucao-cards{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -131,8 +141,6 @@ footer a{color:var(--accent)}
   <ul id="authMsg" class="alertas" aria-live="polite"></ul>
   <noscript><p class="err">Ative o JavaScript para usar o login do Fiscal Trader.</p></noscript>
   <p><button id="btnRetry" class="ghost" type="button" hidden>Recarregar</button></p>
-  <p class="muted">O acesso é obrigatório e não há modo local alternativo. O login não cria conta e não sincroniza
-  notas, operações, corretoras, contas ou instrumentos com o Supabase.</p>
   <p id="authLogout" class="separador" hidden><button id="btnLogout" class="ghost" type="button">Sair da conta</button></p>
 </section>
 
@@ -292,10 +300,10 @@ footer a{color:var(--accent)}
     <label>Início de utilização <input id="ab_inicio" value="Janeiro/2026" disabled></label>
     <label>Ano-calendário <input id="ab_ano" value="2025" disabled></label>
     <label>Exercício da DIRPF <input id="ab_exercicio" value="2026" disabled></label>
-    <label>Responsável <input id="ab_responsavel" disabled></label>
   </div>
-  <div class="grid">
-    <label><input id="ab_confirmacao" type="checkbox"> Conferi este saldo com as declarações que já apresentei e confirmo que corresponde ao prejuízo líquido de Day Trade ainda não compensado em 31/12/2025.</label>
+  <div class="abertura-confirmacao-linha">
+    <label>Responsável <input id="ab_responsavel" disabled></label>
+    <label class="abertura-confirmacao"><input id="ab_confirmacao" type="checkbox"> Conferi este saldo com as declarações que já apresentei e confirmo que corresponde ao prejuízo líquido de Day Trade ainda não compensado em 31/12/2025.</label>
   </div>
   <p style="display:flex;gap:10px;flex-wrap:wrap">
     <button id="btnConfirmarAbertura" class="primary">Confirmar saldo de abertura</button>
@@ -1422,6 +1430,8 @@ function renderAbertura(){
     card("Data-base", "31/12/2025", "") +
     card("Início de utilização", "Janeiro/2026", "") +
     card("Status", st, st === "homologado" ? "ok" : st === "rejeitado" ? "err" : "warn") +
+    '</div>' +
+    '<div class="res abertura-cards-wide">' +
     card("Responsável", esc(a.responsavel || "—"), "") +
     card("Referência", esc(a.referencia || "—"), "") +
     '</div>' +
@@ -1534,7 +1544,7 @@ function renderEvolucao(){
   const totalUtilizado = sim ? ( (sim.aplic.abertura ? Object.values(sim.aplic.abertura).reduce(function (s,v){return s+v;},0) : 0) + Object.values(sim.poolAplic).reduce(function (s,v){return s+v;},0) ) : 0;
   const saldoAtual = sim ? ( (sim.saldos.abertura || 0) + sim.pool ) : saldoAbertura;
   const pendentes = Object.keys(state.conferencias || {}).filter(function (m) { return state.conferencias[m].status === "pendente"; }).length;
-  box.innerHTML = '<div class="res">' +
+  box.innerHTML = '<div class="res evolucao-cards">' +
     card("Saldo inicial em 01/01/2026", fmt(saldoAbertura), "") +
     card("Prejuízos acumulados em 2026", fmt(prejuizos2026), "") +
     card("Total utilizado", fmt(totalUtilizado), "") +
