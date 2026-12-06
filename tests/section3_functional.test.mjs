@@ -69,6 +69,33 @@ function criarDocumento() {
   const linhasNegociacao = [];
   const gridResumo = [];
 
+  const tbodyLotes = obter("tLotes_tbody");
+  tbodyLotes._homButtons = new Map();
+  tbodyLotes._rejButtons = new Map();
+  tbodyLotes.querySelectorAll = (selector) => {
+    if (selector === "[data-hom]") {
+      const ids = [...tbodyLotes.innerHTML.matchAll(/data-hom=['"]([^'"]+)['"]/g)].map((m) => m[1]);
+      return ids.map((id) => {
+        if (!tbodyLotes._homButtons.has(id)) tbodyLotes._homButtons.set(id, criarElemento("button"));
+        const botao = tbodyLotes._homButtons.get(id);
+        botao.dataset = botao.dataset || {};
+        botao.dataset.hom = id;
+        return botao;
+      });
+    }
+    if (selector === "[data-rej]") {
+      const ids = [...tbodyLotes.innerHTML.matchAll(/data-rej=['"]([^'"]+)['"]/g)].map((m) => m[1]);
+      return ids.map((id) => {
+        if (!tbodyLotes._rejButtons.has(id)) tbodyLotes._rejButtons.set(id, criarElemento("button"));
+        const botao = tbodyLotes._rejButtons.get(id);
+        botao.dataset = botao.dataset || {};
+        botao.dataset.rej = id;
+        return botao;
+      });
+    }
+    return [];
+  };
+
   const tbodyNotas = obter("tNotas_tbody");
   tbodyNotas._delButtons = new Map();
   tbodyNotas.querySelectorAll = (selector) => {
@@ -91,7 +118,7 @@ function criarDocumento() {
     querySelector(selector) {
       if (selector === "#tLinhas tbody") return obter("tLinhas_tbody");
       if (selector === "#tNotas tbody") return tbodyNotas;
-      if (selector === "#tLotes tbody") return obter("tLotes_tbody");
+      if (selector === "#tLotes tbody") return tbodyLotes;
       if (selector === "#tConferencias tbody") return obter("tConferencias_tbody");
       if (selector === ".rotulo-agora") return obter("rotulo_agora");
       return null;
@@ -596,4 +623,270 @@ test("preservação do FIFO e da simulação cronológica após simplificação"
   assert.equal(marco.pool, 200000);
   assert.equal(marco.aplic.abertura["2026-03"], 400000);
   assert.equal((marco.saldos.abertura || 0) + marco.pool, 500000);
+});
+
+
+test("painel-resumo exibe DARF e saldo acumulado", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.abertura = {
+      id: "ab-1", valor: 1000000, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "day_trade", referencia: "Declarações apresentadas pelo usuário",
+      responsavel: "Teste", evidencias: ["Saldo conferido pelo responsável"],
+      status: "homologado", homologacao: { who: "Teste", at: new Date().toISOString(), evidence: "Saldo conferido", confirmacao_responsavel: true },
+      created_at: new Date().toISOString()
+    };
+    state.conferencias = {
+      "2026-01": { status: "conferido", at: new Date().toISOString(), who: "Teste", note: "ok" },
+      "2026-02": { status: "conferido", at: new Date().toISOString(), who: "Teste", note: "ok" },
+      "2026-03": { status: "conferido", at: new Date().toISOString(), who: "Teste", note: "ok" }
+    };
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 300000 },
+      { id: "n2", modo: "day_trade_futuros", data_pregao: "2026-02-10", total_liquido: -200000 },
+      { id: "n3", modo: "day_trade_futuros", data_pregao: "2026-03-10", total_liquido: 400000 }
+    ];
+    document.getElementById("f_mes").value = "2026-03";
+  `);
+
+  valorContexto(contexto, "atualizarPainelApuracao();");
+
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelDarf").textContent'), "R$ 0,00");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 5.000,00");
+  assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Vencimento: 30\/04\/2026/);
+  assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /código 6015/);
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelApuracaoAviso").hidden'), true);
+});
+
+test("painel-resumo identifica competência pendente como provisório", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.abertura = {
+      id: "ab-1", valor: 1000000, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "day_trade", referencia: "Declarações apresentadas pelo usuário",
+      responsavel: "Teste", evidencias: ["Saldo conferido pelo responsável"],
+      status: "homologado", homologacao: { who: "Teste", at: new Date().toISOString(), evidence: "Saldo conferido", confirmacao_responsavel: true },
+      created_at: new Date().toISOString()
+    };
+    state.conferencias = {
+      "2026-01": { status: "pendente", at: new Date().toISOString(), who: "Teste", note: "pendente" }
+    };
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 300000 },
+      { id: "n2", modo: "day_trade_futuros", data_pregao: "2026-02-10", total_liquido: 100000 }
+    ];
+    document.getElementById("f_mes").value = "2026-02";
+  `);
+
+  valorContexto(contexto, "atualizarPainelApuracao();");
+
+  const aviso = valorContexto(contexto, 'document.getElementById("painelApuracaoAviso")');
+  assert.equal(aviso.hidden, false);
+  assert.match(aviso.innerHTML, /Resultado provisório/);
+  assert.match(aviso.innerHTML, /2026-01/);
+  assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Nenhum DARF a pagar/);
+});
+
+test("painel-resumo atualiza após inclusão de nota", () => {
+  const { contexto } = criarContexto();
+
+  prepararFormularioNota(contexto, "2026-01-10", "100,00");
+  valorContexto(contexto, 'document.getElementById("f_mes").value = "2026-01";');
+  valorContexto(contexto, "salvarNota();");
+  valorContexto(contexto, "atualizarPainelApuracao();");
+
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelDarf").textContent'), "R$ 19,00");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 0,00");
+  assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Vencimento: 27\/02\/2026/);
+});
+
+
+test("painel: marcação como conferido remove aviso provisório imediatamente", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.abertura = {
+      id: "ab-1", valor: 1000000, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "day_trade", referencia: "Declarações apresentadas pelo usuário",
+      responsavel: "Teste", evidencias: ["Saldo conferido pelo responsável"],
+      status: "homologado", homologacao: { who: "Teste", at: new Date().toISOString(), evidence: "Saldo conferido", confirmacao_responsavel: true },
+      created_at: new Date().toISOString()
+    };
+    state.conferencias = {
+      "2026-01": { status: "pendente", at: new Date().toISOString(), who: "Teste", note: "pendente" }
+    };
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 300000 },
+      { id: "n2", modo: "day_trade_futuros", data_pregao: "2026-02-10", total_liquido: 100000 }
+    ];
+    document.getElementById("f_mes").value = "2026-02";
+  `);
+
+  valorContexto(contexto, "atualizarPainelApuracao();");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelApuracaoAviso").hidden'), false);
+
+  definirPrompt(contexto, "Responsável Teste");
+  valorContexto(contexto, 'marcarConferencia("2026-01", "conferido");');
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelApuracaoAviso").hidden'), true);
+});
+
+test("painel: marcação como sem operações atualiza o aviso imediatamente", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.conferencias = {
+      "2026-01": { status: "pendente", at: new Date().toISOString(), who: "Teste", note: "pendente" }
+    };
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-02-10", total_liquido: 100000 }
+    ];
+    document.getElementById("f_mes").value = "2026-02";
+  `);
+
+  definirPrompt(contexto, "Responsável Teste");
+  valorContexto(contexto, 'marcarConferencia("2026-01", "sem_operacoes");');
+  assert.equal(valorContexto(contexto, 'state.conferencias["2026-01"].status'), "sem_operacoes");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelApuracaoAviso").hidden'), true);
+});
+
+test("painel: aviso permanece se outra competência continuar pendente", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.conferencias = {
+      "2026-01": { status: "pendente", at: new Date().toISOString(), who: "Teste", note: "pendente" },
+      "2026-02": { status: "pendente", at: new Date().toISOString(), who: "Teste", note: "pendente" }
+    };
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-03-10", total_liquido: 100000 }
+    ];
+    document.getElementById("f_mes").value = "2026-03";
+  `);
+
+  definirPrompt(contexto, "Responsável Teste");
+  valorContexto(contexto, 'marcarConferencia("2026-01", "conferido");');
+  const aviso = valorContexto(contexto, 'document.getElementById("painelApuracaoAviso")');
+  assert.equal(aviso.hidden, false);
+  assert.match(aviso.innerHTML, /2026-02/);
+});
+
+test("painel: homologação de lote legado não altera o saldo disponível", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.lotes = [
+      { id: "legacy-1", origin_year: 2024, valor_original: 500000, valor_ja_compensado: 0, status: "pendente_conciliacao", movimentos: [] }
+    ];
+    state.abertura = {
+      id: "ab-1", valor: 1000000, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "day_trade", referencia: "Declarações apresentadas pelo usuário",
+      responsavel: "Teste", evidencias: ["Saldo conferido pelo responsável"],
+      status: "homologado", homologacao: { who: "Teste", at: new Date().toISOString(), evidence: "Saldo conferido", confirmacao_responsavel: true },
+      created_at: new Date().toISOString()
+    };
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 100000 }
+    ];
+    document.getElementById("f_mes").value = "2026-01";
+  `);
+
+  valorContexto(contexto, "renderLotes();");
+  valorContexto(contexto, "atualizarPainelApuracao();");
+  const saldoAntes = valorContexto(contexto, 'document.getElementById("painelSaldo").textContent');
+  definirPrompt(contexto, "evidencia independente com mais de dez caracteres");
+  valorContexto(contexto, '(() => { const b = document.getElementById("tLotes_tbody").querySelectorAll("[data-hom]")[0]; if (b && typeof b.onclick === "function") b.onclick(); })();');
+  const saldoDepois = valorContexto(contexto, 'document.getElementById("painelSaldo").textContent');
+
+  assert.equal(saldoAntes, saldoDepois);
+  assert.equal(valorContexto(contexto, 'state.lotes[0].status'), "homologado");
+});
+
+test("painel: rejeição de lote legado não altera o saldo disponível", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.lotes = [
+      { id: "legacy-1", origin_year: 2024, valor_original: 500000, valor_ja_compensado: 0, status: "pendente_conciliacao", movimentos: [] }
+    ];
+    state.abertura = {
+      id: "ab-1", valor: 1000000, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "day_trade", referencia: "Declarações apresentadas pelo usuário",
+      responsavel: "Teste", evidencias: ["Saldo conferido pelo responsável"],
+      status: "homologado", homologacao: { who: "Teste", at: new Date().toISOString(), evidence: "Saldo conferido", confirmacao_responsavel: true },
+      created_at: new Date().toISOString()
+    };
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 100000 }
+    ];
+    document.getElementById("f_mes").value = "2026-01";
+  `);
+
+  valorContexto(contexto, "renderLotes();");
+  definirPrompt(contexto, "evidencia independente com mais de dez caracteres");
+  valorContexto(contexto, '(() => { const b = document.getElementById("tLotes_tbody").querySelectorAll("[data-rej]")[0]; if (b && typeof b.onclick === "function") b.onclick(); })();');
+
+  assert.equal(valorContexto(contexto, 'state.lotes[0].status'), "rejeitado");
+  const sim = valorContexto(contexto, 'simularCreditosAte("2026-01")');
+  assert.equal(sim.aplic["legacy-1"], undefined);
+});
+
+test("painel: calcularApuracao repetido não altera estado nem movimentos", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.abertura = {
+      id: "ab-1", valor: 3158937, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "day_trade", referencia: "Declarações apresentadas pelo usuário",
+      responsavel: "Teste", evidencias: ["Saldo conferido pelo responsável"],
+      status: "homologado", homologacao: { who: "Teste", at: new Date().toISOString(), evidence: "Saldo conferido", confirmacao_responsavel: true },
+      created_at: new Date().toISOString()
+    };
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-12-03", total_liquido: -1876 }
+    ];
+    document.getElementById("f_mes").value = "2026-12";
+  `);
+
+  const antes = valorContexto(contexto, 'JSON.stringify(state)');
+  const a = valorContexto(contexto, 'calcularApuracao("2026-12")');
+  const b = valorContexto(contexto, 'calcularApuracao("2026-12")');
+  const depois = valorContexto(contexto, 'JSON.stringify(state)');
+
+  assert.deepEqual(a, b);
+  assert.equal(antes, depois);
+  assert.equal(a.totalDarf, 0);
+  assert.equal((a.sim.saldos.abertura || 0) + a.sim.pool, 3160813);
+});
+
+test("painel: dezembro apresenta saldo de R$ 31.608,13", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.abertura = {
+      id: "ab-1", valor: 3158937, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "day_trade", referencia: "Declarações apresentadas pelo usuário",
+      responsavel: "Teste", evidencias: ["Saldo conferido pelo responsável"],
+      status: "homologado", homologacao: { who: "Teste", at: new Date().toISOString(), evidence: "Saldo conferido", confirmacao_responsavel: true },
+      created_at: new Date().toISOString()
+    };
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-12-03", total_liquido: -1876 }
+    ];
+    document.getElementById("f_mes").value = "2026-12";
+  `);
+
+  valorContexto(contexto, "atualizarPainelApuracao();");
+
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelDarf").textContent'), "R$ 0,00");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 31.608,13");
+  assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Nenhum DARF a pagar/);
 });

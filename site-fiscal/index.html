@@ -255,6 +255,21 @@ footer a{color:var(--accent)}
       <button id="btnApurar" class="primary">Apurar mês</button></label>
   </div>
   <div id="apuraRes"></div>
+
+  <h3>Painel-resumo da competência</h3>
+  <div class="res" id="painelApuracao">
+    <div class="card">
+      <div class="k">DARF do mês (6015)</div>
+      <div class="v" id="painelDarf">R$ 0,00</div>
+      <div class="muted" id="painelDarfInfo">Vencimento: — · calendário de feriados nacionais ainda não incluído</div>
+    </div>
+    <div class="card">
+      <div class="k">Saldo acumulado</div>
+      <div class="v" id="painelSaldo">R$ 0,00</div>
+      <div class="muted">Prejuízo de Day Trade disponível para compensação</div>
+    </div>
+  </div>
+  <div id="painelApuracaoAviso" class="info" hidden></div>
 </section>
 
 <!-- ================= CRÉDITOS ================= -->
@@ -638,7 +653,7 @@ function salvarNota(){
   reabrirCompetenciasAPartirDe(nota.data_pregao.slice(0,7));
   audit("Nota " + (nota.nr_nota || "(sem nr.)") + " de " + nota.data_pregao + " lançada — total líquido " + fmtSigned(nota.total_liquido));
   save();
-  renderNotas(); renderConferencias(); renderEvolucao();
+  renderNotas(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
 
   status.innerHTML = '<span class="ok">Nota salva.</span>';
   if (alertas.length) {
@@ -1083,18 +1098,8 @@ function vencimentoDarf(mes){
   return dd + "/" + mm + "/" + d.getFullYear();
 }
 
-function apurar(){
-  const mes = document.getElementById("f_mes").value;
-  const box = document.getElementById("apuraRes");
-  if (!mes) { box.innerHTML = '<p class="err">Escolha a competência.</p>'; return; }
-
+function calcularApuracao(mes){
   const notasMes = state.notas.filter(n => n.data_pregao.startsWith(mes));
-  if (!notasMes.length) {
-    box.innerHTML = '<p class="muted">Nenhuma nota lançada em ' + mes + '.</p>';
-    return;
-  }
-
-  /* ---- competências anteriores pendentes ---- */
   const mesesAnterioresPendentes = [];
   if (mes >= "2026-01") {
     const mesAnt = mesAnterior(mes);
@@ -1107,7 +1112,6 @@ function apurar(){
   }
   const resultadoProvisorio = mesesAnterioresPendentes.length > 0;
 
-  /* ---- DAY TRADE (futuros WIN/WDO) ---- */
   const resDt = resultadoDtMes(mes);
   const irrfDt = irrfDtMes(mes);
   const sim = simularCreditosAte(mes);
@@ -1121,7 +1125,6 @@ function apurar(){
   const imposto = roundHalfUp(base * 0.20);
   const darfDt = Math.max(0, imposto - irrfDt);
 
-  /* ---- AÇÕES À VISTA (comum) — derivado, sem mutação ---- */
   const comSim = simularComumAte(mes);
   const temComum = comSim.vendas > 0 || comSim.ganho !== 0;
   const poolComumAplic = comSim.aplic[mes] || 0;
@@ -1134,6 +1137,83 @@ function apurar(){
 
   const venc = vencimentoDarf(mes);
   const temDarf = darfDt > 0 || impostoComum > 0;
+
+  return {
+    notasMes: notasMes,
+    mesesAnterioresPendentes: mesesAnterioresPendentes,
+    resultadoProvisorio: resultadoProvisorio,
+    resDt: resDt,
+    irrfDt: irrfDt,
+    sim: sim,
+    aplicadoLotes: aplicadoLotes,
+    aplicadoPool: aplicadoPool,
+    aplicadoTotal: aplicadoTotal,
+    positivo: positivo,
+    base: base,
+    impostoAntes: impostoAntes,
+    imposto: imposto,
+    darfDt: darfDt,
+    comSim: comSim,
+    temComum: temComum,
+    poolComumAplic: poolComumAplic,
+    ganhoPosComum: ganhoPosComum,
+    baseComum: baseComum,
+    tributavel: tributavel,
+    motivoIsencao: motivoIsencao,
+    impostoComum: impostoComum,
+    irrfComum: irrfComum,
+    venc: venc,
+    temDarf: temDarf,
+    totalDarf: darfDt + impostoComum
+  };
+}
+
+function atualizarPainelApuracao(){
+  const mes = document.getElementById("f_mes").value;
+  const elDarf = document.getElementById("painelDarf");
+  const elInfo = document.getElementById("painelDarfInfo");
+  const elSaldo = document.getElementById("painelSaldo");
+  const elAviso = document.getElementById("painelApuracaoAviso");
+  if (!mes) {
+    if (elDarf) elDarf.textContent = "R$ 0,00";
+    if (elInfo) elInfo.textContent = "Selecione a competência.";
+    if (elSaldo) elSaldo.textContent = "R$ 0,00";
+    if (elAviso) { elAviso.hidden = true; elAviso.innerHTML = ""; }
+    return;
+  }
+  const ap = calcularApuracao(mes);
+  if (elDarf) elDarf.textContent = "R$ " + fmt(ap.totalDarf);
+  if (elSaldo) elSaldo.textContent = "R$ " + fmt((ap.sim.saldos.abertura || 0) + ap.sim.pool);
+  if (elInfo) {
+    elInfo.textContent = "Vencimento: " + ap.venc +
+      " · código 6015 · " + (ap.totalDarf <= 0 ? "Nenhum DARF a pagar nesta competência · " : "") +
+      "calendário de feriados nacionais ainda não incluído";
+  }
+  if (elAviso) {
+    if (ap.resultadoProvisorio) {
+      elAviso.hidden = false;
+      elAviso.innerHTML = '<b>Resultado provisório.</b> Competências anteriores pendentes: ' +
+        ap.mesesAnterioresPendentes.join(", ") + '.';
+    } else {
+      elAviso.hidden = true;
+      elAviso.innerHTML = "";
+    }
+  }
+}
+
+function apurar(){
+  const mes = document.getElementById("f_mes").value;
+  const box = document.getElementById("apuraRes");
+  if (!mes) { box.innerHTML = '<p class="err">Escolha a competência.</p>'; atualizarPainelApuracao(); return; }
+
+  const ap = calcularApuracao(mes);
+  atualizarPainelApuracao();
+  if (!ap.notasMes.length) {
+    box.innerHTML = '<p class="muted">Nenhuma nota lançada em ' + mes + '.</p>';
+    return;
+  }
+
+  const { resultadoProvisorio, mesesAnterioresPendentes, resDt, irrfDt, sim, aplicadoLotes, aplicadoPool, aplicadoTotal, positivo, base, impostoAntes, imposto, darfDt, comSim, temComum, poolComumAplic, ganhoPosComum, baseComum, tributavel, motivoIsencao, impostoComum, irrfComum, venc, temDarf } = ap;
 
   /* ---- montagem da tela ---- */
   let html = "";
@@ -1199,6 +1279,7 @@ function apurar(){
   // sem mutação aqui: movimentos são regerados no export (movimentosExport),
   // então clicar "Apurar" N vezes produz sempre o mesmo resultado.
 }
+
 function card(k, v, cls){
   return '<div class="card"><div class="k">' + k + '</div><div class="v ' + (cls||"") + '">' + v + '</div></div>';
 }
@@ -1260,7 +1341,7 @@ function renderLotes(){
     l.homologacao = { who: "operador (contador)", at: agora(),
       what: "lote " + l.origin_year + " confirmado", evidence: evid.trim() };
     audit("Lote " + l.origin_year + " homologado por confirmação auditada — quem: operador, quando: " + quando + ", o quê: " + evid.trim());
-    save(); renderLotes();
+    save(); renderLotes(); atualizarPainelApuracao();
   });
   tb.querySelectorAll("[data-rej]").forEach(b => b.onclick = () => {
     const l = state.lotes.find(x => x.id === b.dataset.rej);
@@ -1268,7 +1349,7 @@ function renderLotes(){
     if (!confirm("Rejeitar o lote " + l.origin_year + "? Ele nunca será aplicado.")) return;
     l.status = "rejeitado";
     audit("Lote " + l.origin_year + " rejeitado");
-    save(); renderLotes();
+    save(); renderLotes(); atualizarPainelApuracao();
   });
   tb.querySelectorAll("[data-evid]").forEach(b => b.onclick = () => {
     const l = state.lotes.find(x => x.id === b.dataset.evid);
@@ -1278,7 +1359,7 @@ function renderLotes(){
     l.evidencias = l.evidencias || [];
     l.evidencias.push(v.trim());
     audit("Evidência anexada ao lote " + l.origin_year + ": " + v.trim() + " (anexo posterior, sem alterar histórico)");
-    save(); renderLotes();
+    save(); renderLotes(); atualizarPainelApuracao();
   });
   tb.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => {
     const l = state.lotes.find(x => x.id === b.dataset.rm);
@@ -1286,7 +1367,7 @@ function renderLotes(){
     if (!confirm("Remover o lote " + l.origin_year + " (pendente, sem movimentos)?")) return;
     state.lotes = state.lotes.filter(x => x.id !== l.id);
     audit("Lote " + l.origin_year + " removido (pendente, sem movimentos)");
-    save(); renderLotes();
+    save(); renderLotes(); atualizarPainelApuracao();
   });
   renderAudit();
 }
@@ -1312,7 +1393,7 @@ function addLote(){
     created_at: agora()
   });
   audit("Lote de prejuízo " + ano + " incluído (original " + fmt(orig) + ", já compensado " + fmt(comp) + ") — status pendente");
-  save(); renderLotes();
+  save(); renderLotes(); atualizarPainelApuracao();
   st.innerHTML = '<span class="ok">Lote adicionado como pendente. Confirme (homologue) para aplicar — a homologação pedirá a evidência auditada.</span>';
   ["l_ano","l_orig","l_comp","l_evid"].forEach(id => document.getElementById(id).value = "");
 }
@@ -1384,7 +1465,7 @@ function cadastrarAbertura(){
     created_at: agora()
   };
   audit("Saldo de abertura de Day Trade confirmado por " + responsavel + ": " + fmt(valor) + " (base 31/12/2025)", responsavel);
-  save(); renderAbertura(); renderEvolucao();
+  save(); renderAbertura(); renderEvolucao(); atualizarPainelApuracao();
   st.innerHTML = '<span class="ok">Saldo de abertura confirmado e liberado a partir de janeiro de 2026.</span>';
   document.getElementById("ab_valor").value = "";
   document.getElementById("ab_confirmacao").checked = false;
@@ -1413,7 +1494,7 @@ function renderConferencias(){
   tb.querySelectorAll("[data-reabrir]").forEach(b => b.onclick = () => {
     delete state.conferencias[b.dataset.reabrir];
     audit("Competência " + b.dataset.reabrir + " reaberta");
-    save(); renderConferencias(); renderEvolucao();
+    save(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
   });
 }
 function marcarConferencia(mes, status){
@@ -1422,7 +1503,7 @@ function marcarConferencia(mes, status){
   const note = (status === "sem_operacoes") ? "Confirmado: sem operações de Day Trade." : "Notas conferidas.";
   state.conferencias[mes] = { status: status, at: agora(), who: who.trim(), note: note };
   audit("Competência " + mes + " marcada como " + status + " por " + who.trim());
-  save(); renderConferencias(); renderEvolucao();
+  save(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
 }
 function mesAtual(){
   const hoje = new Date();
@@ -1520,7 +1601,7 @@ function importar(file){
       abertura: s.abertura || null, conferencias: s.conferencias || {},
       comp: s.comp || { comum_acum: 0 }, audit: s.audit || [] };
     audit("Backup importado de arquivo (" + (s.exported_at || "sem data") + ")");
-    save(); renderNotas(); renderLotes();
+    save(); renderNotas(); renderLotes(); atualizarPainelApuracao();
     alert("Importado: " + state.notas.length + " nota(s), " + state.lotes.length + " lote(s).");
   };
   fr.readAsText(file);
@@ -1534,6 +1615,8 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnAddLinha").onclick = () => addLinha();
   document.getElementById("btnSalvarNota").onclick = salvarNota;
   document.getElementById("btnApurar").onclick = apurar;
+  document.getElementById("f_mes").addEventListener("change", atualizarPainelApuracao);
+  document.getElementById("f_mes").addEventListener("input", atualizarPainelApuracao);
   document.getElementById("btnAddLote").onclick = addLote;
   document.getElementById("btnConfirmarAbertura").onclick = cadastrarAbertura;
   document.getElementById("btnExport").onclick = exportar;
@@ -1561,7 +1644,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("f_data").value = new Date().toISOString().slice(0,10);
   const hoje = new Date();
   document.getElementById("f_mes").value = hoje.getFullYear() + "-" + String(hoje.getMonth()+1).padStart(2,"0");
-  renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao();
+  renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
 });
 </script>
 </body>
