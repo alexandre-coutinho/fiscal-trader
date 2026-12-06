@@ -259,28 +259,62 @@ footer a{color:var(--accent)}
 
 <!-- ================= CRÉDITOS ================= -->
 <section>
-  <h2>3. Crédito de prejuízo de day trade de anos anteriores</h2>
-  <div class="info">Somente day trade compensa day trade. Aplicação automática do
-  lote mais antigo para o mais novo (FIFO) contra o resultado positivo de day
-  trade do mês. <b>Sem prazo expresso</b> na legislação vigente (IN RFB
-  1585/2015, arts. 64/65; a MP 1.303/2025 perdeu eficácia em 08/10/2025 — Ato
-  Declaratório CN 67/2025). O saldo deve ser declarado todo ano no Demonstrativo
-  de Renda Variável. Lote pendente aparece mas <b>não é aplicado</b>.</div>
+  <h2>3. Saldo de prejuízo de Day Trade e competências de 2026</h2>
+  <div class="info">Somente day trade compensa day trade. O saldo de abertura é o
+  prejuízo líquido ainda disponível em 31/12/2025. Prejuízos de 2026 são derivados
+  das notas lançadas. Competências anteriores pendentes impedem resultado fiscal
+  definitivo. <b>Sem prazo expresso</b> na legislação vigente (IN RFB 1585/2015,
+  arts. 64/65; a MP 1.303/2025 perdeu eficácia em 08/10/2025 — Ato Declaratório
+  CN 67/2025).</div>
 
+  <h3>Saldo de abertura — prejuízo de Day Trade disponível em 31/12/2025</h3>
+  <div id="aberturaResumo"></div>
+  <div id="aberturaStatus" class="info" hidden></div>
+  <div class="info">Informe o saldo líquido de prejuízo de Day Trade ainda não compensado em 31/12/2025, conforme as declarações já apresentadas. O sistema registra a confirmação do responsável; não autentica nem verifica documentos automaticamente.</div>
+  <div class="grid">
+    <label>Saldo de prejuízo disponível em 31/12/2025 (R$) <input id="ab_valor" placeholder="0,00"></label>
+    <label>Data-base <input id="ab_data_base" value="31/12/2025" disabled></label>
+    <label>Início de utilização <input id="ab_inicio" value="Janeiro/2026" disabled></label>
+    <label>Ano-calendário <input id="ab_ano" value="2025" disabled></label>
+    <label>Exercício da DIRPF <input id="ab_exercicio" value="2026" disabled></label>
+    <label>Responsável <input id="ab_responsavel" disabled></label>
+  </div>
+  <div class="grid">
+    <label><input id="ab_confirmacao" type="checkbox"> Conferi este saldo com as declarações que já apresentei e confirmo que corresponde ao prejuízo líquido de Day Trade ainda não compensado em 31/12/2025.</label>
+  </div>
+  <p style="display:flex;gap:10px;flex-wrap:wrap">
+    <button id="btnConfirmarAbertura" class="primary">Confirmar saldo de abertura</button>
+    <span class="muted" id="ab_status"></span>
+  </p>
+
+  <h3>Conferência mensal das competências de 2026</h3>
+  <div id="conferenciaStatus" class="info" hidden></div>
+  <div class="tabela-roll"><table id="tConferencias">
+    <thead><tr><th>Competência</th><th>Situação</th><th>Data da conferência</th><th>Responsável</th><th>Ações</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+
+  <h3>Evolução do saldo de prejuízo de Day Trade</h3>
+  <div class="res" id="evolucaoCredito"></div>
+
+  <h3>Lotes legados — conciliação</h3>
+  <div class="info">Os lotes antigos foram preservados, mas não são aplicados automaticamente.
+  Eles podem estar incorporados ao saldo consolidado de 31/12/2025. Não ativar sem conciliação
+  explícita.</div>
   <div class="tabela-roll"><table id="tLotes">
     <thead><tr><th>Ano origem</th><th>Valor original</th><th>Já compensado</th>
       <th>Saldo</th><th>Evidência</th><th>Status</th><th>Ações</th></tr></thead>
     <tbody><tr><td colspan="7" class="muted">nenhum lote cadastrado</td></tr></tbody>
   </table></div>
 
-  <h3>Novo lote</h3>
+  <h3>Novo lote legado</h3>
   <div class="grid">
     <label>Ano de origem <input id="l_ano" type="number" min="1990" max="2100" placeholder="2018"></label>
     <label>Valor original (R$) <input id="l_orig" placeholder="0,00"></label>
     <label>Já compensado (R$) <input id="l_comp" placeholder="0,00"></label>
     <label>Evidência (opcional) <input id="l_evid" placeholder="DIRPF/Demonstrativo (anexar depois)"></label>
   </div>
-  <p><button id="btnAddLote" class="primary">Adicionar lote</button>
+  <p><button id="btnAddLote" class="primary">Adicionar lote legado</button>
      <span class="muted" id="loteStatus"></span></p>
 
   <h3>Trilha de auditoria</h3>
@@ -430,7 +464,9 @@ function agora(){ return new Date().toISOString(); }
 let state = {
   schema: SCHEMA,
   notas: [],          // {id, modo, nr_nota, folha, data_pregao, corretora, nr_corretora, linhas[], resumo{}, total_liquido, total_conferencia}
-  lotes: [],          // {id, origin_year, valor_original, valor_ja_compensado, evidencias[], status, homologacao|null, movimentos[]}
+  lotes: [],          // legados: {id, origin_year, valor_original, valor_ja_compensado, evidencias[], status, homologacao|null, movimentos[]}
+  abertura: null,     // saldo consolidado de prejuízo Day Trade disponível em 31/12/2025
+  conferencias: {},   // "YYYY-MM" -> {status, at, who, note, reaberta_em?}
   comp: { comum_acum: 0 },   // prejuízo acumulado comum (centavos positivos = a compensar)
   audit: []           // {at, who, what}
 };
@@ -445,13 +481,13 @@ function load(){
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      if (s && s.schema === SCHEMA) { state = s; state.comp = state.comp || {comum_acum:0}; }
+      if (s && s.schema === SCHEMA) { state = s; state.comp = state.comp || {comum_acum:0}; state.lotes = state.lotes || []; state.abertura = state.abertura || null; state.conferencias = state.conferencias || {}; state.audit = state.audit || []; }
       else if (raw) alert("Arquivo/local com schema diferente — dados não carregados.");
     }
   } catch (e) { console.error(e); }
 }
-function audit(what){
-  state.audit.push({ at: agora(), who: "operador", what: what });
+function audit(what, who){
+  state.audit.push({ at: agora(), who: who || "operador", what: what });
 }
 
 /* ---------- regras / cabeçalho ---------- */
@@ -599,9 +635,10 @@ function salvarNota(){
     salva_em: agora()
   };
   state.notas.push(nota);
+  reabrirCompetenciasAPartirDe(nota.data_pregao.slice(0,7));
   audit("Nota " + (nota.nr_nota || "(sem nr.)") + " de " + nota.data_pregao + " lançada — total líquido " + fmtSigned(nota.total_liquido));
   save();
-  renderNotas();
+  renderNotas(); renderConferencias(); renderEvolucao();
 
   status.innerHTML = '<span class="ok">Nota salva.</span>';
   if (alertas.length) {
@@ -631,8 +668,9 @@ function renderNotas(){
     if (!n) return;
     if (!confirm("Remover a nota " + (n.nr_nota || n.data_pregao) + "?")) return;
     state.notas = state.notas.filter(x => x.id !== n.id);
+    reabrirCompetenciasAPartirDe(n.data_pregao.slice(0,7));
     audit("Nota " + (n.nr_nota || n.data_pregao) + " removida");
-    save(); renderNotas();
+    save(); renderNotas(); renderConferencias(); renderEvolucao();
   });
 }
 
@@ -918,34 +956,53 @@ function saldoLote(l){
   const sim = simularCreditosAte(ultimo);
   return sim.saldos[l.id] !== undefined ? sim.saldos[l.id] : saldoBaseLote(l);
 }
+function mesAnterior(mes){
+  let [y, m] = mes.split("-").map(Number);
+  m -= 1;
+  if (m < 1) { m = 12; y -= 1; }
+  return y + "-" + String(m).padStart(2, "0");
+}
+function statusConferencia(mes){
+  const c = state.conferencias && state.conferencias[mes];
+  return c ? c.status : "pendente";
+}
 /* Simula os meses em ordem cronológica até `mes`: aplicação FIFO dos lotes
    homologados e depois do pool de prejuízos do próprio período.
    Retorna aplicações por lote/pool por mês. */
 function simularCreditosAte(mes){
-  const notasDatas = state.notas.map(n => n.data_pregao.slice(0,7)).sort();
-  const ini = notasDatas.length && notasDatas[0] < mes ? notasDatas[0] : mes;
+  // A partir de 2026, a simulação começa em janeiro para considerar o saldo de
+  // abertura e todas as competências, mesmo as sem notas.
+  let ini = mes;
+  if (mes >= "2026-01") ini = "2026-01";
+  else {
+    const notasDatas = state.notas.map(n => n.data_pregao.slice(0,7)).sort();
+    if (notasDatas.length && notasDatas[0] < mes) ini = notasDatas[0];
+  }
   const meses = mesesEntre(ini, mes);
-  const lotes = state.lotes
-    .filter(l => l.status === "homologado")
-    .sort((a,b) => a.origin_year - b.origin_year);
-  const saldos = {}; lotes.forEach(l => saldos[l.id] = saldoBaseLote(l));
-  const aplic = {};      // lotId -> {mes: cents}
+
+  // Crédito mais antigo: saldo de abertura homologado. Lotes legados não entram
+  // automaticamente, para evitar duplicidade com o saldo consolidado.
+  const saldos = {};
+  if (state.abertura && state.abertura.status === "homologado") {
+    saldos.abertura = state.abertura.valor;
+  }
+  const aplic = {};      // chave do crédito -> {mes: cents}
   const poolAplic = {}; // mes -> cents
   let pool = 0;
   let saldosIni = null, poolIni = null;
   for (const m of meses) {
     if (m === mes) { saldosIni = Object.assign({}, saldos); poolIni = pool; }
     const res = resultadoDtMes(m);
-    if (res <= 0) { pool += -res; continue; } // sem DARF; prejuízo soma ao saldo
+    if (res <= 0) { pool += -res; continue; } // prejuízo do mês fica disponível depois
     let disp = res;
-    for (const l of lotes) {
-      if (disp <= 0) break;
-      if (saldos[l.id] <= 0) continue;
-      const a = Math.min(saldos[l.id], disp);
-      saldos[l.id] -= a; disp -= a;
-      aplic[l.id] = aplic[l.id] || {};
-      aplic[l.id][m] = (aplic[l.id][m] || 0) + a;
+    // 1. saldo de abertura
+    if (saldos.abertura && saldos.abertura > 0) {
+      const a = Math.min(saldos.abertura, disp);
+      saldos.abertura -= a; disp -= a;
+      aplic.abertura = aplic.abertura || {};
+      aplic.abertura[m] = (aplic.abertura[m] || 0) + a;
     }
+    // 2. prejuízos acumulados do próprio período
     const ap = Math.min(pool, disp);
     if (ap > 0) { pool -= ap; disp -= ap; poolAplic[m] = ap; }
   }
@@ -1037,6 +1094,19 @@ function apurar(){
     return;
   }
 
+  /* ---- competências anteriores pendentes ---- */
+  const mesesAnterioresPendentes = [];
+  if (mes >= "2026-01") {
+    const mesAnt = mesAnterior(mes);
+    if (mesAnt >= "2026-01") {
+      for (const m of mesesEntre("2026-01", mesAnt)) {
+        const st = statusConferencia(m);
+        if (st !== "conferido" && st !== "sem_operacoes") mesesAnterioresPendentes.push(m);
+      }
+    }
+  }
+  const resultadoProvisorio = mesesAnterioresPendentes.length > 0;
+
   /* ---- DAY TRADE (futuros WIN/WDO) ---- */
   const resDt = resultadoDtMes(mes);
   const irrfDt = irrfDtMes(mes);
@@ -1067,6 +1137,10 @@ function apurar(){
 
   /* ---- montagem da tela ---- */
   let html = "";
+  if (resultadoProvisorio) {
+    html += '<div class="info err"><b>Resultado provisório.</b> Competências anteriores pendentes: ' +
+      mesesAnterioresPendentes.join(", ") + '. Confira os meses anteriores antes de tratar como resultado fiscal definitivo.</div>';
+  }
   html += '<div class="res">';
   html += card("Resultado day trade do mês", fmtSigned(resDt) + (resDt < 0 ? " — sem DARF" : ""), resDt < 0 ? "warn" : "");
   html += card("IRRF day trade (1%, já retido)", fmt(irrfDt), "");
@@ -1093,17 +1167,23 @@ function apurar(){
 
   html += '<h3>Crédito de prejuízo de day trade — aplicação neste mês</h3>';
   html += "<div class='tabela-roll'><table><thead><tr><th>Lote (ano)</th><th>Saldo anterior</th><th>Aplicado</th><th>Saldo após</th></tr></thead><tbody>";
-  const linhasLotes = state.lotes
+  const linhasLotes = [];
+  if (state.abertura && state.abertura.status === "homologado") {
+    const aq = (sim.aplic.abertura && sim.aplic.abertura[mes]) || 0;
+    const saldoAntes = sim.saldosIni.abertura !== undefined ? sim.saldosIni.abertura : state.abertura.valor;
+    const saldoApos = sim.saldos.abertura !== undefined ? sim.saldos.abertura : state.abertura.valor;
+    linhasLotes.push("<tr><td>Saldo de abertura 31/12/2025</td><td class='num'>" + fmt(saldoAntes) +
+      "</td><td class='num'>" + (aq ? fmt(aq) : "—") +
+      "</td><td class='num'>" + fmt(saldoApos) + "</td></tr>");
+  }
+  const legacyLines = state.lotes
     .filter(l => l.status === "homologado")
     .sort((a,b) => a.origin_year - b.origin_year)
     .map(l => {
-      const aq = (sim.aplic[l.id] && sim.aplic[l.id][mes]) || 0;
-      const saldoAntes = sim.saldosIni[l.id] !== undefined ? sim.saldosIni[l.id] : saldoBaseLote(l);
-      const saldoApos = sim.saldos[l.id] !== undefined ? sim.saldos[l.id] : saldoBaseLote(l);
-      return "<tr><td>" + l.origin_year + "</td><td class='num'>" + fmt(saldoAntes) +
-        "</td><td class='num'>" + (aq ? fmt(aq) : "—") +
-        "</td><td class='num'>" + fmt(saldoApos) + "</td></tr>";
+      return "<tr><td>Lote legado " + l.origin_year + " (não aplicado automaticamente)</td><td class='num'>" + fmt(saldoBaseLote(l)) +
+        "</td><td class='num'>—</td><td class='num'>" + fmt(saldoBaseLote(l)) + "</td></tr>";
     });
+  linhasLotes.push(...legacyLines);
   html += (linhasLotes.length ? linhasLotes.join("") :
     "<tr><td colspan='4' class='muted'>nenhum lote homologado</td></tr>");
   if (aplicadoPool > 0)
@@ -1126,7 +1206,11 @@ function detalheAplic(sim, mes){
   const partes = [];
   for (const id of Object.keys(sim.aplic)) {
     const v = sim.aplic[id][mes] || 0;
-    if (v) { const l = state.lotes.find(x => x.id === id); partes.push((l ? l.origin_year : "?") + ": " + fmt(v)); }
+    if (v) {
+      const rotulo = id === "abertura" ? "saldo de abertura 31/12/2025" :
+        (state.lotes.find(x => x.id === id)?.origin_year || "?");
+      partes.push(rotulo + ": " + fmt(v));
+    }
   }
   const p = sim.poolAplic[mes] || 0;
   if (p) partes.push("prejuízo do período: " + fmt(p));
@@ -1148,7 +1232,7 @@ function renderLotes(){
     const acoes = [];
     if (podeAgr) acoes.push("<button class='small' data-hom='" + l.id + "'>confirmar</button>");
     if (podeRej) acoes.push("<button class='small ghost' data-rej='" + l.id + "'>rejeitar</button>");
-    acoes.push("<button class='small ghost' data-evid='" + l.id + "'>anexar evidência</button>");
+    acoes.push("<button class='small ghost' data-evid='" + l.id + "'>Referência documental</button>");
     if (podeAgr && !(l.movimentos||[]).length) acoes.push("<button class='small ghost' data-rm='" + l.id + "'>✕</button>");
     return "<tr><td>" + l.origin_year + "</td><td class='num'>" + fmt(l.valor_original) +
       "</td><td class='num'>" + fmt(l.valor_ja_compensado || 0) +
@@ -1241,6 +1325,143 @@ function renderAudit(){
   ).join("") : '<li class="muted">sem eventos</li>';
 }
 
+/* ---------- saldo de abertura ---------- */
+function renderAbertura(){
+  const resp = document.getElementById("ab_responsavel");
+  if (resp) resp.value = responsavelAbertura();
+  const box = document.getElementById("aberturaResumo");
+  const a = state.abertura;
+  if (!a) {
+    box.innerHTML = '<p class="muted">Nenhum saldo de abertura cadastrado.</p>';
+    return;
+  }
+  const st = a.status === "homologado" ? "homologado" : a.status === "rejeitado" ? "rejeitado" : "pendente";
+  box.innerHTML = '<div class="res">' +
+    card("Saldo disponível em 01/01/2026", fmt(a.valor), st === "homologado" ? "ok" : "") +
+    card("Data-base", "31/12/2025", "") +
+    card("Início de utilização", "Janeiro/2026", "") +
+    card("Status", st, st === "homologado" ? "ok" : st === "rejeitado" ? "err" : "warn") +
+    card("Responsável", esc(a.responsavel || "—"), "") +
+    card("Referência", esc(a.referencia || "—"), "") +
+    '</div>' +
+    (a.homologacao ? '<p class="muted">Homologado por ' + esc(a.homologacao.who) + ' em ' + a.homologacao.at.slice(0,16).replace("T"," ") +
+      (a.homologacao.fonte ? ' — fonte: ' + esc(a.homologacao.fonte) : '') +
+      (a.homologacao.tipo_documento ? ', tipo: ' + esc(a.homologacao.tipo_documento) : '') +
+      (a.homologacao.referencia ? ', referência: ' + esc(a.homologacao.referencia) : '') +
+      (a.homologacao.data_documento ? ', data do documento: ' + esc(a.homologacao.data_documento) : '') +
+      (a.homologacao.confirmacao_independencia ? ', independência declarada.' : '') +
+      '</p>' : '');
+}
+function responsavelAbertura(){
+  const el = document.getElementById("authEmailShow");
+  const texto = el ? String(el.textContent || "").trim() : "";
+  if (texto && texto !== "(conta autenticada)") return texto;
+  return "operador";
+}
+
+function cadastrarAbertura(){
+  const st = document.getElementById("ab_status");
+  st.textContent = "";
+  if (state.abertura) { st.innerHTML = '<span class="err">Já existe saldo de abertura. Não é permitido duplicar.</span>'; return; }
+  const valor = parseBR(document.getElementById("ab_valor").value);
+  const confirmacao = !!document.getElementById("ab_confirmacao").checked;
+  if (!isFinite(valor) || valor <= 0) { st.innerHTML = '<span class="err">Saldo inválido.</span>'; return; }
+  if (!confirmacao) { st.innerHTML = '<span class="err">Confirme o saldo antes de cadastrar.</span>'; return; }
+  const responsavel = responsavelAbertura();
+  state.abertura = {
+    id: uid(), valor: valor, data_base: "31/12/2025", inicio_utilizacao: "2026-01",
+    ano_calendario: 2025, exercicio: 2026, modalidade: "day_trade",
+    referencia: "Declarações apresentadas pelo usuário", observacao: "",
+    responsavel: responsavel,
+    evidencias: ["Saldo conferido pelo responsável com base nas declarações já apresentadas."],
+    status: "homologado",
+    homologacao: {
+      who: responsavel,
+      at: agora(),
+      evidence: "Saldo conferido pelo responsável com base nas declarações já apresentadas; valor líquido de Day Trade disponível em 31/12/2025.",
+      confirmacao_responsavel: true
+    },
+    created_at: agora()
+  };
+  audit("Saldo de abertura de Day Trade confirmado por " + responsavel + ": " + fmt(valor) + " (base 31/12/2025)", responsavel);
+  save(); renderAbertura(); renderEvolucao();
+  st.innerHTML = '<span class="ok">Saldo de abertura confirmado e liberado a partir de janeiro de 2026.</span>';
+  document.getElementById("ab_valor").value = "";
+  document.getElementById("ab_confirmacao").checked = false;
+}
+
+function renderConferencias(){
+  const tb = document.querySelector("#tConferencias tbody");
+  const meses = mesesEntre("2026-01", document.getElementById("f_mes").value || mesAtual());
+  tb.innerHTML = meses.map(m => {
+    const c = state.conferencias[m];
+    const st = c ? c.status : "pendente";
+    const data = c ? c.at.slice(0,10) : "—";
+    const who = c ? esc(c.who || "—") : "—";
+    let acoes = "";
+    if (st === "pendente") {
+      acoes = '<button class="small" data-conf="' + m + '">Conferir</button> ' +
+              '<button class="small ghost" data-sem="' + m + '">Sem operações</button>';
+    } else {
+      acoes = '<button class="small ghost" data-reabrir="' + m + '">Reabrir</button>';
+    }
+    const cls = st === "conferido" ? "homologado" : st === "sem_operacoes" ? "homologado" : "pendente";
+    return "<tr><td>" + m + "</td><td><span class='badge " + cls + "'>" + st.replace("_"," ") + "</span></td><td>" + data + "</td><td>" + who + "</td><td>" + acoes + "</td></tr>";
+  }).join("");
+  tb.querySelectorAll("[data-conf]").forEach(b => b.onclick = () => marcarConferencia(b.dataset.conf, "conferido"));
+  tb.querySelectorAll("[data-sem]").forEach(b => b.onclick = () => marcarConferencia(b.dataset.sem, "sem_operacoes"));
+  tb.querySelectorAll("[data-reabrir]").forEach(b => b.onclick = () => {
+    delete state.conferencias[b.dataset.reabrir];
+    audit("Competência " + b.dataset.reabrir + " reaberta");
+    save(); renderConferencias(); renderEvolucao();
+  });
+}
+function marcarConferencia(mes, status){
+  const who = prompt("Quem confere esta competência? (nome real)");
+  if (!who || !who.trim()) return;
+  const note = (status === "sem_operacoes") ? "Confirmado: sem operações de Day Trade." : "Notas conferidas.";
+  state.conferencias[mes] = { status: status, at: agora(), who: who.trim(), note: note };
+  audit("Competência " + mes + " marcada como " + status + " por " + who.trim());
+  save(); renderConferencias(); renderEvolucao();
+}
+function mesAtual(){
+  const hoje = new Date();
+  return hoje.getFullYear() + "-" + String(hoje.getMonth()+1).padStart(2,"0");
+}
+function reabrirCompetenciasAPartirDe(mes){
+  if (!state.conferencias) return;
+  let alterou = false;
+  for (const m of Object.keys(state.conferencias)) {
+    if (m >= mes) {
+      state.conferencias[m].status = "pendente";
+      state.conferencias[m].reaberta_em = agora();
+      alterou = true;
+    }
+  }
+  if (alterou) audit("Competências a partir de " + mes + " reabertas por alteração de nota");
+}
+function renderEvolucao(){
+  const box = document.getElementById("evolucaoCredito");
+  const mes = mesAtual();
+  const sim = (mes >= "2026-01") ? simularCreditosAte(mes) : null;
+  const ab = state.abertura;
+  const saldoAbertura = (ab && ab.status === "homologado") ? ab.valor : 0;
+  const prejuizos2026 = (mes >= "2026-01") ? mesesEntre("2026-01", mes).reduce(function (s, m) {
+    const r = resultadoDtMes(m);
+    return s + (r < 0 ? -r : 0);
+  }, 0) : 0;
+  const totalUtilizado = sim ? ( (sim.aplic.abertura ? Object.values(sim.aplic.abertura).reduce(function (s,v){return s+v;},0) : 0) + Object.values(sim.poolAplic).reduce(function (s,v){return s+v;},0) ) : 0;
+  const saldoAtual = sim ? ( (sim.saldos.abertura || 0) + sim.pool ) : saldoAbertura;
+  const pendentes = Object.keys(state.conferencias || {}).filter(function (m) { return state.conferencias[m].status === "pendente"; }).length;
+  box.innerHTML = '<div class="res">' +
+    card("Saldo inicial em 01/01/2026", fmt(saldoAbertura), "") +
+    card("Prejuízos acumulados em 2026", fmt(prejuizos2026), "") +
+    card("Total utilizado", fmt(totalUtilizado), "") +
+    card("Saldo disponível atual", fmt(saldoAtual), "ok") +
+    card("Competências pendentes", String(pendentes), pendentes ? "warn" : "") +
+    '</div>';
+  renderConferencias();
+}
 /* ---------- backup ---------- */
 function movimentosExport(){
   // regera os movimentos de utilização a partir da simulação (derivados):
@@ -1265,7 +1486,7 @@ function exportar(){
   const payload = {
     schema: SCHEMA, exported_at: agora(),
     regra: { versao: VERSAO_REGRA, data_base: DATA_BASE },
-    notas: state.notas, lotes: state.lotes, comp: state.comp, audit: state.audit
+    notas: state.notas, lotes: state.lotes, abertura: state.abertura, conferencias: state.conferencias, comp: state.comp, audit: state.audit
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
@@ -1296,6 +1517,7 @@ function importar(file){
     if (!s || s.schema !== SCHEMA) { alert("Schema diferente (" + (s && s.schema) + ") — não importado."); return; }
     if (!confirm("Importar substitui TODOS os dados deste navegador. Continuar?")) return;
     state = { schema: SCHEMA, notas: s.notas || [], lotes: s.lotes || [],
+      abertura: s.abertura || null, conferencias: s.conferencias || {},
       comp: s.comp || { comum_acum: 0 }, audit: s.audit || [] };
     audit("Backup importado de arquivo (" + (s.exported_at || "sem data") + ")");
     save(); renderNotas(); renderLotes();
@@ -1313,6 +1535,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnSalvarNota").onclick = salvarNota;
   document.getElementById("btnApurar").onclick = apurar;
   document.getElementById("btnAddLote").onclick = addLote;
+  document.getElementById("btnConfirmarAbertura").onclick = cadastrarAbertura;
   document.getElementById("btnExport").onclick = exportar;
   document.getElementById("btnExportCsv").onclick = exportarCsv;
   document.getElementById("btnImport").onclick = () => document.getElementById("fileImport").click();
@@ -1330,15 +1553,15 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnExportPdfDiagnostico").onclick = exportarDiagnosticoPdf;
   document.getElementById("btnLimpar").onclick = () => {
     if (!confirm("APAGAR todos os dados fiscais deste navegador? Exporte um backup antes.")) return;
-    state = { schema: SCHEMA, notas: [], lotes: [], comp: { comum_acum: 0 }, audit: [] };
+    state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
     audit("Dados locais apagados");
-    save(); renderNotas(); renderLotes();
+    save(); renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao();
   };
   // padrões úteis
   document.getElementById("f_data").value = new Date().toISOString().slice(0,10);
   const hoje = new Date();
   document.getElementById("f_mes").value = hoje.getFullYear() + "-" + String(hoje.getMonth()+1).padStart(2,"0");
-  renderNotas(); renderLotes();
+  renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao();
 });
 </script>
 </body>

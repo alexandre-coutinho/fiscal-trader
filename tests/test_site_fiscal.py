@@ -179,6 +179,27 @@ def test_formulario_de_senha_do_pdf_esta_integrado_e_nao_persiste() -> None:
     assert "solicitarSenha: solicitarSenhaPdf" in html
 
 
+def test_secao_3_tem_saldo_de_abertura_e_conferencias() -> None:
+    html = _texto(INDEX)
+    assert "Saldo de abertura" in html
+    assert "31/12/2025" in html
+    assert "state.abertura" in html
+    assert "state.conferencias" in html
+    assert "reabrirCompetenciasAPartirDe" in html
+    assert "statusConferencia" in html
+    assert "pendente" in html
+    assert "conferido" in html
+    assert "sem_operacoes" in html
+
+
+def test_backup_json_preserva_abertura_e_conferencias() -> None:
+    html = _texto(INDEX)
+    assert "abertura: state.abertura" in html
+    assert "conferencias: state.conferencias" in html
+    assert "abertura: s.abertura || null" in html
+    assert "conferencias: s.conferencias || {}" in html
+
+
 def test_pdf_import_usa_onpassword_e_limpa_referencias() -> None:
     js = _texto(PDF_IMPORT)
     assert "task.onPassword" in js
