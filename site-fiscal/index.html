@@ -94,11 +94,15 @@ footer a{color:var(--accent)}
 .abertura-confirmacao-linha > label{flex:1 1 260px;min-width:0}
 .abertura-confirmacao{flex:2 1 420px;display:flex;align-items:center;gap:8px;min-width:0}
 .abertura-confirmacao input{flex:0 0 auto}
-.evolucao-cards{display:grid;gap:8px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.evolucao-cards{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
 .evolucao-cards .v{white-space:nowrap}
-@media (max-width:900px){.evolucao-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:640px){.evolucao-cards{grid-template-columns:repeat(2,minmax(0,1fr))};.abertura-cards-wide{grid-template-columns:1fr}}
-@media (max-width:420px){.evolucao-cards{grid-template-columns:1fr}}
+.audit-details{margin-top:8px}
+.audit-details > summary{cursor:pointer;user-select:none;font-weight:600;list-style:none}
+.audit-details > summary::-webkit-details-marker{display:none}
+.audit-details > summary::before{content:"▸ ";color:var(--muted)}
+.audit-details[open] > summary::before{content:"▾ ";color:var(--muted)}
+.audit-details > ul{margin-top:8px}
+.footer-separator{border:0;border-top:1px solid var(--border);margin:12px 0 16px;width:100%}
 </style>
 </head>
 <body>
@@ -340,8 +344,10 @@ footer a{color:var(--accent)}
   <p><button id="btnAddLote" class="primary">Adicionar lote legado</button>
      <span class="muted" id="loteStatus"></span></p>
 
-  <h3>Trilha de auditoria</h3>
-  <ul class="audit" id="auditList"><li class="muted">sem eventos</li></ul>
+  <details class="audit-details">
+    <summary>Trilha de auditoria</summary>
+    <ul class="audit" id="auditList"><li class="muted">sem eventos</li></ul>
+  </details>
 </section>
 
 <!-- ================= BACKUP ================= -->
@@ -383,6 +389,7 @@ footer a{color:var(--accent)}
   <a href="https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/pagamento/renda-variavel/bolsa-de-valores-1/retencoes">Retenções</a> ·
   <a href="https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/pagamento/renda-variavel/bolsa-de-valores-1/compensacoes">Compensações</a> ·
   <a href="https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/pagamento/renda-variavel/bolsa-de-valores-1/calculo-e-pagamento-do-imposto">Cálculo e Pagamento</a>
+  <hr class="footer-separator">
 </footer>
 
 <script>
