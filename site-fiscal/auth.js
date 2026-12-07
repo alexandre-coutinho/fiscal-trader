@@ -20,7 +20,7 @@
     const el = $("authBadge");
     if (!el) return;
     el.textContent = text;
-    el.className = "";
+    el.className = "badge " + (kind || "local");
   }
 
   function hint(text) {

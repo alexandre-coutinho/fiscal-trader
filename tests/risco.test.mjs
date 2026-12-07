@@ -505,3 +505,93 @@ test("risco: venda parcial preserva posicao aberta", () => {
   assert.equal(valor(contexto, "riscoState.posicoes.length;"), 1);
   assert.equal(valor(contexto, "riscoState.posicoes[0].quantidade;"), 6);
 });
+
+
+test("risco: parse valor monetario 2000,16", () => {
+  const { contexto } = criarContexto();
+  assert.equal(valor(contexto, "riscoParseValorMonetario('2000,16');"), 2000.16);
+});
+test("risco: parse valor monetario 2.000,16", () => {
+  const { contexto } = criarContexto();
+  assert.equal(valor(contexto, "riscoParseValorMonetario('2.000,16');"), 2000.16);
+});
+test("risco: parse valor monetario R$ 2.000,16", () => {
+  const { contexto } = criarContexto();
+  assert.equal(valor(contexto, "riscoParseValorMonetario('R$ 2.000,16');"), 2000.16);
+});
+test("risco: parse valor monetario 2000.16", () => {
+  const { contexto } = criarContexto();
+  assert.equal(valor(contexto, "riscoParseValorMonetario('2000.16');"), 2000.16);
+});
+test("risco: parse valor monetario zero", () => {
+  const { contexto } = criarContexto();
+  assert.equal(valor(contexto, "riscoParseValorMonetario('0');"), 0);
+});
+test("risco: parse valor monetario rejeita vazio", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('');"));
+});
+test("risco: parse valor monetario rejeita negativo", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('-5');"));
+});
+test("risco: parse valor monetario rejeita texto", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('abc');"));
+});
+test("risco: parse valor monetario rejeita mais de 2 casas", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('2000.123');"));
+});
+test("risco: parse valor monetario rejeita malformado", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('2.000.16');"));
+});
+test("risco: definir saldo inicial valida numero", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoDefinirSaldoInicial(riscoState, NaN);"));
+  assert.throws(() => valor(contexto, "riscoDefinirSaldoInicial(riscoState, Infinity);"));
+  assert.throws(() => valor(contexto, "riscoDefinirSaldoInicial(riscoState, -1);"));
+  assert.throws(() => valor(contexto, "riscoDefinirSaldoInicial(riscoState, 'x');"));
+});
+test("risco: preservacao do saldo anterior apos entrada invalida", () => {
+  const { contexto } = criarContexto();
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 100);");
+  valor(contexto, "riscoSalvar();");
+  try { valor(contexto, "riscoDefinirSaldoInicial(riscoState, NaN);"); } catch (e) {}
+  assert.equal(valor(contexto, "riscoState.saldo_caixa;"), 100);
+});
+test("risco: persistencia do saldo inicial", () => {
+  const { contexto, armazenamento } = criarContexto();
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
+  valor(contexto, "riscoSalvar();");
+  const raw = armazenamento.get("fiscal-risco-v1");
+  const parsed = JSON.parse(raw);
+  assert.equal(parsed.saldo_caixa, 2000.16);
+});
+test("risco: recuperacao do saldo apos recarregar", () => {
+  const { contexto } = criarContexto({ armazenamentoInicial: JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa:2000.16, percentual_limite:5, posicoes:[], movimentos:[], abertura:null, audit:[] }) });
+  valor(contexto, "riscoCarregar();");
+  valor(contexto, "window.riscoState = riscoState;");
+  const sd = valor(contexto, "riscoSaldoDisponivel(riscoState);");
+  assert.equal(sd.valor, 2000.16);
+});
+test("risco: falha de persistencia faz rollback", () => {
+  const { contexto, estadoArmazenamento } = criarContexto({ falharPersistencia: true });
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 100);");
+  estadoArmazenamento.falhar = true;
+  let lancou = false;
+  try { valor(contexto, "if (!riscoSalvar()) throw new Error('falha');"); } catch (e) { lancou = true; }
+  assert.ok(lancou);
+});
+test("risco: preservacao de resultado day trade ao alterar saldo", () => {
+  const arm = JSON.stringify({ schema:"fiscal-site-v1", notas:[{ modo:"day_trade_futuros", total_liquido: 10000 }] });
+  const risco = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: 100, percentual_limite:5, posicoes:[], movimentos:[], abertura:null, audit:[] });
+  const { contexto } = criarContexto({ armazenamentoInicial: risco });
+  contexto.localStorage.setItem("fiscal-robosinais-v1", arm);
+  valor(contexto, "riscoCarregar();");
+  valor(contexto, "window.riscoState = riscoState;");
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
+  const sd = valor(contexto, "riscoSaldoDisponivel(riscoState);");
+  assert.equal(sd.valor, 2100.16);
+});

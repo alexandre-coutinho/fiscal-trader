@@ -49,7 +49,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       <a href="risco.html">Risco</a>
     </div>
   </div>
-  <div class="authline"><span id="authBadge">Sem sessão</span></div>
+  <div class="authline"><span id="authBadge" class="badge local">Sem sessão</span></div>
 </header>
 
 <div id="authMsg" class="alertas" aria-live="polite" hidden></div>
@@ -207,9 +207,19 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
 
   $("btnSaldo").onclick = () => {
     const v = pedir("Saldo inicial da corretora (R$):");
-    if (v === null || v === "") return;
-    riscoDefinirSaldoInicial(window.riscoState, Number(v));
-    riscoSalvar(); render();
+    if (v === null) return;
+    if (v === "") { alert("Saldo inválido."); return; }
+    const anterior = window.riscoState.saldo_caixa;
+    try {
+      const valor = riscoParseValorMonetario(v);
+      riscoDefinirSaldoInicial(window.riscoState, valor);
+      if (!riscoSalvar()) throw new Error("Não foi possível persistir o saldo.");
+      render();
+      alert("Saldo inicial cadastrado: R$ " + valor.toFixed(2).replace(".", ","));
+    } catch (e) {
+      window.riscoState.saldo_caixa = anterior;
+      alert(e.message || "Saldo inválido.");
+    }
   };
   $("btnPercLimite").onclick = () => {
     const v = $("inputPercLimite").value;

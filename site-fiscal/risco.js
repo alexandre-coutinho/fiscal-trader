@@ -439,8 +439,46 @@ function riscoCadastrarPosicaoInicial(state, ativo, modalidade, quantidade, prec
   return pos;
 }
 
+function riscoParseValorMonetario(entrada) {
+  // Interpreta valores monetários (pt-BR), retornando número em reais.
+  let s;
+  if (typeof entrada === "number") {
+    if (!Number.isFinite(entrada) || entrada < 0) throw new Error("valor inválido");
+    if (Math.abs(entrada * 100 - Math.round(entrada * 100)) > 1e-9) throw new Error("mais de duas casas decimais");
+    return entrada;
+  }
+  if (typeof entrada !== "string") throw new Error("valor inválido");
+  s = entrada.trim().replace(/\s+/g, "").replace(/R\$/gi, "");
+  if (s === "") throw new Error("valor vazio");
+  if (!/^[0-9.,]+$/.test(s)) throw new Error("valor inválido");
+  const commas = (s.match(/,/g) || []).length;
+  const dots = (s.match(/\./g) || []).length;
+  if (commas > 1) throw new Error("formatação inválida");
+  if (commas === 1) {
+    const partes = s.split(",");
+    if (partes[1].length === 0 || partes[1].length > 2) throw new Error("casas decimais inválidas");
+    s = partes[0].replace(/\./g, "") + "." + partes[1];
+  } else {
+    if (dots > 1) throw new Error("formatação inválida");
+    if (dots === 1) {
+      const partes = s.split(".");
+      if (partes[1].length > 2) throw new Error("casas decimais inválidas");
+    }
+  }
+  const num = Number(s);
+  if (!Number.isFinite(num) || num < 0) throw new Error("valor inválido");
+  if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-9) throw new Error("precisão inválida");
+  return num;
+}
+
+function riscoParseMoney(v) { return riscoParseValorMonetario(v); }
+
 function riscoDefinirSaldoInicial(state, valor) {
-  state.saldo_caixa = valor;
+  let num = valor;
+  if (typeof valor === "string") num = riscoParseValorMonetario(valor);
+  if (typeof num !== "number" || !Number.isFinite(num) || num < 0) throw new Error("saldo inválido");
+  if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-9) throw new Error("saldo com mais de duas casas decimais");
+  state.saldo_caixa = num;
 }
 
 /* ---------- Backup import/export ---------- */
@@ -473,6 +511,7 @@ if (typeof module !== "undefined" && module.exports) {
     riscoAtualizarCotacao, riscoAtualizarStop, riscoCadastrarPosicaoInicial,
     riscoDefinirSaldoInicial, riscoEncontrarPosicao, riscoImportar,
     riscoLerDadosFiscais, riscoLerFiscal, riscoResultadoDayTrade,
-    riscoFiscalCompleto, riscoQuantidadeNotasDayTrade
+    riscoFiscalCompleto, riscoQuantidadeNotasDayTrade,
+    riscoParseValorMonetario, riscoParseMoney
   };
 }
