@@ -3,6 +3,8 @@
 
 const RISCO_LS_KEY = "fiscal-risco-v1";
 const RISCO_SCHEMA = "fiscal-risco-v1";
+const FISCAL_LS_KEY = "fiscal-robosinais-v1";
+const FISCAL_SCHEMA = "fiscal-site-v1";
 const RISCO_LIMITE_PERCENTUAL = 0.05;
 const RISCO_COTACAO_DESATUALIZADA_MINUTOS = 60;
 
@@ -143,6 +145,70 @@ function riscoCarregar() {
   } catch (e) { riscoDadosInvalidos = true; }
 }
 
+/* ---------- Leitura somente leitura do armazenamento fiscal ---------- */
+
+function riscoLerDadosFiscais() {
+  const resultado = { ok: false, completo: false, resultado: 0, quantidade: 0, erro: null, ausente: false };
+  try {
+    if (typeof localStorage === "undefined" || localStorage === null) {
+      resultado.erro = "localStorage indisponível";
+      return resultado;
+    }
+    const raw = localStorage.getItem(FISCAL_LS_KEY);
+    if (raw === null) {
+      // base fiscal ainda não inicializada: considera zero notas
+      resultado.ok = true;
+      resultado.completo = true;
+      resultado.ausente = true;
+      return resultado;
+    }
+    let parsed;
+    try { parsed = JSON.parse(raw); }
+    catch (e) { resultado.erro = "JSON fiscal inválido"; return resultado; }
+    if (!riscoEhObjetoSimples(parsed) || riscoTemChavePerigosa(parsed)) {
+      resultado.erro = "schema fiscal inválido";
+      return resultado;
+    }
+    if (parsed.schema !== FISCAL_SCHEMA) {
+      resultado.erro = "schema fiscal inesperado";
+      return resultado;
+    }
+    if (!Array.isArray(parsed.notas)) {
+      resultado.erro = "notas fiscais inválidas";
+      return resultado;
+    }
+    let somaCentavos = 0;
+    let qtd = 0;
+    for (const nota of parsed.notas) {
+      if (!riscoEhObjetoSimples(nota) || riscoTemChavePerigosa(nota)) {
+        resultado.erro = "nota fiscal inválida";
+        return resultado;
+      }
+      if (nota.modo !== "day_trade_futuros") continue;
+      const tl = nota.total_liquido;
+      if (typeof tl !== "number" || !Number.isFinite(tl) || !Number.isInteger(tl)) {
+        resultado.erro = "total_liquido inválido em nota Day Trade";
+        return resultado;
+      }
+      somaCentavos += tl;
+      qtd++;
+    }
+    resultado.ok = true;
+    resultado.completo = true;
+    resultado.resultado = somaCentavos / 100;
+    resultado.quantidade = qtd;
+    return resultado;
+  } catch (e) {
+    resultado.erro = (e && e.message) ? e.message : "erro na leitura fiscal";
+    return resultado;
+  }
+}
+
+function riscoLerFiscal() { return riscoLerDadosFiscais(); }
+function riscoResultadoDayTrade() { return riscoLerDadosFiscais().resultado; }
+function riscoFiscalCompleto() { return riscoLerDadosFiscais().completo; }
+function riscoQuantidadeNotasDayTrade() { return riscoLerDadosFiscais().quantidade; }
+
 /* ---------- Cálculos de risco ---------- */
 
 function riscoValorMercadoPosicao(p) {
@@ -182,7 +248,10 @@ function riscoSaldoDisponivel(state) {
     if (c === null && q > 0) { completo = false; }
     else if (c !== null) { vm += q * c; }
   }
-  return { valor: saldoCaixa + vm, completo: completo, saldoCaixa: saldoCaixa, valorMercado: vm };
+  const fiscal = riscoLerDadosFiscais();
+  const fiscalResultado = fiscal.completo ? fiscal.resultado : 0;
+  const completoFinal = completo && fiscal.completo;
+  return { valor: saldoCaixa + vm + fiscalResultado, completo: completoFinal, saldoCaixa: saldoCaixa, valorMercado: vm, fiscal: fiscal };
 }
 
 function riscoPercentualLimite(state) {
@@ -402,6 +471,8 @@ if (typeof module !== "undefined" && module.exports) {
     riscoCotacaoDesatualizada, riscoAgregado, riscoLimite, riscoPercentual,
     riscoComprar, riscoVender, riscoDepositar, riscoRetirar,
     riscoAtualizarCotacao, riscoAtualizarStop, riscoCadastrarPosicaoInicial,
-    riscoDefinirSaldoInicial, riscoEncontrarPosicao, riscoImportar
+    riscoDefinirSaldoInicial, riscoEncontrarPosicao, riscoImportar,
+    riscoLerDadosFiscais, riscoLerFiscal, riscoResultadoDayTrade,
+    riscoFiscalCompleto, riscoQuantidadeNotasDayTrade
   };
 }

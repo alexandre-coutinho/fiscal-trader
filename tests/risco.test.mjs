@@ -202,10 +202,16 @@ test("risco: importação de backup inválido não altera dados", () => {
   assert.equal(depois, antes);
 });
 
-test("risco: isolamento dos dados fiscais", () => {
-  // risco.js não referencia fiscal-robosinais-v1
+test("risco: leitura somente leitura do armazenamento fiscal", () => {
   const code = fs.readFileSync(RISCO_PATH, "utf8");
-  assert.ok(!code.includes("fiscal-robosinais-v1"));
+  // pode referenciar a chave fiscal para leitura
+  assert.ok(code.includes("fiscal-robosinais-v1"));
+  // não pode escrever ou remover a chave fiscal
+  assert.ok(!code.includes('setItem("fiscal-robosinais-v1"'));
+  assert.ok(!code.includes("setItem('fiscal-robosinais-v1'"));
+  assert.ok(!code.includes('removeItem("fiscal-robosinais-v1"'));
+  assert.ok(!code.includes("removeItem('fiscal-robosinais-v1'"));
+  assert.ok(!code.includes('localStorage.clear()'));
 });
 
 test("risco: apenas swing trade permitido em posicoes", () => {

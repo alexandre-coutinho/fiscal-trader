@@ -44,15 +44,12 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
 <header>
   <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap">
     <h1 style="margin:0">Fiscal Trader — Gerenciamento de Risco</h1>
-    <div style="display:flex;align-items:center;gap:1rem">
-      <span id="authBadge" class="badge local"></span>
-      <div class="nav">
-        <a href="index.html">Fiscal</a>
-        <a href="risco.html">Risco</a>
-      </div>
+    <div class="nav">
+      <a href="index.html">Fiscal</a>
+      <a href="risco.html">Risco</a>
     </div>
   </div>
-  <div class="authline"><span id="authBadge" class="badge local"></span></div>
+  <div class="authline"><span id="authBadge">Sem sessão</span></div>
 </header>
 
 <div id="authMsg" class="alertas" aria-live="polite" hidden></div>
@@ -71,6 +68,8 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       <button id="btnPercLimite" type="button" class="small">Aplicar</button>
     </div>
     <p id="situacaoGeral" class="muted" style="margin-top:.75rem">Situação: monitoramento inicial.</p>
+    <p id="resultadoDayTrade" class="muted" style="margin-top:.5rem">Resultado líquido Day Trade: R$ 0,00 (0 notas)</p>
+    <p id="composicaoSaldo" class="muted" style="margin-top:.25rem;font-size:.85rem">Composição: saldo inicial da corretora + resultado líquido Day Trade + movimentações Swing + valor de mercado Swing = saldo disponível.</p>
     <p id="avisoIncompleto" class="muted hidden">Risco agregado incompleto: existem posições sem dados suficientes.</p>
     <p id="avisoSaldo" class="muted hidden">Saldo incompleto: existem posições sem cotação. Risco agregado não confiável.</p>
   </div>
@@ -88,7 +87,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
   <div class="card">
     <h2>Cadastro e operações</h2>
     <div class="actions">
-      <button id="btnSaldo" type="button">Definir saldo inicial</button>
+      <button id="btnSaldo" type="button">Definir saldo inicial da corretora</button>
       <button id="btnPosicao" type="button">Cadastrar posição inicial</button>
       <button id="btnCompra" type="button">Registrar compra</button>
       <button id="btnVenda" type="button">Registrar venda</button>
@@ -130,6 +129,9 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     $("kpiSaldo").textContent = fmt(sd.valor);
     $("kpiVM").textContent = fmt(vm);
     $("kpiRisco").textContent = (agg.incompleto || !sd.completo) ? "n/c" : fmt(agg.limite);
+    const fiscalInfo = sd.fiscal || riscoLerDadosFiscais();
+    const elRes = $("resultadoDayTrade");
+    if (elRes) elRes.textContent = "Resultado líquido Day Trade: " + fmt(fiscalInfo.resultado || 0) + " (" + (fiscalInfo.quantidade || 0) + " notas)";
     const inputPerc = $("inputPercLimite");
     if (inputPerc && document.activeElement !== inputPerc) inputPerc.value = agg.percentual;
     $("avisoIncompleto").classList.toggle("hidden", !(agg.incompleto || !sd.completo));
@@ -204,7 +206,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
   function pedir(mensagem) { const v = prompt(mensagem); return v === null ? null : v.trim(); }
 
   $("btnSaldo").onclick = () => {
-    const v = pedir("Saldo disponível inicial (R$):");
+    const v = pedir("Saldo inicial da corretora (R$):");
     if (v === null || v === "") return;
     riscoDefinirSaldoInicial(window.riscoState, Number(v));
     riscoSalvar(); render();
@@ -322,6 +324,14 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
   window.riscoState = riscoState;
   window.riscoDadosInvalidos = riscoDadosInvalidos;
 
+  window.addEventListener("storage", function (e) {
+    if (e.key === "fiscal-robosinais-v1" || e.key === "fiscal-risco-v1") {
+      riscoCarregar();
+      window.riscoState = riscoState;
+      window.riscoDadosInvalidos = riscoDadosInvalidos;
+      try { render(); } catch (_) {}
+    }
+  });
   riscoCarregar();
   window.riscoState = riscoState;
   window.riscoDadosInvalidos = riscoDadosInvalidos;

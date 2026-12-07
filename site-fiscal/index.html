@@ -120,11 +120,10 @@ footer a{color:var(--accent)}
       <h1 style="margin:0">Fiscal Trader</h1>
       <div class="nav"><a href="index.html">Fiscal</a> <a href="risco.html">Risco</a></div>
     </div>
-    <div class="authline"><span id="authBadge" class="badge local">Sem sessão</span>
+    <div class="authline"><span id="authBadge">Sem sessão</span>
       <span class="muted"></span></div>
     <div class="aviso">
     O resultado é uma <b>referência de cálculo</b>: a conferência final e o pagamento são do operador/contador.</div>
-    <div class="info" id="regraInfo" hidden>Carregando tabela de regras…</div>
   </div>
 </header>
 <main>
@@ -903,7 +902,7 @@ function audit(what, who){
 
 /* ---------- regras / cabeçalho ---------- */
 function renderRegras(){
-  document.getElementById("regraInfo").innerHTML = "";
+  /* regraInfo removido da interface */
   document.getElementById("regraVer").textContent = VERSAO_REGRA;
   document.getElementById("regraStatus").textContent =
     "Data-base: " + DATA_BASE + " — validada pelo operador/contador antes do uso.";
