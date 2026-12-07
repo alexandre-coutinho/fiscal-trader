@@ -21,6 +21,7 @@ let riscoState = {
 };
 
 let riscoDadosInvalidos = false;
+let riscoSaldoInicialPendente = false;
 
 function riscoUid() { return (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2)); }
 function riscoAgora() { return new Date().toISOString(); }
@@ -137,9 +138,30 @@ function riscoCarregar() {
       try {
         riscoState = riscoValidarBackup(s);
         riscoDadosInvalidos = false;
+        riscoSaldoInicialPendente = false;
       } catch (e) {
-        riscoDadosInvalidos = true;
-        riscoState = { schema: RISCO_SCHEMA, saldo_caixa: 0, percentual_limite: 5, posicoes: [], movimentos: [], abertura: null, audit: [] };
+        let recuperado = false;
+        try {
+          if (riscoEhObjetoSimples(s) && !riscoTemChavePerigosa(s) &&
+              s.schema === RISCO_SCHEMA &&
+              s.saldo_caixa === null &&
+              Array.isArray(s.posicoes) && s.posicoes.length === 0 &&
+              Array.isArray(s.movimentos) && s.movimentos.length === 0) {
+            const copia = Object.assign({}, s);
+            copia.saldo_caixa = 0;
+            riscoState = riscoValidarBackup(copia);
+            riscoDadosInvalidos = false;
+            riscoSaldoInicialPendente = true;
+            recuperado = true;
+          }
+        } catch (e2) {
+          recuperado = false;
+        }
+        if (!recuperado) {
+          riscoDadosInvalidos = true;
+          riscoSaldoInicialPendente = false;
+          riscoState = { schema: RISCO_SCHEMA, saldo_caixa: 0, percentual_limite: 5, posicoes: [], movimentos: [], abertura: null, audit: [] };
+        }
       }
     }
   } catch (e) { riscoDadosInvalidos = true; }
@@ -523,6 +545,7 @@ function riscoDefinirSaldoInicial(state, valor) {
   if (typeof num !== "number" || !Number.isFinite(num) || num < 0) throw new Error("saldo inválido");
   if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-9) throw new Error("saldo com mais de duas casas decimais");
   state.saldo_caixa = num;
+  riscoSaldoInicialPendente = false;
 }
 
 /* ---------- Backup import/export ---------- */
@@ -532,6 +555,7 @@ function riscoImportar(obj) {
   let novoEstado;
   try { novoEstado = riscoValidarBackup(obj); } catch (e) { throw e; }
   riscoDadosInvalidos = false;
+  riscoSaldoInicialPendente = false;
   const estadoAnterior = riscoState;
   riscoState = novoEstado;
   if (!riscoSalvar()) {

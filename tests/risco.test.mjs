@@ -637,3 +637,52 @@ test("risco: parse 2.000,16 exato", () => {
   const { contexto } = criarContexto();
   assert.equal(valor(contexto, "riscoParseValorMonetario('2.000,16');"), 2000.16);
 });
+
+
+test("risco: recuperacao legado saldo null arrays vazios", () => {
+  const legacy = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: null, percentual_limite: 7, posicoes:[], movimentos:[], abertura:null, audit:[] });
+  const { contexto } = criarContexto({ armazenamentoInicial: legacy });
+  valor(contexto, "riscoCarregar();");
+  assert.equal(valor(contexto, "riscoDadosInvalidos;"), false);
+  assert.equal(valor(contexto, "riscoSaldoInicialPendente;"), true);
+  assert.equal(valor(contexto, "riscoState.saldo_caixa;"), 0);
+  assert.equal(valor(contexto, "riscoState.percentual_limite;"), 7);
+});
+test("risco: bloqueio permanece com posicoes no legado", () => {
+  const legacy = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: null, percentual_limite: 7, posicoes:[{id:"1"}], movimentos:[], abertura:null, audit:[] });
+  const { contexto } = criarContexto({ armazenamentoInicial: legacy });
+  valor(contexto, "riscoCarregar();");
+  assert.equal(valor(contexto, "riscoDadosInvalidos;"), true);
+});
+test("risco: bloqueio permanece com movimentos no legado", () => {
+  const legacy = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: null, percentual_limite: 7, posicoes:[], movimentos:[{id:"1"}], abertura:null, audit:[] });
+  const { contexto } = criarContexto({ armazenamentoInicial: legacy });
+  valor(contexto, "riscoCarregar();");
+  assert.equal(valor(contexto, "riscoDadosInvalidos;"), true);
+});
+test("risco: schema incorreto nao recuperado", () => {
+  const legacy = JSON.stringify({ schema:"outro", saldo_caixa: null, percentual_limite: 7, posicoes:[], movimentos:[], abertura:null, audit:[] });
+  const { contexto } = criarContexto({ armazenamentoInicial: legacy });
+  valor(contexto, "riscoCarregar();");
+  assert.equal(valor(contexto, "riscoDadosInvalidos;"), true);
+});
+test("risco: cadastro apos recuperacao persiste", () => {
+  const legacy = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: null, percentual_limite: 7, posicoes:[], movimentos:[], abertura:null, audit:[] });
+  const { contexto, armazenamento } = criarContexto({ armazenamentoInicial: legacy });
+  valor(contexto, "riscoCarregar();");
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
+  valor(contexto, "riscoSalvar();");
+  const raw = armazenamento.get("fiscal-risco-v1");
+  assert.equal(JSON.parse(raw).saldo_caixa, 2000.16);
+  assert.equal(valor(contexto, "riscoSaldoInicialPendente;"), false);
+});
+test("risco: recuperacao preserva resultado fiscal unico", () => {
+  const legacy = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: null, percentual_limite: 7, posicoes:[], movimentos:[], abertura:null, audit:[] });
+  const risco = legacy;
+  const { contexto } = criarContexto({ armazenamentoInicial: risco });
+  contexto.localStorage.setItem("fiscal-robosinais-v1", JSON.stringify({ schema:"fiscal-site-v1", notas:[{ modo:"day_trade_futuros", total_liquido: 7821 }] }));
+  valor(contexto, "riscoCarregar();");
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
+  const sd = valor(contexto, "riscoSaldoDisponivel(riscoState);");
+  assert.equal(sd.valor, 2078.37);
+});

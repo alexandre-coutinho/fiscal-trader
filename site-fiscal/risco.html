@@ -68,6 +68,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       <button id="btnPercLimite" type="button" class="small">Aplicar</button>
     </div>
     <p id="situacaoGeral" class="muted" style="margin-top:.75rem">Situação: monitoramento inicial.</p>
+    <p id="avisoSaldoInicial" class="muted hidden" style="color:var(--warn)">Saldo inicial anterior inválido e normalizado provisoriamente para zero. Cadastre novamente o saldo inicial da corretora.</p>
     <p id="resultadoDayTrade" class="muted" style="margin-top:.5rem">Resultado líquido Day Trade: R$ 0,00 (0 notas)</p>
     <p id="composicaoSaldo" class="muted" style="margin-top:.25rem;font-size:.85rem">Composição: saldo inicial da corretora + resultado líquido Day Trade + movimentações Swing + valor de mercado Swing = saldo disponível.</p>
     <p id="avisoIncompleto" class="muted hidden">Risco agregado incompleto: existem posições sem dados suficientes.</p>
@@ -132,6 +133,11 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     const fiscalInfo = sd.fiscal || riscoLerDadosFiscais();
     const elRes = $("resultadoDayTrade");
     if (elRes) elRes.textContent = "Resultado líquido Day Trade: " + fmt(fiscalInfo.resultado || 0) + " (" + (fiscalInfo.quantidade || 0) + " notas)";
+    const avisoSI = $("avisoSaldoInicial");
+    if (avisoSI) {
+      const pendente = (typeof riscoSaldoInicialPendente !== "undefined") ? riscoSaldoInicialPendente : false;
+      avisoSI.classList.toggle("hidden", !pendente);
+    }
     const inputPerc = $("inputPercLimite");
     if (inputPerc && document.activeElement !== inputPerc) inputPerc.value = agg.percentual;
     $("avisoIncompleto").classList.toggle("hidden", !(agg.incompleto || !sd.completo));
