@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fiscal Trader — Gerenciamento de Risco</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" crossorigin="anonymous">
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
+*{box-sizing:border-box}.badge{padding:.2rem .6rem;border-radius:999px;font-size:.75rem;background:#334155;color:#e2e8f0}.badge.conectado{background:#22c55e;color:#0f172a}.badge.local{background:#334155;color:#e2e8f0}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{padding:1rem 1.5rem;border-bottom:1px solid var(--border);max-width:1200px;margin:0 auto}
+h1{margin:0;font-size:1.4rem}
+main{max-width:1200px;margin:0 auto;padding:1.5rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1rem;margin-bottom:1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.75rem}
+.kpi{background:#0b1220;border:1px solid var(--border);border-radius:8px;padding:.75rem}
+.kpi .label{font-size:.75rem;color:var(--muted);text-transform:uppercase}
+.kpi .value{font-size:1.2rem;font-weight:600;margin-top:.25rem}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{padding:.5rem;border-bottom:1px solid var(--border);text-align:left}
+th{color:var(--muted);font-weight:600}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem}
+button{background:var(--accent);color:#0f172a;border:none;border-radius:6px;padding:.45rem .8rem;cursor:pointer;font-weight:600}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+button.small{padding:.3rem .6rem;font-size:.8rem}
+input,select{background:#0b1220;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.4rem .6rem}
+.authbox{max-width:420px;margin:4rem auto}
+.muted{color:var(--muted)}
+.alertas{list-style:none;padding:0;margin:.5rem 0}
+.alertas li{padding:.4rem .6rem;border-radius:6px;margin:.25rem 0;font-size:.85rem}
+.alertas .err{background:#3b1313;color:#fecaca}
+.alertas .ok{background:#0f2a1a;color:#bbf7d0}
+.alertas .warn{background:#2a1f0a;color:#fde68a}
+.nav{display:flex;gap:1rem;margin-top:.5rem}
+.nav a{color:var(--accent);text-decoration:none;font-size:.9rem}
+.hidden{display:none}
+footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted);font-size:.8rem;max-width:1200px;margin:0 auto}
+@media(max-width:700px){table{font-size:.75rem}th,td{padding:.35rem}}
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+    <h1 style="margin:0">Fiscal Trader — Gerenciamento de Risco</h1>
+    <div style="display:flex;align-items:center;gap:1rem">
+      <span id="authBadge" class="badge local"></span>
+      <div class="nav">
+        <a href="index.html">Fiscal</a>
+        <a href="risco.html">Risco</a>
+      </div>
+    </div>
+  </div>
+  <div class="authline"><span id="authBadge" class="badge local"></span></div>
+</header>
+
+<div id="authMsg" class="alertas" aria-live="polite" hidden></div>
+
+<div id="appContent" hidden>
+<main>
+  <div class="card">
+    <h2>Painel de Risco</h2>
+    <div class="grid">
+      <div class="kpi"><div class="label">Saldo disponível</div><div class="value" id="kpiSaldo">R$ 0,00</div></div>
+      <div class="kpi"><div class="label">Valor de mercado</div><div class="value" id="kpiVM">R$ 0,00</div></div>
+      <div class="kpi"><div class="label">Risco agregado (limite)</div><div class="value" id="kpiRisco">R$ 0,00</div></div>
+    </div>
+    <div style="margin-top:.75rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+      <label>Percentual de limite: <input id="inputPercLimite" type="number" min="0" max="100" step="0.1" style="width:80px"> %</label>
+      <button id="btnPercLimite" type="button" class="small">Aplicar</button>
+    </div>
+    <p id="situacaoGeral" class="muted" style="margin-top:.75rem">Situação: monitoramento inicial.</p>
+    <p id="avisoIncompleto" class="muted hidden">Risco agregado incompleto: existem posições sem dados suficientes.</p>
+    <p id="avisoSaldo" class="muted hidden">Saldo incompleto: existem posições sem cotação. Risco agregado não confiável.</p>
+  </div>
+
+  <div class="card">
+    <h2>Posições</h2>
+    <div style="overflow-x:auto">
+    <table id="tPosicoes">
+      <thead><tr><th>Ativo</th><th>Modalidade</th><th>Qtd</th><th>Preço médio</th><th>Cotação</th><th>Horário cotação</th><th>Stop</th><th>Valor mercado</th><th>Risco individual</th><th>Ações</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Cadastro e operações</h2>
+    <div class="actions">
+      <button id="btnSaldo" type="button">Definir saldo inicial</button>
+      <button id="btnPosicao" type="button">Cadastrar posição inicial</button>
+      <button id="btnCompra" type="button">Registrar compra</button>
+      <button id="btnVenda" type="button">Registrar venda</button>
+      <button id="btnDeposito" type="button">Depósito</button>
+      <button id="btnRetirada" type="button">Retirada</button>
+      <button id="btnCotacao" type="button">Atualizar cotação</button>
+      <button id="btnStop" type="button">Ajustar stop</button>
+      <button id="btnExportar" type="button" class="ghost">Exportar backup</button>
+      <button id="btnImportar" type="button" class="ghost">Importar backup</button>
+    </div>
+    <input type="file" id="fileImportar" accept="application/json" hidden>
+  </div>
+
+  <div class="card">
+    <h2>Alertas</h2>
+    <ul id="alertasRisco" class="alertas"></ul>
+  </div>
+</main>
+</div>
+
+<footer id="appFooter" hidden>Gerenciamento de Risco — dados locais. Resultado é referência; conferência final é do operador.</footer>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
+<script src="auth.js"></script>
+<script src="risco.js"></script>
+<script>
+(function(){
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const fmt = (v) => "R$ " + (v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const fmtNum = (v) => (v==null?"—":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:6}));
+
+  function render() {
+    const s = window.riscoState;
+    const sd = riscoSaldoDisponivel(s);
+    const vm = sd.valorMercado;
+    const agg = riscoAgregado(s);
+    $("kpiSaldo").textContent = fmt(sd.valor);
+    $("kpiVM").textContent = fmt(vm);
+    $("kpiRisco").textContent = (agg.incompleto || !sd.completo) ? "n/c" : fmt(agg.limite);
+    const inputPerc = $("inputPercLimite");
+    if (inputPerc && document.activeElement !== inputPerc) inputPerc.value = agg.percentual;
+    $("avisoIncompleto").classList.toggle("hidden", !(agg.incompleto || !sd.completo));
+    const avisoSaldo = $("avisoSaldo");
+    if (avisoSaldo) avisoSaldo.classList.toggle("hidden", sd.completo);
+    if (agg.incompleto || !sd.completo) {
+      $("situacaoGeral").textContent = "Situação: monitoramento incompleto.";
+    } else {
+      const efetivo = agg.somaRiscosEfetivos;
+      if (efetivo > agg.limite) {
+        $("situacaoGeral").textContent = "Situação: risco efetivo (" + fmt(efetivo) + ") acima do limite (" + fmt(agg.limite) + ").";
+      } else {
+        $("situacaoGeral").textContent = "Situação: risco efetivo dentro do limite configurado.";
+      }
+    }
+
+    const tb = document.querySelector("#tPosicoes tbody");
+    tb.innerHTML = s.posicoes.map(p => {
+      const r = riscoIndividualPosicao(p);
+      const desat = riscoCotacaoDesatualizada(p.horario_cotacao);
+      let riscoTxt = r.calculavel ? fmt(r.valor) : "n/c";
+      if (r.alerta) riscoTxt += " ⚠";
+      const vmP = riscoValorMercadoPosicao(p);
+      const vmTxt = vmP.conhecido ? fmt(vmP.valor) : "n/c";
+      return "<tr>" +
+        "<td>" + riscoEsc(p.ativo) + "</td>" +
+        "<td>" + riscoEsc(p.modalidade) + "</td>" +
+        "<td class='num'>" + fmtNum(p.quantidade) + "</td>" +
+        "<td class='num'>" + fmt(p.preco_medio) + "</td>" +
+        "<td class='num'>" + (p.cotacao==null?"—":fmt(p.cotacao)) + (desat&&p.cotacao!=null?" (desat.)":"") + "</td>" +
+        "<td>" + (p.horario_cotacao?new Date(p.horario_cotacao).toLocaleString("pt-BR"):"—") + "</td>" +
+        "<td class='num'>" + (p.stop==null?"—":fmt(p.stop)) + "</td>" +
+        "<td class='num'>" + vmTxt + "</td>" +
+        "<td class='num'>" + riscoTxt + "</td>" +
+        "<td><button class='small ghost' data-cot='" + riscoEsc(p.id) + "'>Cotação</button> " +
+        "<button class='small ghost' data-stop='" + riscoEsc(p.id) + "'>Stop</button></td>" +
+        "</tr>";
+    }).join("");
+
+    tb.querySelectorAll("[data-cot]").forEach(b => b.onclick = () => {
+      const id = b.dataset.cot;
+      const pos = window.riscoState.posicoes.find(p => p.id === id);
+      if (!pos) return;
+      const v = prompt("Nova cotação para " + pos.ativo + ":");
+      if (v === null) return;
+      try { riscoAtualizarCotacao(window.riscoState, pos.ativo, pos.modalidade, Number(v)); riscoSalvar(); render(); }
+      catch(e){ alert(e.message); }
+    });
+    tb.querySelectorAll("[data-stop]").forEach(b => b.onclick = () => {
+      const id = b.dataset.stop;
+      const pos = window.riscoState.posicoes.find(p => p.id === id);
+      if (!pos) return;
+      const v = prompt("Novo stop para " + pos.ativo + " (vazio para remover):");
+      if (v === null) return;
+      try { riscoAtualizarStop(window.riscoState, pos.ativo, pos.modalidade, v.trim()===""?null:Number(v)); riscoSalvar(); render(); }
+      catch(e){ alert(e.message); }
+    });
+
+    // alertas
+    const alertas = [];
+    s.posicoes.forEach(p => {
+      const r = riscoIndividualPosicao(p);
+      if (r.alerta) alertas.push(p.ativo + " (" + p.modalidade + "): " + r.alerta);
+      if (riscoCotacaoDesatualizada(p.horario_cotacao) && p.cotacao != null) alertas.push(p.ativo + ": cotação desatualizada.");
+    });
+    if (agg.incompleto) alertas.push("Risco agregado incompleto: existem posições sem dados suficientes.");
+    if (!agg.incompleto && agg.somaRiscosEfetivos > agg.limite) alertas.push("Risco efetivo (" + fmt(agg.somaRiscosEfetivos) + ") acima do limite (" + fmt(agg.limite) + ").");
+    const ul = $("alertasRisco");
+    ul.innerHTML = alertas.map(a => "<li class='warn'>" + riscoEsc(a) + "</li>").join("") || "<li class='ok'>Sem alertas.</li>";
+  }
+
+  function pedir(mensagem) { const v = prompt(mensagem); return v === null ? null : v.trim(); }
+
+  $("btnSaldo").onclick = () => {
+    const v = pedir("Saldo disponível inicial (R$):");
+    if (v === null || v === "") return;
+    riscoDefinirSaldoInicial(window.riscoState, Number(v));
+    riscoSalvar(); render();
+  };
+  $("btnPercLimite").onclick = () => {
+    const v = $("inputPercLimite").value;
+    if (v === null || v === "") return;
+    try { riscoDefinirPercentualLimite(window.riscoState, Number(v)); riscoSalvar(); render(); }
+    catch(e){ alert(e.message); }
+  };
+  $("btnPosicao").onclick = () => {
+    const ativo = pedir("Ativo:");
+    if (!ativo) return;
+    const mod = pedir("Modalidade (day_trade, swing_trade, longo_prazo, opcoes):");
+    if (!mod) return;
+    const q = pedir("Quantidade:");
+    if (q === null || q === "") return;
+    const pm = pedir("Preço médio:");
+    if (pm === null || pm === "") return;
+    const cot = pedir("Cotação atual (vazio = preço médio):");
+    const stop = pedir("Stop (vazio para nenhum):");
+    try {
+      riscoCadastrarPosicaoInicial(window.riscoState, ativo, mod, Number(q), Number(pm), cot===""?undefined:Number(cot), stop===""?undefined:Number(stop));
+      riscoSalvar(); render();
+    } catch(e){ alert(e.message); }
+  };
+  $("btnCompra").onclick = () => {
+    const ativo = pedir("Ativo:");
+    if (!ativo) return;
+    const mod = pedir("Modalidade:");
+    if (!mod) return;
+    const q = pedir("Quantidade:");
+    if (q === null || q === "") return;
+    const preco = pedir("Preço:");
+    if (preco === null || preco === "") return;
+    const custo = pedir("Custos (vazio = 0):");
+    try {
+      riscoComprar(window.riscoState, ativo, mod, Number(q), Number(preco), custo===""?0:Number(custo));
+      riscoSalvar(); render();
+    } catch(e){ alert(e.message); }
+  };
+  $("btnVenda").onclick = () => {
+    const ativo = pedir("Ativo:");
+    if (!ativo) return;
+    const mod = pedir("Modalidade:");
+    if (!mod) return;
+    const q = pedir("Quantidade:");
+    if (q === null || q === "") return;
+    const preco = pedir("Preço:");
+    if (preco === null || preco === "") return;
+    const custo = pedir("Custos (vazio = 0):");
+    try {
+      riscoVender(window.riscoState, ativo, mod, Number(q), Number(preco), custo===""?0:Number(custo));
+      riscoSalvar(); render();
+    } catch(e){ alert(e.message); }
+  };
+  $("btnDeposito").onclick = () => {
+    const v = pedir("Valor do depósito:");
+    if (v === null || v === "") return;
+    riscoDepositar(window.riscoState, Number(v)); riscoSalvar(); render();
+  };
+  $("btnRetirada").onclick = () => {
+    const v = pedir("Valor da retirada:");
+    if (v === null || v === "") return;
+    try { riscoRetirar(window.riscoState, Number(v)); riscoSalvar(); render(); }
+    catch(e){ alert(e.message); }
+  };
+  $("btnCotacao").onclick = () => {
+    const ativo = pedir("Ativo:");
+    if (!ativo) return;
+    const mod = pedir("Modalidade:");
+    if (!mod) return;
+    const v = pedir("Cotação:");
+    if (v === null || v === "") return;
+    try { riscoAtualizarCotacao(window.riscoState, ativo, mod, Number(v)); riscoSalvar(); render(); }
+    catch(e){ alert(e.message); }
+  };
+  $("btnStop").onclick = () => {
+    const ativo = pedir("Ativo:");
+    if (!ativo) return;
+    const mod = pedir("Modalidade:");
+    if (!mod) return;
+    const v = pedir("Stop (vazio para remover):");
+    if (v === null) return;
+    try { riscoAtualizarStop(window.riscoState, ativo, mod, v===""?null:Number(v)); riscoSalvar(); render(); }
+    catch(e){ alert(e.message); }
+  };
+  $("btnExportar").onclick = () => {
+    const blob = new Blob([JSON.stringify(window.riscoState, null, 2)], {type:"application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "risco-backup-" + new Date().toISOString().slice(0,10) + ".json";
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+  $("btnImportar").onclick = () => $("fileImportar").click();
+  $("fileImportar").onchange = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      let s;
+      try { s = JSON.parse(fr.result); } catch(_) { alert("JSON inválido."); return; }
+      if (!confirm("Importar substitui TODOS os dados de risco. Continuar?")) return;
+      try {
+        riscoImportar(s);
+        render();
+        alert("Importado com sucesso.");
+      } catch(err) { alert("Backup inválido: " + err.message); }
+    };
+    fr.readAsText(f);
+    e.target.value = "";
+  };
+
+  // Expor estado global para testes
+  window.riscoState = riscoState;
+  window.riscoDadosInvalidos = riscoDadosInvalidos;
+
+  riscoCarregar();
+  window.riscoState = riscoState;
+  window.riscoDadosInvalidos = riscoDadosInvalidos;
+  render();
+})();
+</script>
+</body>
+</html>

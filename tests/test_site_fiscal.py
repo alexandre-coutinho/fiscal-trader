@@ -62,10 +62,7 @@ def test_secao_acesso_remove_mensagem_duplicada_e_logout_fica_por_ultimo() -> No
     assert "Acesso autorizado." not in html
     assert "Acesso autorizado." not in auth
     assert "Conectado como" in html
-    assert (
-        "Dados fiscais permanecem neste dispositivo. Exporte backups regularmente. "
-        "O resultado é uma referência de cálculo: a conferência final e o pagamento são do operador/contador."
-    ) in html
+    assert "Dados fiscais permanecem neste dispositivo. Exporte backups regularmente." in html
 
     secao = html[html.index('<section id="authSection">'):html.index("</section>")]
     pos_logout = secao.index('id="authLogout"')

@@ -1,0 +1,407 @@
+/* Módulo Gerenciamento de Risco — Fiscal Trader
+   Dados isolados em localStorage sob a chave "fiscal-risco-v1". */
+
+const RISCO_LS_KEY = "fiscal-risco-v1";
+const RISCO_SCHEMA = "fiscal-risco-v1";
+const RISCO_LIMITE_PERCENTUAL = 0.05;
+const RISCO_COTACAO_DESATUALIZADA_MINUTOS = 60;
+
+const MODALIDADES_RISCO = ["day_trade", "swing_trade", "longo_prazo", "opcoes"];
+
+let riscoState = {
+  schema: RISCO_SCHEMA,
+  saldo_caixa: 0,
+  percentual_limite: 5,
+  posicoes: [],        // { id, ativo, modalidade, quantidade, preco_medio, cotacao, horario_cotacao, stop, custo_total }
+  movimentos: [],      // { id, tipo, ativo, modalidade, quantidade, preco, valor, custo, at }
+  abertura: null,
+  audit: []
+};
+
+let riscoDadosInvalidos = false;
+
+function riscoUid() { return (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2)); }
+function riscoAgora() { return new Date().toISOString(); }
+
+function riscoEsc(s) { return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+
+function riscoEhObjetoSimples(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
+function riscoTemChavePerigosa(obj) { return Object.keys(obj).some(k => k === "__proto__" || k === "prototype" || k === "constructor"); }
+function riscoChavesDesconhecidas(obj, permitidas) { return Object.keys(obj).some(k => !permitidas.has(k)); }
+
+function riscoValidarTexto(v, max, obrigatorio) {
+  if (v === null || v === undefined) { if (obrigatorio) throw new Error("texto obrigatório ausente"); return ""; }
+  if (typeof v !== "string") throw new Error("texto inválido");
+  if (v.length > max) throw new Error("texto excede limite");
+  return v;
+}
+function riscoValidarNumero(v, min, max, obrigatorio) {
+  if (v === null || v === undefined) { if (obrigatorio) throw new Error("número obrigatório ausente"); return null; }
+  if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("número inválido");
+  if (v < min || v > max) throw new Error("número fora do limite");
+  return v;
+}
+function riscoValidarInteiro(v, min, max, obrigatorio) {
+  if (v === null || v === undefined) { if (obrigatorio) throw new Error("inteiro obrigatório ausente"); return null; }
+  if (typeof v !== "number" || !Number.isFinite(v) || !Number.isInteger(v)) throw new Error("inteiro inválido");
+  if (v < min || v > max) throw new Error("inteiro fora do limite");
+  return v;
+}
+function riscoValidarDataHora(v) {
+  if (typeof v !== "string" || isNaN(Date.parse(v))) throw new Error("data/hora inválida");
+  return v;
+}
+
+function riscoValidarPosicao(p) {
+  if (!riscoEhObjetoSimples(p) || riscoTemChavePerigosa(p)) throw new Error("posição inválida");
+  const permitidas = new Set(["id","ativo","modalidade","quantidade","preco_medio","cotacao","horario_cotacao","stop","custo_total"]);
+  if (riscoChavesDesconhecidas(p, permitidas)) throw new Error("posição contém campos não permitidos");
+  const id = riscoValidarTexto(p.id, 128, true);
+  const ativo = riscoValidarTexto(p.ativo, 30, true);
+  const modalidade = riscoValidarTexto(p.modalidade, 30, true);
+  if (modalidade !== "swing_trade") throw new Error("apenas swing trade permitido em posicoes");
+  const quantidade = riscoValidarInteiro(p.quantidade, 1, 1000000000, true);
+  const precoMedio = riscoValidarNumero(p.preco_medio, 0, 1e12, true);
+  let cotacao = null;
+  if (p.cotacao !== null && p.cotacao !== undefined) {
+    cotacao = riscoValidarNumero(p.cotacao, 0, 1e12, false);
+    if (cotacao <= 0) throw new Error("cotação inválida");
+  }
+  let horario = null;
+  if (p.horario_cotacao !== null && p.horario_cotacao !== undefined) horario = riscoValidarDataHora(p.horario_cotacao);
+  let stop = null;
+  if (p.stop !== null && p.stop !== undefined) {
+    stop = riscoValidarNumero(p.stop, 0, 1e12, false);
+    if (stop <= 0) throw new Error("stop inválido");
+  }
+  const custoTotal = riscoValidarNumero(p.custo_total === undefined ? 0 : p.custo_total, 0, 1e12, true);
+  return { id, ativo, modalidade, quantidade, preco_medio: precoMedio, cotacao, horario_cotacao: horario, stop, custo_total: custoTotal };
+}
+
+function riscoValidarMovimento(m) {
+  if (!riscoEhObjetoSimples(m) || riscoTemChavePerigosa(m)) throw new Error("movimento inválido");
+  const permitidas = new Set(["id","tipo","ativo","modalidade","quantidade","preco","valor","custo","at"]);
+  if (riscoChavesDesconhecidas(m, permitidas)) throw new Error("movimento contém campos não permitidos");
+  return {
+    id: riscoValidarTexto(m.id, 128, true),
+    tipo: riscoValidarTexto(m.tipo, 30, true),
+    ativo: riscoValidarTexto(m.ativo, 30, true),
+    modalidade: riscoValidarTexto(m.modalidade, 30, true),
+    quantidade: riscoValidarInteiro(m.quantidade, 0, 1000000000, true),
+    preco: riscoValidarNumero(m.preco, 0, 1e12, true),
+    valor: riscoValidarNumero(m.valor, 0, 1e15, true),
+    custo: riscoValidarNumero(m.custo === undefined ? 0 : m.custo, 0, 1e12, true),
+    at: riscoValidarDataHora(m.at)
+  };
+}
+
+function riscoValidarBackup(b) {
+  if (!riscoEhObjetoSimples(b) || riscoTemChavePerigosa(b)) throw new Error("backup inválido");
+  const permitidas = new Set(["schema","saldo_caixa","saldo_disponivel","percentual_limite","posicoes","movimentos","abertura","audit","exported_at"]);
+  if (riscoChavesDesconhecidas(b, permitidas)) throw new Error("backup contém campos não permitidos");
+  if (b.schema !== RISCO_SCHEMA) throw new Error("schema inválido");
+  const saldoCaixa = riscoValidarNumero(b.saldo_caixa === undefined ? (b.saldo_disponivel === undefined ? 0 : b.saldo_disponivel) : b.saldo_caixa, 0, 1e15, true);
+  const percentual = riscoValidarNumero(b.percentual_limite === undefined ? 5 : b.percentual_limite, 0, 100, true);
+  const posicoes = (b.posicoes === undefined ? [] : b.posicoes);
+  if (!Array.isArray(posicoes)) throw new Error("posições inválidas");
+  if (posicoes.length > 10000) throw new Error("excesso de posições");
+  const posicoesNorm = posicoes.map(riscoValidarPosicao);
+  const movimentos = (b.movimentos === undefined ? [] : b.movimentos);
+  if (!Array.isArray(movimentos)) throw new Error("movimentos inválidos");
+  if (movimentos.length > 100000) throw new Error("excesso de movimentos");
+  const movimentosNorm = movimentos.map(riscoValidarMovimento);
+  return {
+    schema: RISCO_SCHEMA,
+    saldo_caixa: saldoCaixa,
+    percentual_limite: percentual,
+    posicoes: posicoesNorm,
+    movimentos: movimentosNorm,
+    abertura: null,
+    audit: []
+  };
+}
+
+function riscoSalvar() {
+  if (riscoDadosInvalidos) return false;
+  try { localStorage.setItem(RISCO_LS_KEY, JSON.stringify(riscoState)); return true; }
+  catch (e) { return false; }
+}
+function riscoCarregar() {
+  try {
+    const raw = localStorage.getItem(RISCO_LS_KEY);
+    if (raw) {
+      let s;
+      try { s = JSON.parse(raw); } catch (e) { throw new Error("JSON inválido"); }
+      try {
+        riscoState = riscoValidarBackup(s);
+        riscoDadosInvalidos = false;
+      } catch (e) {
+        riscoDadosInvalidos = true;
+        riscoState = { schema: RISCO_SCHEMA, saldo_caixa: 0, percentual_limite: 5, posicoes: [], movimentos: [], abertura: null, audit: [] };
+      }
+    }
+  } catch (e) { riscoDadosInvalidos = true; }
+}
+
+/* ---------- Cálculos de risco ---------- */
+
+function riscoValorMercadoPosicao(p) {
+  if (!p || typeof p !== "object") return { valor: 0, conhecido: false };
+  const q = (typeof p.quantidade === "number" && Number.isFinite(p.quantidade)) ? p.quantidade : 0;
+  const c = (typeof p.cotacao === "number" && Number.isFinite(p.cotacao) && p.cotacao > 0) ? p.cotacao : null;
+  if (c === null) return { valor: 0, conhecido: false };
+  return { valor: q * c, conhecido: true };
+}
+
+function riscoPatrimonioTotal(state) {
+  const saldo = (state && typeof state.saldo_disponivel === "number" && Number.isFinite(state.saldo_disponivel)) ? state.saldo_disponivel : 0;
+  const posicoes = (state && Array.isArray(state.posicoes)) ? state.posicoes : [];
+  let valorConhecido = saldo;
+  let completo = true;
+  const posicoesSemCotacao = [];
+  for (const p of posicoes) {
+    const vm = riscoValorMercadoPosicao(p);
+    if (vm.conhecido) {
+      valorConhecido += vm.valor;
+    } else if ((typeof p.quantidade === "number") && p.quantidade > 0) {
+      completo = false;
+      posicoesSemCotacao.push(p.ativo + " (" + p.modalidade + ")");
+    }
+  }
+  return { valor: valorConhecido, completo: completo, posicoesSemCotacao: posicoesSemCotacao };
+}
+
+function riscoSaldoDisponivel(state) {
+  const saldoCaixa = (state && typeof state.saldo_caixa === "number" && Number.isFinite(state.saldo_caixa)) ? state.saldo_caixa : 0;
+  const posicoes = (state && Array.isArray(state.posicoes)) ? state.posicoes : [];
+  let vm = 0;
+  let completo = true;
+  for (const p of posicoes) {
+    const q = (typeof p.quantidade === "number" && Number.isFinite(p.quantidade)) ? p.quantidade : 0;
+    const c = (typeof p.cotacao === "number" && Number.isFinite(p.cotacao) && p.cotacao > 0) ? p.cotacao : null;
+    if (c === null && q > 0) { completo = false; }
+    else if (c !== null) { vm += q * c; }
+  }
+  return { valor: saldoCaixa + vm, completo: completo, saldoCaixa: saldoCaixa, valorMercado: vm };
+}
+
+function riscoPercentualLimite(state) {
+  const p = (state && typeof state.percentual_limite === "number" && Number.isFinite(state.percentual_limite)) ? state.percentual_limite : 5;
+  return p;
+}
+
+function riscoDefinirPercentualLimite(state, valor) {
+  if (typeof valor !== "number" || !Number.isFinite(valor) || valor < 0 || valor > 100) throw new Error("percentual invalido");
+  state.percentual_limite = valor;
+}
+
+
+function riscoIndividualPosicao(p) {
+  // Retorna { calculavel, valor, alerta, motivo }
+  const resultado = { calculavel: false, valor: null, alerta: null, motivo: null };
+  if (!p || typeof p !== "object") { resultado.motivo = "posição inválida"; return resultado; }
+  const q = p.quantidade;
+  if (typeof q !== "number" || !Number.isFinite(q) || q <= 0) {
+    // posição fechada ou zerada: risco zero (sem exposição)
+    resultado.calculavel = true; resultado.valor = 0; resultado.motivo = "posição zerada";
+    return resultado;
+  }
+  const cotacao = p.cotacao;
+  if (typeof cotacao !== "number" || !Number.isFinite(cotacao) || cotacao <= 0) {
+    resultado.motivo = "cotação ausente";
+    resultado.alerta = "Cotação ausente: risco não calculável.";
+    return resultado;
+  }
+  const stop = p.stop;
+  if (typeof stop !== "number" || !Number.isFinite(stop) || stop <= 0) {
+    resultado.motivo = "sem stop";
+    resultado.alerta = "Posição sem stop: risco não calculável.";
+    return resultado;
+  }
+  if (cotacao <= stop) {
+    resultado.calculavel = false;
+    resultado.valor = null;
+    resultado.alerta = "Stop atingido ou ultrapassado.";
+    resultado.motivo = "stop_atingido";
+    return resultado;
+  }
+  const diff = cotacao - stop;
+  resultado.calculavel = true;
+  resultado.valor = q * diff;
+  resultado.motivo = "ok";
+  return resultado;
+}
+
+function riscoCotacaoDesatualizada(horario) {
+  if (!horario) return true;
+  const t = Date.parse(horario);
+  if (isNaN(t)) return true;
+  const agora = Date.now();
+  const diffMin = (agora - t) / 60000;
+  return diffMin > RISCO_COTACAO_DESATUALIZADA_MINUTOS;
+}
+
+function riscoAgregado(state) {
+  const sd = riscoSaldoDisponivel(state);
+  const percentual = riscoPercentualLimite(state);
+  const limite = sd.valor * percentual / 100;
+  const posicoes = (state && Array.isArray(state.posicoes)) ? state.posicoes : [];
+  const abertas = posicoes.filter(p => (typeof p.quantidade === "number") && p.quantidade > 0);
+  let somaRiscosEfetivos = 0;
+  let incompleto = !sd.completo;
+  const detalhes = abertas.map(p => {
+    const r = riscoIndividualPosicao(p);
+    if (r.calculavel && r.valor !== null) somaRiscosEfetivos += r.valor;
+    if (!r.calculavel) incompleto = true;
+    if (riscoCotacaoDesatualizada(p.horario_cotacao)) { incompleto = true; if (r.alerta === null) r.alerta = "Cotacao desatualizada: risco nao confiavel."; }
+    return { posicao: p, risco: r };
+  });
+  return { limite: limite, percentual: percentual, somaRiscosEfetivos: somaRiscosEfetivos, incompleto: incompleto, detalhes: detalhes, quantidadePosicoes: abertas.length, saldoDisponivel: sd.valor, saldoCompleto: sd.completo };
+}
+
+function riscoLimite(patrimonio) {
+  return patrimonio * RISCO_LIMITE_PERCENTUAL;
+}
+function riscoPercentual(risco, patrimonio) {
+  if (!patrimonio || patrimonio <= 0) return 0;
+  return (risco / patrimonio) * 100;
+}
+
+/* ---------- Operações sobre posições ---------- */
+
+function riscoEncontrarPosicao(state, ativo, modalidade) {
+  return state.posicoes.find(p => p.ativo === ativo && p.modalidade === modalidade);
+}
+
+function riscoRegistrarMovimento(state, mov) {
+  state.movimentos.push(mov);
+}
+
+function riscoComprar(state, ativo, modalidade, quantidade, preco, custo) {
+  if (modalidade !== "swing_trade") throw new Error("apenas swing trade permitido");
+  if (typeof quantidade !== "number" || !Number.isFinite(quantidade) || !Number.isInteger(quantidade) || quantidade <= 0) throw new Error("quantidade inválida");
+  if (typeof preco !== "number" || !Number.isFinite(preco) || preco <= 0) throw new Error("preço inválido");
+  if (custo === undefined || custo === null) custo = 0;
+  if (typeof custo !== "number" || !Number.isFinite(custo) || custo < 0) throw new Error("custo inválido");
+  const valor = quantidade * preco;
+  const total = valor + custo;
+  const saldoDisp = riscoSaldoDisponivel(state);
+  if (total > saldoDisp.valor + 1e-9) throw new Error("saldo insuficiente");
+  state.saldo_caixa -= total;
+  let pos = riscoEncontrarPosicao(state, ativo, modalidade);
+  if (!pos) {
+    pos = { id: riscoUid(), ativo, modalidade, quantidade: 0, preco_medio: 0, cotacao: preco, horario_cotacao: riscoAgora(), stop: null, custo_total: 0 };
+    state.posicoes.push(pos);
+  }
+  const qAnt = pos.quantidade;
+  const pmAnt = pos.preco_medio;
+  const novoQ = qAnt + quantidade;
+  pos.preco_medio = novoQ > 0 ? (qAnt * pmAnt + quantidade * preco) / novoQ : preco;
+  pos.quantidade = novoQ;
+  pos.cotacao = preco;
+  pos.horario_cotacao = riscoAgora();
+  pos.custo_total = (pos.custo_total || 0) + custo;
+  riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "compra", ativo, modalidade, quantidade, preco, valor, custo, at: riscoAgora() });
+  return pos;
+}
+
+function riscoVender(state, ativo, modalidade, quantidade, preco, custo) {
+  if (modalidade !== "swing_trade") throw new Error("apenas swing trade permitido");
+  if (typeof quantidade !== "number" || !Number.isFinite(quantidade) || !Number.isInteger(quantidade) || quantidade <= 0) throw new Error("quantidade inválida");
+  if (typeof preco !== "number" || !Number.isFinite(preco) || preco <= 0) throw new Error("preço inválido");
+  if (custo === undefined || custo === null) custo = 0;
+  if (typeof custo !== "number" || !Number.isFinite(custo) || custo < 0) throw new Error("custo inválido");
+  const pos = riscoEncontrarPosicao(state, ativo, modalidade);
+  if (!pos || pos.quantidade < quantidade) throw new Error("quantidade insuficiente para venda");
+  const valor = quantidade * preco;
+  const liquido = valor - custo;
+  pos.quantidade -= quantidade;
+  if (pos.quantidade === 0) {
+    const idx = state.posicoes.indexOf(pos);
+    if (idx >= 0) state.posicoes.splice(idx, 1);
+  } else {
+    pos.cotacao = preco;
+    pos.horario_cotacao = riscoAgora();
+  }
+  state.saldo_caixa += liquido;
+  riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "venda", ativo, modalidade, quantidade, preco, valor, custo, at: riscoAgora() });
+  return pos;
+}
+
+function riscoDepositar(state, valor) {
+  state.saldo_caixa += valor;
+  riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "deposito", ativo: null, modalidade: null, quantidade: 0, preco: 0, valor, custo: 0, at: riscoAgora() });
+}
+function riscoRetirar(state, valor) {
+  const sd = riscoSaldoDisponivel(state);
+  if (valor > sd.valor) throw new Error("saldo insuficiente para retirada");
+  state.saldo_caixa -= valor;
+  riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "retirada", ativo: null, modalidade: null, quantidade: 0, preco: 0, valor, custo: 0, at: riscoAgora() });
+}
+
+function riscoAtualizarCotacao(state, ativo, modalidade, cotacao) {
+  const pos = riscoEncontrarPosicao(state, ativo, modalidade);
+  if (!pos) throw new Error("posição não encontrada");
+  if (typeof cotacao !== "number" || !Number.isFinite(cotacao) || cotacao <= 0) throw new Error("cotacao invalida");
+  pos.cotacao = cotacao;
+  pos.horario_cotacao = riscoAgora();
+}
+function riscoAtualizarStop(state, ativo, modalidade, stop) {
+  const pos = riscoEncontrarPosicao(state, ativo, modalidade);
+  if (!pos) throw new Error("posição não encontrada");
+  if (stop !== null && (typeof stop !== "number" || !Number.isFinite(stop) || stop <= 0)) throw new Error("stop invalido");
+  pos.stop = stop;
+}
+
+function riscoCadastrarPosicaoInicial(state, ativo, modalidade, quantidade, precoMedio, cotacao, stop) {
+  if (typeof ativo !== "string" || ativo.length === 0 || ativo.length > 30) throw new Error("ativo invalido");
+  if (modalidade !== "swing_trade") throw new Error("apenas swing trade permitido em posicoes");
+  if (typeof quantidade !== "number" || !Number.isFinite(quantidade) || !Number.isInteger(quantidade) || quantidade <= 0) throw new Error("quantidade invalida");
+  if (typeof precoMedio !== "number" || !Number.isFinite(precoMedio) || precoMedio <= 0) throw new Error("preco medio invalido");
+  if (cotacao !== undefined && cotacao !== null) {
+    if (typeof cotacao !== "number" || !Number.isFinite(cotacao) || cotacao <= 0) throw new Error("cotacao invalida");
+  }
+  if (stop !== undefined && stop !== null) {
+    if (typeof stop !== "number" || !Number.isFinite(stop) || stop <= 0) throw new Error("stop invalido");
+  }
+  if (riscoEncontrarPosicao(state, ativo, modalidade)) throw new Error("posição já existe");
+  const pos = { id: riscoUid(), ativo, modalidade, quantidade, preco_medio: precoMedio, cotacao: (cotacao === undefined ? precoMedio : cotacao), horario_cotacao: riscoAgora(), stop: (stop === undefined ? null : stop), custo_total: 0 };
+  state.posicoes.push(pos);
+  return pos;
+}
+
+function riscoDefinirSaldoInicial(state, valor) {
+  state.saldo_caixa = valor;
+}
+
+/* ---------- Backup import/export ---------- */
+
+function riscoImportar(obj) {
+  const bloqueioAnterior = riscoDadosInvalidos;
+  let novoEstado;
+  try { novoEstado = riscoValidarBackup(obj); } catch (e) { throw e; }
+  riscoDadosInvalidos = false;
+  const estadoAnterior = riscoState;
+  riscoState = novoEstado;
+  if (!riscoSalvar()) {
+    riscoState = estadoAnterior;
+    riscoDadosInvalidos = bloqueioAnterior;
+    throw new Error("Não foi possível persistir o backup.");
+  }
+  return riscoState;
+}
+
+/* ---------- Exports para testes ---------- */
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    RISCO_LS_KEY, RISCO_SCHEMA, RISCO_LIMITE_PERCENTUAL,
+    riscoState, riscoDadosInvalidos,
+    riscoSalvar, riscoCarregar, riscoValidarBackup,
+    riscoPatrimonioTotal, riscoValorMercadoPosicao, riscoIndividualPosicao,
+    riscoSaldoDisponivel, riscoPercentualLimite, riscoDefinirPercentualLimite,
+    riscoCotacaoDesatualizada, riscoAgregado, riscoLimite, riscoPercentual,
+    riscoComprar, riscoVender, riscoDepositar, riscoRetirar,
+    riscoAtualizarCotacao, riscoAtualizarStop, riscoCadastrarPosicaoInicial,
+    riscoDefinirSaldoInicial, riscoEncontrarPosicao, riscoImportar
+  };
+}
