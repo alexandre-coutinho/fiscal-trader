@@ -439,35 +439,79 @@ function riscoCadastrarPosicaoInicial(state, ativo, modalidade, quantidade, prec
   return pos;
 }
 
+function riscoValidarGruposMilhares(grupo) {
+  // grupo: string com pontos; valida grupos de 3 dígitos
+  const partes = grupo.split(".");
+  if (partes.length === 1) return true;
+  if (partes[0].length === 0 || partes[0].length > 3) return false;
+  for (let i = 1; i < partes.length; i++) {
+    if (partes[i].length !== 3) return false;
+  }
+  return true;
+}
+
 function riscoParseValorMonetario(entrada) {
-  // Interpreta valores monetários (pt-BR), retornando número em reais.
-  let s;
   if (typeof entrada === "number") {
     if (!Number.isFinite(entrada) || entrada < 0) throw new Error("valor inválido");
     if (Math.abs(entrada * 100 - Math.round(entrada * 100)) > 1e-9) throw new Error("mais de duas casas decimais");
     return entrada;
   }
   if (typeof entrada !== "string") throw new Error("valor inválido");
-  s = entrada.trim().replace(/\s+/g, "").replace(/R\$/gi, "");
+  let s = entrada.trim();
+  // R$ somente prefixado
+  if (/R\$/i.test(s) && !/^R\$\s*/i.test(s)) throw new Error("símbolo monetário inválido");
+  s = s.replace(/^R\$\s*/i, "").replace(/\s+/g, "");
   if (s === "") throw new Error("valor vazio");
+  if (/[+-]/.test(s)) throw new Error("sinal inválido");
   if (!/^[0-9.,]+$/.test(s)) throw new Error("valor inválido");
+
   const commas = (s.match(/,/g) || []).length;
-  const dots = (s.match(/\./g) || []).length;
   if (commas > 1) throw new Error("formatação inválida");
+
   if (commas === 1) {
     const partes = s.split(",");
-    if (partes[1].length === 0 || partes[1].length > 2) throw new Error("casas decimais inválidas");
-    s = partes[0].replace(/\./g, "") + "." + partes[1];
-  } else {
-    if (dots > 1) throw new Error("formatação inválida");
-    if (dots === 1) {
-      const partes = s.split(".");
-      if (partes[1].length > 2) throw new Error("casas decimais inválidas");
-    }
+    const inteiro = partes[0];
+    const decimal = partes[1];
+    if (decimal.length === 0 || decimal.length > 2) throw new Error("casas decimais inválidas");
+    if (inteiro === "" ) throw new Error("parte inteira inválida");
+    if (!riscoValidarGruposMilhares(inteiro)) throw new Error("agrupamento de milhares inválido");
+    const numStr = inteiro.replace(/\./g, "") + "." + decimal;
+    const num = Number(numStr);
+    if (!Number.isFinite(num) || num < 0) throw new Error("valor inválido");
+    return num;
   }
-  const num = Number(s);
+
+  // sem vírgula
+  const dots = (s.match(/\./g) || []).length;
+  if (dots === 0) {
+    const num = Number(s);
+    if (!Number.isFinite(num) || num < 0) throw new Error("valor inválido");
+    return num;
+  }
+  if (dots === 1) {
+    const partes = s.split(".");
+    const a = partes[0];
+    const b = partes[1];
+    if (b.length === 3 && a.length >= 1 && a.length <= 3) {
+      // milhares sem decimal: 2.000
+      if (!riscoValidarGruposMilhares(s)) throw new Error("agrupamento de milhares inválido");
+      const num = Number(s.replace(/\./g, ""));
+      if (!Number.isFinite(num) || num < 0) throw new Error("valor inválido");
+      return num;
+    }
+    if (b.length >= 1 && b.length <= 2) {
+      // decimal internacional
+      const num = Number(s);
+      if (!Number.isFinite(num) || num < 0) throw new Error("valor inválido");
+      if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-9) throw new Error("precisão inválida");
+      return num;
+    }
+    throw new Error("formatação inválida");
+  }
+  // mais de um ponto: deve ser milhares sem decimal, validar grupos
+  if (!riscoValidarGruposMilhares(s)) throw new Error("agrupamento de milhares inválido");
+  const num = Number(s.replace(/\./g, ""));
   if (!Number.isFinite(num) || num < 0) throw new Error("valor inválido");
-  if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-9) throw new Error("precisão inválida");
   return num;
 }
 

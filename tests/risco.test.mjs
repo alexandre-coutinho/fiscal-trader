@@ -595,3 +595,45 @@ test("risco: preservacao de resultado day trade ao alterar saldo", () => {
   const sd = valor(contexto, "riscoSaldoDisponivel(riscoState);");
   assert.equal(sd.valor, 2100.16);
 });
+
+
+test("risco: parse aceita 2000", () => {
+  const { contexto } = criarContexto();
+  assert.equal(valor(contexto, "riscoParseValorMonetario('2000');"), 2000);
+});
+test("risco: parse aceita 2.000", () => {
+  const { contexto } = criarContexto();
+  assert.equal(valor(contexto, "riscoParseValorMonetario('2.000');"), 2000);
+});
+test("risco: parse rejeita 2.00,16", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('2.00,16');"));
+});
+test("risco: parse rejeita 20.00,16", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('20.00,16');"));
+});
+test("risco: parse rejeita 2.0000,16", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('2.0000,16');"));
+});
+test("risco: parse rejeita 2.00.000,16", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('2.00.000,16');"));
+});
+test("risco: parse rejeita 1.234.56", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('1.234.56');"));
+});
+test("risco: parse rejeita 2000.123", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('2000.123');"));
+});
+test("risco: parse rejeita 1,234.56", () => {
+  const { contexto } = criarContexto();
+  assert.throws(() => valor(contexto, "riscoParseValorMonetario('1,234.56');"));
+});
+test("risco: parse 2.000,16 exato", () => {
+  const { contexto } = criarContexto();
+  assert.equal(valor(contexto, "riscoParseValorMonetario('2.000,16');"), 2000.16);
+});
