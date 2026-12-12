@@ -81,3 +81,9 @@ Para o teste adicional A1.6, será necessário rodar antes o fixture com
 - `93_revisao_independente_a2_57_4_1.md` - parecer A2.57.4.1.
 - `94_relatorio_a2_57_4_2.md` - relatório A2.57.4.2.
 - `95_revisao_independente_a2_57_4_2.md` - parecer A2.57.4.2.
+
+## 6. A2.57.5.7 - Migration 12 no clone restaurado
+
+A Migration 12 (`20261212200000_fiscal_12_revoke_legacy_writes.sql`) foi aplicada somente no clone restaurado pós-Migration 11. O teste fica em `fiscal/supabase/tests/fiscal_12_revoke_legacy_writes_test.sql` e cobre as quatro revogações, a v3 e a view `taxable_trades`; a transação termina em `ROLLBACK`.
+
+O rollback local está em `25_rollback_migration12.sql` e restaura as quatro permissões, removendo o registro local da Migration 12. A Migration 11 está aplicada no remoto; a Migration 12 **não foi aplicada em produção**.

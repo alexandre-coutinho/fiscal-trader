@@ -1,7 +1,7 @@
 # Sidecar remoto, journal, reconciliação e dry-run (A2.57.3)
 
 **Status:** implementação local aprovada; **nenhuma sincronização real foi habilitada**.
-O Supabase remoto tem as Migrations **01-10** aplicadas; a **Migration 11 permanece apenas local** e não foi aplicada no Supabase remoto (confirmado por leitura read-only na A2.57.4).
+O Supabase remoto tem as Migrations **01-11** aplicadas; a **Migration 11** foi aplicada na A2.57.5.3. A **Migration 12** foi criada/testada somente no clone e **não foi aplicada no Supabase remoto**; as ACLs de produção permanecem no estado anterior às quatro revogações.
 
 ## 1. Chave lógica e armazenamento
 
@@ -185,7 +185,7 @@ disponível para o operador, sem chamada remota.
 ## 9. Limitações desta etapa
 
 - Nenhuma chamada RPC de sincronização real.
-- Nenhuma aplicação da Migration 11 no Supabase remoto.
+- A Migration 11 foi aplicada no Supabase remoto na A2.57.5.3; a Migration 12 permanece local e não aplicada.
 - A ponte de reconciliação ainda não foi ligada a um cliente Supabase real; os
   testes usam mocks.
 - O backup integrado da página é local; não substitui o backup GPG do banco.

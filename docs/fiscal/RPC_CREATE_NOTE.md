@@ -3,7 +3,7 @@
 - **Data:** 04/12/2026
 - **Autor:** Módulo Fiscal — Robô Trader Sinais
 - **Natureza:** a versão v1 foi testada e **aplicada** no Supabase em 04/12/2026, sem chamada com dados reais. A versão v2 foi **aplicada pela Migration 08 em 09/12/2026 (A2.19R)**, com verificações estruturais aprovadas; a integração do frontend com a RPC permanece etapa separada e não concluída.
-- **Base:** Migration 06 rev2, Migration 07 e Migration 08 aplicadas e verificadas (`nvdijjpgbuzacnnjqxbo`, PostgreSQL 17.12); ledger 01-10 (09/10 confirmadas na A2.57.4; 11 local).
+- **Base:** Migration 06 rev2, Migration 07 e Migration 08 aplicadas e verificadas (`nvdijjpgbuzacnnjqxbo`, PostgreSQL 17.12); ledger 01-11 (09/10 confirmadas na A2.57.4; 11 aplicada na A2.57.5.3; 12 local, não aplicada).
 - **SQL aplicado (v1):** `fiscal/supabase/migrations/20261204170000_fiscal_07_create_note.sql` (313 linhas, SHA-256 `25c6635ba6d5d00ac36f7bd4de651c17026c0a38c3b7c873614cac73c8444a49`)
 - **SQL aplicado (v2):** `fiscal/supabase/migrations/20261207180000_fiscal_08_client_line_id.sql` (SHA-256 `94543f919517e28c83d753e5663f40742525311de3bacf5a9059726cb01afd19`, LF; hash CRLF histórico `e600ae2c3b2dd4dd31c4645db40f1e0c1bebb54c71f054ff65eb80c18218e19c`), **aplicado em 09/12/2026 (A2.19R)**.
 - **Revisão independente:** Reviewer — Robô Trader Sinais, **APROVADA** para v1 em 04/12/2026 (§9); a v2 foi o candidato local da A2.13, aplicado na A2.19R.
@@ -13,7 +13,7 @@
 ## 0.1 Estado atual (A2.19R) e contrato v1/v2
 
 O projeto remoto está na **v2**: as Migrations 07 e 08 estão aplicadas e o ledger
-tem **01-10** (09/10 confirmadas por leitura read-only na A2.57.4; a 11 é local). A v2 foi aplicada em 09/12/2026 (A2.19R), após o dry-run aprovado na
+tem **01-11** (09/10 confirmadas por leitura read-only na A2.57.4; a 11 foi aplicada na A2.57.5.3). A v2 foi aplicada em 09/12/2026 (A2.19R), após o dry-run aprovado na
 A2.18; `trades.client_line_id`, o índice `trades_owner_client_line_uq` e as funções
 novas da 08 existem no remoto. A integração do frontend com a RPC continua etapa
 separada e não concluída.
@@ -382,7 +382,7 @@ O SQL foi copiado para `fiscal/supabase/migrations/20261204170000_fiscal_07_crea
 4. **`compra = D` / `venda = C`** continua pendente de confirmação com uma nota real; não alterei a regra.
 5. **Aritmética do resumo.** A RPC valida estrutura e igualdade resumo × colunas, não a soma das linhas. A página bloqueia a preparação quando a soma assinada das linhas diverge do valor dos negócios assinado ou quando valor dos negócios menos custos diverge de `total_net`. `total_conference` é conferência independente e não entra em nenhuma das duas igualdades.
 6. **Aplicação v1.** Concluída em 04/12/2026: ledger `20261204170000`, checksum aprovado, função `SECURITY INVOKER` e grants conferidos. Nenhuma chamada com dados reais.
-7. **Aplicação v2.** A Migration 08 foi aplicada em 09/12/2026 (A2.19R); o ledger remoto atual tem 01-10 (09/10 confirmadas na A2.57.4). O dry-run da A2.18 foi aprovado e a aplicação executou 41 comandos, com commit da transação confirmado e verificações estruturais posteriores aprovadas. A tentativa da A2.13 permanece histórica.
+7. **Aplicação v2.** A Migration 08 foi aplicada em 09/12/2026 (A2.19R); o ledger remoto atual tem 01-11 (09/10 confirmadas na A2.57.4; 11 aplicada na A2.57.5.3). O dry-run da A2.18 foi aprovado e a aplicação executou 41 comandos, com commit da transação confirmado e verificações estruturais posteriores aprovadas. A tentativa da A2.13 permanece histórica.
 8. **Página.** Não foi alterada; login, seleção de conta e fila são fase seguinte.
 
 ---
@@ -413,7 +413,7 @@ O Reviewer confirmou:
 
 Observações não bloqueantes, já declaradas: `executed_at` provisório; a página precisará exigir login e conta (fase 4); `compra = D`/`venda = C` continua pendente de confirmação com uma nota real.
 
-A v1 foi aplicada em 04/12/2026. A v2 foi aplicada pela Migration 08 em 09/12/2026 (A2.19R) e está no ledger remoto (01-10; 09/10 confirmadas na A2.57.4); a integração do frontend com a RPC permanece etapa separada e não concluída.
+A v1 foi aplicada em 04/12/2026. A v2 foi aplicada pela Migration 08 em 09/12/2026 (A2.19R) e está no ledger remoto (01-11; 09/10 confirmadas na A2.57.4; 11 aplicada na A2.57.5.3); a integração do frontend com a RPC permanece etapa separada e não concluída.
 
 ---
 
@@ -623,7 +623,7 @@ O caso de 2.000 sofreu rollback integral, sem nota persistida e com fila vazia. 
 
 ## 16. A2.57.3 - proteções server-side e wrapper da RPC v3
 
-A Migration 11 (`20261212190000_fiscal_11_server_protections.sql`) é candidata local e **não aplicada no remoto**. Ela preserva a assinatura pública `fiscal.create_note_v3(uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, uuid, text, jsonb)` e renomeia o corpo da Migration 10 para `fiscal.create_note_v3_impl`. O wrapper faz a pré-validação e chama a implementação; `authenticated` executa somente o wrapper, e `anon`/`public` não executam nenhum dos dois. A implementação também tem EXECUTE revogado de `service_role`, quando o papel existir.
+A Migration 11 (`20261212190000_fiscal_11_server_protections.sql`) foi criada/testada na A2.57.3 e **aplicada no remoto na A2.57.5.3** (ledger 01-11). Ela preserva a assinatura pública `fiscal.create_note_v3(uuid, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, uuid, text, jsonb)` e renomeia o corpo da Migration 10 para `create_note_v3_impl`. O wrapper faz a pré-validação e chama a implementação; `authenticated` executa somente o wrapper, e `anon`/`public` não executam nenhum dos dois. A implementação também tem EXECUTE revogado de `service_role`, quando o papel existir.
 
 Antes de qualquer INSERT, o wrapper exige:
 
@@ -642,4 +642,4 @@ No commit, `fiscal.validate_note_server_invariants(uuid)` revalida o estado pers
 
 A restrição de origem manual (`source='manual'`, sem `source_import_id`) vale para **toda nota nova**, inclusive v1/v2, até existir o fluxo completo de `document_imports` com proveniência verificável. A RPC v2 atual continua compatível porque cria notas manuais; fluxos futuros de PDF/importação precisarão de uma migration específica.
 
-A v2 (`fiscal.create_note`) permanece inalterada e compatível com futuros explícitos (`mode='day_trade_futuros'`, `modality='day_trade'`), que continuam locais. A v3 não aceita futuros. O adaptador A2.57.2 continua sendo a fonte canônica de custos e recusa localmente antes da RPC; a Migration 11 é a barreira server-side. Não há sincronização real nesta etapa.
+A v2 (`fiscal.create_note`) permanece definida e compatível com futuros explícitos (`mode='day_trade_futuros'`, `modality='day_trade'`), que continuam locais; no estado de produção atual ela ainda é executável por `authenticated`. A Migration 12 local revoga EXECUTE da v2 e os INSERT/UPDATE legados para `authenticated`, mas **não foi aplicada em produção**. A v3 não aceita futuros. O adaptador A2.57.2 continua sendo a fonte canônica de custos e recusa localmente antes da RPC; a Migration 11 é a barreira server-side. Não há sincronização real nesta etapa.

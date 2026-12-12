@@ -132,7 +132,7 @@ Na etapa A2.13, a aplicação real só poderia ocorrer com `--apply`, `--confirm
 
 ## 9. A2.50/A2.52/A2.54/A2.57.3 - estado atual e histórico 09/10/11
 
-As Migrations **09 e 10 estão aplicadas no projeto remoto** (ledger 01-10; leitura read-only confirmada na A2.57.4). A **Migration 11 permanece local e não aplicada**. A A2.50 corrigiu localmente os achados P1/P2 da A2.49: linhagem v1/v2, raiz canônica, `note_lineage_id NOT NULL`, identidade com conta nula, `taxable_trades`, UPDATE de trades, rateios, IRRF/transferências, vínculos trade/nota, autoria, proveniência v1/v2, replay v3 e reexecução. A A2.52 corrigiu os P2-01/P2-02 da A2.51: resolução de `parent_key` antes do INSERT e hash dos componentes persistidos. A A2.54 corrigiu o P2-01 de desempenho da A2.53: fila interna `fiscal_internal.v3_hash_pending` deduplicada por transação/nota, uma validação por nota no fluxo normal, sem O(N²). A A2.57.3 adicionou a Migration 11 com proteções server-side e o sidecar/journal/dry-run do cliente.
+As Migrations **09 e 10 estão aplicadas no projeto remoto** (na A2.57.4 o ledger estava em 01-10; a 11 foi aplicada depois, na A2.57.5.3, levando o ledger a 01-11). A **Migration 11 foi criada e testada na A2.57.3 e aplicada na A2.57.5.3**; a **Migration 12 permanece local, testada no clone e não aplicada**. A A2.50 corrigiu localmente os achados P1/P2 da A2.49: linhagem v1/v2, raiz canônica, `note_lineage_id NOT NULL`, identidade com conta nula, `taxable_trades`, UPDATE de trades, rateios, IRRF/transferências, vínculos trade/nota, autoria, proveniência v1/v2, replay v3 e reexecução. A A2.52 corrigiu os P2-01/P2-02 da A2.51: resolução de `parent_key` antes do INSERT e hash dos componentes persistidos. A A2.54 corrigiu o P2-01 de desempenho da A2.53: fila interna `fiscal_internal.v3_hash_pending` deduplicada por transação/nota, uma validação por nota no fluxo normal, sem O(N²). A A2.57.3 adicionou a Migration 11 com proteções server-side e o sidecar/journal/dry-run do cliente.
 
 - A 09 revoga EXECUTE da RPC v3 de `authenticated`; a 10 libera depois de criar `components_sha256`, `components_payload_sha256`, constraints, triggers adiáveis e o corpo endurecido.
 - A RPC v3 passa a `SECURITY DEFINER` com `search_path=''`, valida `auth.uid()`/owner e é o único caminho de escrita dos componentes; `authenticated` não tem INSERT/UPDATE/DELETE direto nas tabelas de componentes. A v2 permanece `SECURITY INVOKER`.
@@ -152,7 +152,7 @@ A A2.57.3 implementou o total antes da RPC, aceita até 1.000 inclusive, recusa 
 
 ### 9.2 A2.57.3 — Migration 11 e proteções server-side
 
-- **Migration 11:** `20261212190000_fiscal_11_server_protections.sql`, SHA-256 `112dfcf7df30f200a07b36b147b02ce5fab52999796169edf07cd1e4def2ed25`. Criada e testada localmente; **não aplicada no remoto**.
+- **Migration 11:** `20261212190000_fiscal_11_server_protections.sql`, SHA-256 `112dfcf7df30f200a07b36b147b02ce5fab52999796169edf07cd1e4def2ed25`. Criada e testada localmente na A2.57.3; **aplicada no remoto na A2.57.5.3** (ledger 01-11).
 - **Limite:** 1.000 componentes totais nas sete coleções de `components_sha256`; 1.001 é rejeitado com `23514` antes do INSERT e no estado persistido.
 - **Custos:** `sum(note_cost_items.amount_cents) = notes.total_costs × 100` em inteiros, sem float; diferença de 1 centavo e custos duplicados/hierarquia são rejeitados. A fonte canônica permanece a do adaptador A2.57.2.
 - **Mercado/origem/bruto:** `mode='acoes_a_vista'`, `market='a_vista'`, `source='manual'`, `source_import_id IS NULL`, `gross_value > 0`, linhas positivas e instrumento de mercado à vista. Futuros permanecem locais; a v2 continua aceitando futuros explícitos com `mode`/`modality` preservados.
@@ -163,8 +163,16 @@ A A2.57.3 implementou o total antes da RPC, aceita até 1.000 inclusive, recusa 
 
 ### 9.3 A2.57.4.1 - correções locais e estado do ledger
 
-- Leitura read-only de 12/12/2026 confirmou o projeto `nvdijjpgbuzacnnjqxbo` com ledger **01-10**, checksums iguais aos arquivos locais, e **Migration 11 ausente**. A documentação corrente foi corrigida; snapshots históricos de 01-08 foram preservados como histórico.
+- Na data da A2.57.4.1, a leitura read-only de 12/12/2026 confirmou o projeto `nvdijjpgbuzacnnjqxbo` com ledger **01-10**, checksums iguais aos arquivos locais, e **Migration 11 ausente**. A A2.57.5.3 aplicou a 11 depois. A documentação corrente foi corrigida; snapshots históricos de 01-08 foram preservados como histórico.
 - `.gitattributes` passou a fixar `text eol=lf` para todas as migrations; 09/10 mantiveram os hashes `ae97d71b...` e `f1d9e280...`; a 11 ficou em LF com `112dfcf7...`.
 - Allowlists recursivas no sidecar/backup rejeitam token/PDF/binário/chave desconhecida em qualquer nível; a ponte real `FiscalAuthV3.consultarNotaPorClientId` foi implementada apenas com `select` filtrado por owner/client e `{data:null,error:null}` vira `CONSULTA_INDETERMINADA`.
 - Testes de IndexedDB (indeterminate/conflict/restore/quota) e SQLSTATE/mensagem exatos (1001 DML direto e IRRF direto) foram incorporados ao repositório.
 - Nenhuma escrita remota, migration remota, commit ou push foi executado.
+
+### 9.4 A2.57.5.3/A2.57.5.7/A2.57.5.8/A2.57.5.9 - estado atual
+
+- A **Migration 11** foi aplicada em produção na A2.57.5.3, uma única vez; o ledger remoto tem **01-11** e o checksum permanece `112dfcf7df30f200a07b36b147b02ce5fab52999796169edf07cd1e4def2ed25`.
+- A **Migration 12** (`20261212200000_fiscal_12_revoke_legacy_writes.sql`, SHA-256 `fa1f5f9a5b42b6d7efed43066c7a4822e8e49e5f0566344ea2d4f4a5cf7c035e`) foi criada e testada na **A2.57.5.7** somente no clone restaurado pós-Migration 11. A suíte SQL contém 38 asserções; o rollback foi validado com zero diferenças inesperadas de ACL/catálogo.
+- A **A2.57.5.8** foi a revisão independente do pacote. A **A2.57.5.9** foi a reconciliação documental e o novo pacote de release. A **A2.57.5.10** auditou a identificação e a **A2.57.5.11** corrigiu a documentação, sem criar uma nova versão: o pacote permanece **A2.57.5.9**.
+- A Migration 12 **não foi aplicada em produção**. As ACLs de produção continuam no estado anterior às quatro revogações: v2 executável por `authenticated`, INSERT em `notes`/`trades`, UPDATE em `trades` e UPDATE de `notes.irrf_section_status`.
+- A sincronização remota de notas continua **não habilitada**; o frontend não possui fluxo de gravação remota integrado. Não há aplicação da Migration 12, commit, push ou deploy nesta etapa.

@@ -162,39 +162,48 @@
     "original_sha256": ""
   },
   {
+    "original": "fiscal/supabase/migrations/20261212200000_fiscal_12_revoke_legacy_writes.sql",
+    "package": "fiscal/supabase/migrations/20261212200000_fiscal_12_revoke_legacy_writes.sql",
+    "bytes": 520,
+    "sha256": "fa1f5f9a5b42b6d7efed43066c7a4822e8e49e5f0566344ea2d4f4a5cf7c035e",
+    "classification": "B",
+    "substitution": "A2.57.5.7 (criacao/teste); A2.57.5.8 (revisao independente)",
+    "original_sha256": ""
+  },
+  {
     "original": "fiscal/scripts/apply_migrations.py",
     "package": "fiscal/scripts/apply_migrations.py",
-    "bytes": 65756,
-    "sha256": "caddc4f7017050e8d11fc9d6bef138f635f3f21b681f82be0b188b918eac94ce",
+    "bytes": 65846,
+    "sha256": "3753705fea58263b7c6c3c4952b530b32331090b46854bef37ab90ffd31e739e",
     "classification": "B",
-    "substitution": "A2.12/.19R/.57.3",
+    "substitution": "A2.12/.19R/.57.3/A2.57.5.7 (criacao/teste); A2.57.5.8 (revisao independente)",
     "original_sha256": ""
   },
   {
     "original": "docs/fiscal/BANCO.md",
     "package": "docs/fiscal/BANCO.md",
-    "bytes": 34141,
-    "sha256": "41814e77465e39478fad6f5560419c1d1c200e4240ccc57ede72f6036cef6fb2",
+    "bytes": 36346,
+    "sha256": "9bd6f0298ab9007a8e92cc65cb3f19eb930e16c2d2578991af2f44c63b7b8056",
     "classification": "B",
-    "substitution": "A2.57.4.1",
+    "substitution": "A2.57.4.1/A2.57.5.9",
     "original_sha256": ""
   },
   {
     "original": "docs/fiscal/APLICACAO_HOMOLOGACAO.md",
     "package": "docs/fiscal/APLICACAO_HOMOLOGACAO.md",
-    "bytes": 17473,
-    "sha256": "60f1ade854749c96099a7119fb4c9794b1918aa94624e3cbd8730cac3a70f4a4",
+    "bytes": 19058,
+    "sha256": "0e1a4797335bc00164645c144da07dc430ec0f4c8e9273a544b7f841c2a9947d",
     "classification": "B",
-    "substitution": "A2.57.4.1",
+    "substitution": "A2.57.4.1/A2.57.5.9",
     "original_sha256": ""
   },
   {
     "original": "docs/fiscal/ARQUITETURA.md",
     "package": "docs/fiscal/ARQUITETURA.md",
-    "bytes": 20652,
-    "sha256": "f7df33ad0d9cf65fc6d56a15a57dd4c0e287ce7c4cc2896c12ec39f2d35b1266",
+    "bytes": 20897,
+    "sha256": "bb1e9a152b2a9ac5e19e1c08ccd5d32ca317aed2d1cf1936906763fd37aa823b",
     "classification": "B",
-    "substitution": "A2.57.4.1",
+    "substitution": "A2.57.4.1/A2.57.5.9",
     "original_sha256": ""
   },
   {
@@ -209,10 +218,10 @@
   {
     "original": "docs/fiscal/RPC_CREATE_NOTE.md",
     "package": "docs/fiscal/RPC_CREATE_NOTE.md",
-    "bytes": 40159,
-    "sha256": "d657f4ed08a83f3be17238a9a11d574edff505b64b42dca918f0e48a00c193d8",
+    "bytes": 40502,
+    "sha256": "9c40edcd2dcce4929495883ac408a50db90278f33262fd8479e2020fee4655e3",
     "classification": "B",
-    "substitution": "A2.57.4.1",
+    "substitution": "A2.57.4.1/A2.57.5.9",
     "original_sha256": ""
   },
   {
@@ -227,10 +236,10 @@
   {
     "original": "docs/fiscal/SIDECAR_REMOTO.md",
     "package": "docs/fiscal/SIDECAR_REMOTO.md",
-    "bytes": 10108,
-    "sha256": "297d684844979d2b34105176cf96d820eb60cdfb4f696fc791063e9de6c80c09",
+    "bytes": 10255,
+    "sha256": "4330d9696f61c4fd8ed73eeaebe9aee48a4dc5dfa61f5522c0985c99e2ca9a33",
     "classification": "B",
-    "substitution": "A2.57.3/.4.1/.4.2",
+    "substitution": "A2.57.3/.4.1/.4.2/A2.57.5.9",
     "original_sha256": ""
   },
   {
@@ -254,19 +263,19 @@
   {
     "original": "README.md",
     "package": "README.md",
-    "bytes": 5687,
-    "sha256": "490dc286a1c20edcfb98d2ff29a33bb9edb53d8c68698f1f285601272c4fffbe",
+    "bytes": 6309,
+    "sha256": "408bab7095363c1305a88f9c3b5cfae94cca535318ea9ff2d4c648e95d7dfc9f",
     "classification": "B",
-    "substitution": "A2.57.4.1",
+    "substitution": "A2.57.4.1/A2.57.5.9",
     "original_sha256": ""
   },
   {
     "original": "fiscal/README.md",
     "package": "fiscal/README.md",
-    "bytes": 3896,
-    "sha256": "9af8c0c330fd34b0325116239c92e5f4a6d70c3932c64244f114269ef236364a",
+    "bytes": 4059,
+    "sha256": "4d07d5d552fc7f0762d81045dfe518e5b97609dc7179f38f875de0dd6aea0c74",
     "classification": "B",
-    "substitution": "A2.57.4.1",
+    "substitution": "A2.57.4.1/A2.57.5.9",
     "original_sha256": ""
   },
   {
@@ -441,6 +450,24 @@
     "original_sha256": ""
   },
   {
+    "original": "fiscal/supabase/tests/fiscal_12_revoke_legacy_writes_test.sql",
+    "package": "fiscal/supabase/tests/fiscal_12_revoke_legacy_writes_test.sql",
+    "bytes": 13693,
+    "sha256": "80eabcca50cc9104bdf2e173acd107019caf0b5a5cbfd716c1cbd0b8327a18f7",
+    "classification": "C",
+    "substitution": "A2.57.5.7 (criacao/teste); A2.57.5.8 (revisao independente)",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/25_rollback_migration12.sql",
+    "package": "fiscal/supabase/tests/a2_57/25_rollback_migration12.sql",
+    "bytes": 574,
+    "sha256": "bf9c463e5c12baba807bbbd1c35a9ac759a80833afe657c3d5d15f14877785dc",
+    "classification": "C",
+    "substitution": "A2.57.5.7 (criacao/teste); A2.57.5.8 (revisao independente)",
+    "original_sha256": ""
+  },
+  {
     "original": "fiscal/supabase/tests/fiscal_08_client_line_id_test.sql",
     "package": "fiscal/supabase/tests/fiscal_08_client_line_id_test.sql",
     "bytes": 25159,
@@ -524,10 +551,10 @@
   {
     "original": "fiscal/supabase/tests/a2_57/README.md",
     "package": "fiscal/supabase/tests/a2_57/README.md",
-    "bytes": 3464,
-    "sha256": "72cf4ecddce6ab9293b8e8cb0c0d34808c860c68bc09c1dfd5c03ee353a99dd3",
+    "bytes": 4055,
+    "sha256": "cd6ee45f952421de1634dcfc2c8586b1b0ceadad71a6c79929843315b2b15a80",
     "classification": "C",
-    "substitution": "A2.57.3/.4.2",
+    "substitution": "A2.57.3/.4.2/A2.57.5.9",
     "original_sha256": ""
   },
   {
@@ -659,10 +686,10 @@
   {
     "original": "MANIFESTO.md",
     "package": "MANIFESTO.md",
-    "bytes": 12665,
-    "sha256": "914dc39b5783a15ed668f0dfa40ad183ecdff1091417b77ceb023d37307e8a93",
+    "bytes": 14069,
+    "sha256": "a3226d6504f76210ad2864007ca1c938dd5bb86706bcab5172b754e8d35ebc04",
     "classification": "controle",
-    "substitution": "Manifesto reconciliado A2.57.4.4",
+    "substitution": "Manifesto reconciliado A2.57.5.9; identificação corrigida na A2.57.5.11",
     "original_sha256": ""
   }
 ]

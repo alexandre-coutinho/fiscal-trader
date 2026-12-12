@@ -41,7 +41,7 @@ Backup criptografado independente ◄───┘
 | Ambiente | Banco | Uso | Situação |
 |---|---|---|---|
 | Local | sem Supabase; domínio em Python + persistência local | desenvolvimento e testes | disponível hoje, sem PostgreSQL |
-| Homologação | projeto Supabase `nvdijjpgbuzacnnjqxbo` | migrations, RLS, carga fictícia | migrations 01-10 aplicadas; Migration 08 em 09/12/2026 (A2.19R); 09/10 no ledger remoto; 11 local; ver `APLICACAO_HOMOLOGACAO.md` e `BANCO.md` |
+| Homologação | projeto Supabase `nvdijjpgbuzacnnjqxbo` | migrations, RLS, carga fictícia | migrations 01-11 aplicadas; Migration 08 em 09/12/2026 (A2.19R); 09/10 no ledger; 11 aplicada na A2.57.5.3; 12 local/testada no clone, não aplicada; ver `APLICACAO_HOMOLOGACAO.md` e `BANCO.md` |
 | Produção | projeto Supabase do módulo | dados reais do operador | depende de homologação e autorização |
 
 Enquanto não houver projeto remoto, o desenvolvimento roda localmente com o motor determinístico e um repositório local. O adaptador PostgreSQL será escrito e testado quando existir ambiente; não se declara homologado antes disso.
@@ -178,7 +178,7 @@ Exclusão de dado fiscal não é operação de interface: correção é moviment
 
 ### 5.2 Contrato v3, sidecar e journal (A2.57.3)
 
-A Migration 11 é a fonte server-side das invariantes do contrato v3 remoto. Ela não substitui a RLS nem o adaptador: acrescenta triggers, constraints e um wrapper de RPC que recusam o estado inválido antes e depois da gravação. O limite de 1.000 componentes, a soma exata de custos em centavos, o mercado à vista, a origem manual, o bruto positivo e o IRRF `separado` são verificados na RPC e no estado persistido da nota. A fila `fiscal_internal.v3_hash_pending` da A2.54 continua sendo a única validação adiada por nota.
+A Migration 11 é a fonte server-side das invariantes do contrato v3 remoto. Ela não substitui a RLS nem o adaptador: acrescenta triggers, constraints e um wrapper de RPC que recusam o estado inválido antes e depois da gravação. O limite de 1.000 componentes, a soma exata de custos em centavos, o mercado à vista, a origem manual, o bruto positivo e o IRRF `separado` são verificados na RPC e no estado persistido da nota. A fila `fiscal_internal.v3_hash_pending` da A2.54 continua sendo a única validação adiada por nota. A Migration 11 foi aplicada em produção na A2.57.5.3; a Migration 12, que revoga as escritas legadas de `authenticated`, permanece local e testada somente no clone.
 
 No navegador, o sidecar `fiscal-remoto-v1:<owner>` usa IndexedDB e mantém um registro por nota com `local_id`, `client_id`, `remote_id`, hashes, contagens das sete coleções, estado, envelope exato e journal append-only. Os estados são `local`, `pending`, `synced`, `conflict`, `indeterminate` e `error`. O envelope é congelado em `pending`/`indeterminate`; retry usa o mesmo `client_id` e o mesmo envelope. `synced` não volta automaticamente a `local`; correção cria nova versão com a mesma linhagem. O journal é confirmado na mesma transação IndexedDB antes de qualquer chamada RPC futura.
 
@@ -247,6 +247,6 @@ Enquanto a stack não for decidida, o motor fiscal é escrito em Python puro, se
 1. Stack da aplicação web e do backend (Next.js, FastAPI ou outra).
 2. Método de autenticação e política de sessão.
 3. Periodicidade, retenção e exclusão automática dos backups; o destino local e a cópia manual no Drive já existem.
-4. ~~Autorização para criar o projeto Supabase de homologação e executar migrations~~ - concedida em 21/11/2026; migrations 01-10 aplicadas (08 em 09/12/2026, A2.19R; 09/10 no ledger remoto). A Migration 11 permanece local e não aplicada.
+4. ~~Autorização para criar o projeto Supabase de homologação e executar migrations~~ - concedida em 21/11/2026; migrations 01-11 aplicadas (08 em 09/12/2026, A2.19R; 09/10 no ledger; 11 na A2.57.5.3). A Migration 12 permanece local/testada no clone e não aplicada.
 5. Manutenção do projeto Free ativo, considerando a pausa após uma semana sem uso.
 6. Destino do legado `fiscal.py`: manter como está ou aposentar quando o módulo novo entrar em operação.

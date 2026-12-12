@@ -87,6 +87,7 @@ CHECKSUMS_APROVADOS: dict[str, str] = {
     "20261210120000": "ae97d71bfc7c5fc5a2a6b048b767986029a2cfeb39f08e516b52ee4e515dc03c",
     "20261210130000": "f1d9e280862e24924a6eb8588450c403276e5676847be1eecdd385c79f29f5b4",
     "20261212190000": "112dfcf7df30f200a07b36b147b02ce5fab52999796169edf07cd1e4def2ed25",
+    "20261212200000": "fa1f5f9a5b42b6d7efed43066c7a4822e8e49e5f0566344ea2d4f4a5cf7c035e",
 }
 
 # Chave estável e exclusiva do runner Fiscal Trader. O par (classe, objeto)

@@ -10,7 +10,7 @@ banco do LolaControle.
 | Etapa | Situação |
 |---|---|
 | Unidade 1 — auditoria e arquitetura | concluída em 20/11/2026 |
-| Unidade 2 - schema, RLS e Storage | migrations 01-10 aplicadas no projeto `nvdijjpgbuzacnnjqxbo`; RLS e invariantes verificadas por SQL. A Migration 08 foi aplicada em 09/12/2026 (A2.19R); 09/10 estão no ledger remoto. A Migration 11 está criada/testada localmente e **não aplicada no remoto**. |
+| Unidade 2 - schema, RLS e Storage | migrations 01-11 aplicadas no projeto `nvdijjpgbuzacnnjqxbo`; RLS e invariantes verificadas por SQL. A Migration 08 foi aplicada em 09/12/2026 (A2.19R); 09/10 estão no ledger remoto; a 11 foi aplicada na A2.57.5.3. A Migration 12 está criada/testada no clone, com rollback validado, e **não aplicada no remoto**. |
 | Unidade 3 — créditos históricos | entregue em 20/11/2026; 7 créditos pendentes |
 | Unidade 4A — Auth, Data API e RLS por HTTP | concluída em 22/11/2026; duas contas e JWT real |
 | Backup e restauração | executados em 22/11/2026; restauração local verificada |
@@ -39,7 +39,7 @@ python fiscal/scripts/apply_migrations.py --env fiscal/.env.local \
 
 A aplicação da 08 ocorreu na A2.19R. Não reutilize comandos de aplicação da 08: a migration já está no ledger. Para uma migration futura, consulte `--help`; aplicação exige autorização, checksum próprio e `--confirm-target`. O `--verify` é específico da 08 aplicada e roda em transação read-only; não aplica DDL nem altera o ledger.
 
-`--all-pending` é o único modo de lote. O runner valida o ledger `fiscal.schema_migrations`, exige checksums integrais aprovados, usa advisory lock de sessão, aplica DDL + registro na mesma transação por migration e verifica estruturalmente a 08 antes do commit. `--dry-run` usa transação read-only e não executa DDL nem grava no ledger.
+`--all-pending` é o único modo de lote. O runner valida o ledger `fiscal.schema_migrations`, exige checksums integrais aprovados, usa advisory lock de sessão, aplica DDL + registro na mesma transação por migration e verifica estruturalmente a 08 antes do commit. `--dry-run` usa transação read-only e não executa DDL nem grava no ledger. O registry local já reconhece a Migration 12 (`20261212200000`), mas ela permanece não aplicada no remoto.
 
 ## Estrutura
 
