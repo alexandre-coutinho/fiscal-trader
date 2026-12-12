@@ -196,6 +196,44 @@ def test_backup_json_preserva_abertura_e_conferencias() -> None:
     assert "state = novoEstado" in html
 
 
+def test_backup_integrado_e_dry_run_somente_leitura() -> None:
+    html = _texto(INDEX)
+    for modulo in (
+        "fiscal-remoto.js",
+        "fiscal-reconciliacao.js",
+        "fiscal-backup-integrado.js",
+        "fiscal-dry-run.js",
+    ):
+        assert f'src="{modulo}"' in html
+    assert 'id="btnExportIntegrado"' in html
+    assert 'id="btnImportIntegrado"' in html
+    assert 'id="btnDryRun"' in html
+    assert "function exportarIntegrado" in html
+    assert "function importarIntegrado" in html
+    assert "function executarDryRunUI" in html
+    assert "fiscal-remoto-v1:" in html
+    assert "Risco ausente para este owner" in html
+    assert 'if (!save()) throw new Error("Não foi possível restaurar o Fiscal.")' in html
+    assert "localStorage.removeItem(riscoKey)" in html
+    assert "localStorage.setItem(riscoKey, JSON.stringify(anterior.risco))" in html
+
+    sidecar = _texto(SITE / "fiscal-remoto.js")
+    assert "fiscal-remoto-v1" in sidecar
+    assert "indexedDB" in sidecar
+    assert "localStorage.setItem" not in sidecar
+    assert "localStorage.getItem" not in sidecar
+    assert "envelope_sha256" in sidecar
+
+    dry = _texto(SITE / "fiscal-dry-run.js")
+    assert "fetch(" not in dry
+    assert "localStorage.setItem" not in dry
+    assert "indexedDB.open" not in dry
+    assert "indexedDB.deleteDatabase" not in dry
+    assert "create_note_v3" not in dry
+    assert "somente_leitura: true" in dry
+
+
+
 def test_pdf_import_usa_onpassword_e_limpa_referencias() -> None:
     js = _texto(PDF_IMPORT)
     assert "task.onPassword" in js
@@ -266,6 +304,78 @@ def test_importacao_pdf_nao_salva_a_nota_automaticamente() -> None:
     assert "salvarNota(" not in corpo
 
 
+def test_catalogos_preparacao_local_sem_chamada_automatica() -> None:
+    html = _texto(INDEX)
+    auth = _texto(AUTH)
+    catalogs = _texto(SITE / "fiscal-catalogs.js")
+    seed = RAIZ / "fiscal" / "supabase" / "admin" / "seed_instruments_nota_951287.sql"
+
+    assert '<script src="auth.js"></script>\n<script src="fiscal-catalogs.js"></script>' in html
+    for element_id in (
+        "catalogoPrep",
+        "cat_nome",
+        "cat_conta",
+        "catStatus",
+        "catResultado",
+        "catInstrumentos",
+        "btnCatLocalizarCorretora",
+        "btnCatCriarCorretora",
+        "btnCatLocalizarConta",
+        "btnCatCriarConta",
+        "btnCatInstrumentos",
+    ):
+        assert f'id="{element_id}"' in html
+    assert 'id="cat_nome" value="Clear"' in html
+    assert 'id="cat_conta" value="Clear"' in html
+    assert "window.FiscalCatalogs.criarCatalogo(window.FiscalAuth)" in html
+    assert "window.FiscalAuth.onAuthChange(catalogoLimparSelecao)" in html
+
+    inicio = html.index("const botoesCatalogo = {")
+    fim = html.index("const btnTentarSalvar", inicio)
+    bloco = html[inicio:fim]
+    for nome in (
+        "catalogoLocalizarCorretora",
+        "catalogoCriarCorretora",
+        "catalogoLocalizarConta",
+        "catalogoCriarConta",
+        "catalogoListarInstrumentos",
+    ):
+        assert f"{nome}(" not in bloco
+
+    assert "createClient" not in catalogs
+    assert "fetch(" not in catalogs
+    assert "localStorage" not in catalogs
+    assert "access_token" not in catalogs
+    assert "owner_id" not in catalogs
+    assert "listInstruments" in catalogs
+    assert "criarInstrumento" not in catalogs
+    assert "actualizarInstrumento" not in catalogs
+
+    assert "listBrokers" in auth
+    assert "createBroker" in auth
+    assert "listAccounts" in auth
+    assert "createAccount" in auth
+    assert "listInstruments" in auth
+    assert "createInstrument" not in auth
+    assert "updateInstrument" not in auth
+    assert "deleteBroker" not in auth
+    assert "deleteAccount" not in auth
+
+    assert seed.exists()
+    assert "migrations" not in seed.parts
+    sql = _texto(seed)
+    assert "AINDA NÃO FOI EXECUTADO" in sql
+    assert "WDO F27" in sql and "futuro_dolar" in sql and "2027-01-04" in sql
+    assert "WIN Z26" in sql and "futuro_indice" in sql and "2026-12-16" in sql
+    assert re.search(r"on conflict \(ticker\) do nothing", sql, re.IGNORECASE)
+    assert re.search(r"raise exception", sql, re.IGNORECASE)
+    assert re.search(r"^begin;", sql, re.MULTILINE)
+    assert re.search(r"^commit;", sql, re.MULTILINE)
+    assert "owner_id" not in sql
+    assert "insert into fiscal.brokers" not in sql.lower()
+    assert "insert into fiscal.accounts" not in sql.lower()
+
+
 def test_auth_preserva_validacao_da_sessao_e_logout() -> None:
     auth = _texto(AUTH)
     assert "auth.getSession()" in auth
@@ -275,6 +385,23 @@ def test_auth_preserva_validacao_da_sessao_e_logout() -> None:
     assert 'scope: "local"' in auth
     assert "setAppVisible(false)" in auth
     assert "setAppVisible(true)" in auth
+
+
+def test_persistencia_fiscal_expoe_aviso_e_retry() -> None:
+    html = _texto(INDEX)
+    assert 'id="persistenciaStatus"' in html
+    assert 'id="btnTentarSalvar"' in html
+    assert "tentarSalvarPendente" in html
+    assert "function save()" in html
+
+
+def test_persistencia_risco_expoe_aviso_e_retry() -> None:
+    html = _texto(SITE / "risco.html")
+    assert 'id="persistenciaStatusRisco"' in html
+    assert 'id="btnTentarSalvarRisco"' in html
+    assert "salvarRisco()" in html
+    assert "const ok = Risco.riscoSalvar();" in html
+    assert "riscoTentarSalvarPendente" in html
 
 
 @pytest.mark.skipif(

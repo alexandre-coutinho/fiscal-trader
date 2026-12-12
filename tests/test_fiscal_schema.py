@@ -7,14 +7,29 @@ bucket privado, colunas monetárias e invariantes declaradas em constraint.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import pytest
 
 RAIZ = Path(__file__).resolve().parents[1]
 SUPABASE = RAIZ / "fiscal" / "supabase"
 MIGRATIONS = sorted((SUPABASE / "migrations").glob("*.sql"))
+
+HOSTS_LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+CREDENCIAIS_DUMMY = {
+    "postgres",
+    "postgresql",
+    "test",
+    "teste",
+    "dummy",
+    "local",
+    "fixture",
+    "senha",
+    "password",
+}
 
 TABELAS_DO_OPERADOR = {
     "settings",
@@ -33,6 +48,14 @@ TABELAS_DO_OPERADOR = {
     "darfs",
     "annual_statements",
     "audit_log",
+    "position_groups",
+    "note_cost_items",
+    "note_cost_item_reviews",
+    "note_cost_allocations",
+    "note_irrf",
+    "note_irrf_groups",
+    "note_documents",
+    "custody_transfers",
 }
 
 TABELAS_DE_REFERENCIA = {
@@ -62,6 +85,49 @@ def _politicas(sql: str) -> list[tuple[str, str, str, str]]:
         re.S,
     )
     return [(m.group(1), m.group(2), m.group(3), m.group(4)) for m in padrao.finditer(sql)]
+
+
+def _grants(sql: str) -> list[dict]:
+    """Extrai apenas GRANTs reais do AST, sem confundir nomes de objetos."""
+    pytest.importorskip("pglast")
+    from pglast import parser
+
+    arvore = json.loads(parser.parse_sql_json(sql))
+    resultado = []
+    for item in arvore["stmts"]:
+        grant = item["stmt"].get("GrantStmt")
+        if grant and grant.get("is_grant"):
+            resultado.append(grant)
+    return resultado
+
+
+def _papeis_do_grant(grant: dict) -> set[str]:
+    papeis = set()
+    for item in grant.get("grantees", []):
+        spec = item.get("RoleSpec", {})
+        if spec.get("roletype") == "ROLESPEC_PUBLIC":
+            papeis.add("public")
+        elif spec.get("rolename"):
+            papeis.add(str(spec["rolename"]).lower())
+    return papeis
+
+
+def _uri_local_de_fixture(caminho: Path, uri: str) -> bool:
+    """Aceita somente URI loopback com credencial dummy dentro de tests/."""
+    if "tests" not in caminho.parts:
+        return False
+    try:
+        partes = urlsplit(uri)
+        host = (partes.hostname or "").lower()
+        usuario = unquote(partes.username or "").lower()
+        senha = unquote(partes.password or "").lower()
+    except ValueError:
+        return False
+    return (
+        host in HOSTS_LOOPBACK
+        and usuario in CREDENCIAIS_DUMMY
+        and senha in CREDENCIAIS_DUMMY
+    )
 
 
 def test_migrations_tem_ordem_e_nome_unicos() -> None:
@@ -290,10 +356,54 @@ def test_anon_nao_recebe_privilegio_em_nenhuma_tabela() -> None:
     assert "grant usage on schema fiscal to authenticated;" in sql
     assert "revoke all on schema fiscal from anon;" in sql
     assert "revoke all on all tables in schema fiscal from anon;" in sql
-    concedidos = re.findall(r"grant [^;]+ on ([^;]+) to authenticated;", sql)
-    assert concedidos
-    for bloco in concedidos:
-        assert "anon" not in bloco
+
+    grants = _grants(sql)
+    assert grants
+    papeis = {papel for grant in grants for papel in _papeis_do_grant(grant)}
+    assert "anon" not in papeis
+    assert "public" not in papeis
+    assert "authenticated" in papeis
+
+    objetos = {grant.get("objtype") for grant in grants}
+    assert {"OBJECT_SCHEMA", "OBJECT_TABLE", "OBJECT_FUNCTION"} <= objetos
+    for grant in grants:
+        for privilegio in grant.get("privileges", []):
+            acesso = privilegio.get("AccessPriv", {})
+            assert acesso.get("priv_name"), grant
+
+
+def test_scanner_de_grants_detecta_anon_e_public() -> None:
+    sql = (
+        "create table fiscal.exemplo (id int);"
+        "grant select on fiscal.exemplo to anon;"
+        "grant select (id) on fiscal.exemplo to anon;"
+        "grant execute on function fiscal.exemplo() to public;"
+        "grant select on fiscal.exemplo to public;"
+        "grant select on fiscal.exemplo to authenticated;"
+    )
+    grants = _grants(sql)
+    papeis = {papel for grant in grants for papel in _papeis_do_grant(grant)}
+    assert {"anon", "public", "authenticated"} <= papeis
+    assert any(grant.get("objtype") == "OBJECT_FUNCTION" for grant in grants)
+    assert any(
+        privilegio.get("AccessPriv", {}).get("cols")
+        for grant in grants
+        for privilegio in grant.get("privileges", [])
+    )
+
+
+def test_scanner_de_uri_so_aceita_fixture_loopback_dummy_em_tests() -> None:
+    teste = Path("fiscal/supabase/tests/exemplo.py")
+    producao = Path("fiscal/scripts/exemplo.py")
+    assert _uri_local_de_fixture(
+        teste, "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+    )
+    assert not _uri_local_de_fixture(
+        teste, "postgresql://postgres:postgres@db.exemplo.supabase.co:5432/postgres"
+    )
+    assert not _uri_local_de_fixture(
+        producao, "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+    )
 
 
 def test_config_local_desabilita_cadastro_publico_e_nao_tem_segredo() -> None:
@@ -317,8 +427,11 @@ def test_nenhum_segredo_ou_documento_fiscal_no_versionado() -> None:
             continue
         texto = caminho.read_text(encoding="utf-8", errors="ignore")
         assert not re.search(r"sb_secret_[A-Za-z0-9_-]+", texto), caminho
-        assert not re.search(r"postgres(ql)?://[^\s]*:[^\s@]+@", texto), caminho
         assert "BEGIN PRIVATE KEY" not in texto, caminho
+        for encontrado in re.finditer(
+            r"postgres(?:ql)?://[^\s\"']*:[^\s@\"']+@[^\s\"']+", texto
+        ):
+            assert _uri_local_de_fixture(caminho, encontrado.group(0)), caminho
 
 
 def test_arquitetura_registra_o_numero_de_tabelas_do_schema() -> None:

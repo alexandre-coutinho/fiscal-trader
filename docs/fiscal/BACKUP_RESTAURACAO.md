@@ -5,11 +5,20 @@
 **Escopo:** dados do schema `fiscal` e o livro histórico `data/fiscal/creditos.jsonl`.
 **Automação:** nenhuma. Periodicidade e retenção dependem de decisão do operador.
 
+> **Escopo da publicação A2.57.4.1/.2 (A2.57.4.4):** este documento acompanha o
+> backup integrado da página (§16) e as decisões de restauração do sidecar. O
+> pipeline GPG do PostgreSQL (§§1–15) é operacional e permanece em publicação
+> separada; `fiscal/scripts/backup_fiscal.py`, `fiscal_verificacao.py` e
+> `restore_fiscal.py` **não** integram o commit desta etapa. As seções GPG são
+> referência operacional/histórica e não devem ser lidas como arquivos
+> publicados agora.
+
 ## 1. Escopo e conteúdo do backup
 
 Incluído:
 
 - dump lógico do schema `fiscal` (tabelas, view, políticas de RLS, triggers, funções, índices e privilégios);
+- quando existir, o schema interno `fiscal_internal` (fila transacional `v3_hash_pending`, vazia ao fim de cada transação), necessário para as funções de hash da A2.54;
 - manifesto JSON com contagens, linhas por tabela, ledger de migrations e checksums;
 - `data/fiscal/creditos.jsonl`, o livro local de créditos históricos (fora do Git).
 
@@ -53,7 +62,7 @@ O script, em sequência:
 
 1. valida o arquivo de credencial (regular, do usuário, `0600`/`0400`, dentro do projeto, não versionado, coberto pelo `.gitignore`); em Windows, dono e bits POSIX não são verificáveis e valem as ACLs NTFS do perfil;
 2. confere que a URI aponta para `nvdijjpgbuzacnnjqxbo`;
-3. executa `pg_dump -Fc -n fiscal --no-owner`;
+3. executa `pg_dump -Fc -n fiscal --no-owner` e, se `fiscal_internal.v3_hash_pending` existir, inclui também `-n fiscal_internal`;
 4. compara o checksum de cada migration local no banco com o arquivo correspondente e **aborta** se divergir;
 5. grava o manifesto JSON;
 6. empacota dump, manifesto e JSONL em `tar.gz`;
@@ -174,6 +183,7 @@ Para pular o teste de fumaça (por exemplo, em banco sem os papéis criados): `-
 - **Sem agendamento e sem retenção automática.** A cadência é semanal (D-073), mas a execução é manual; a política de retenção continua pendente de decisão do operador.
 - **Sem CA fixado.** A conexão usa TLS com `sslmode=require`, sem `verify-full` por certificado do Supabase.
 - **Controle de migrations divergente do CLI.** O projeto registra as migrations em `fiscal.schema_migrations`; o schema `supabase_migrations` não existe, então `supabase migration list` retorna vazio. Nada foi alterado para "corrigir" isso.
+- **A2.54:** o dump inclui `fiscal_internal` somente quando a tabela `v3_hash_pending` existe. A fila é transacional e fica vazia ao fim de cada commit; o restore recria a estrutura. Backups anteriores à A2.54 (01–08) não têm esse schema e continuam restauráveis; o manifesto antigo não contém `tabelas_internas`, e a verificação ignora a chave ausente.
 
 ## 13. Evidência da execução de 22/11/2026
 
@@ -215,3 +225,21 @@ O cluster e os arquivos temporários foram removidos ao final. Nenhum dado foi g
 - guardar a senha GPG em local distinto do backup.
 
 A cadência é **semanal** (D-073). Agendamento automático, retenção e exclusão continuam **não implementados**: a execução é manual, com a senha GPG digitada no terminal, e a retenção ainda depende de decisão do operador.
+
+## 16. Backup manual integrado da página (Fiscal + Risco + sidecar)
+
+**Este é o caminho incluído na publicação A2.57.4.1/.2.** O backup GPG do banco
+(§§1–15) permanece em publicação separada.
+
+A página Fiscal ganhou, na A2.57.3, um caminho separado do backup GPG do banco: **Exportar backup integrado (Fiscal + Risco + Remoto)**. Ele lê os três módulos do navegador, valida os schemas e gera `fiscal-trader-backup-v1` com:
+
+- `modules.fiscal`: estado `fiscal-site-v1`, notas, lotes, abertura, conferências, compensação e auditoria;
+- `modules.risco`: estado `fiscal-risco-v1`, saldo, posições, movimentos, abertura e auditoria;
+- `modules.remoto`: snapshot `fiscal-remoto-v1:<owner>` com registros, journal, envelopes `pending`/`indeterminate`, hashes e contagens;
+- `counts` e `sha256` por módulo e hash global de integridade.
+
+O arquivo não inclui token, credencial, PDF ou conteúdo de documento. A validação é recursiva: allowlists estritas em `p_content`, `lines`, `line_map` e nas sete coleções, com rejeição de chaves desconhecidas, chaves sensíveis (`token`, `password`, `pdf`, `base64`, etc.) e valores com `%PDF-`/base64 de PDF em qualquer nível. Se Fiscal, Risco ou sidecar não puderem ser lidos, a exportação **falha**; não é gerado um arquivo aparentemente válido. A exportação também recalcula o hash canônico de cada envelope e recusa `ENVELOPE_ADULTERADO`; a importação e a restauração usam a mesma regra antes de qualquer normalização. O backup GPG do banco continua sendo o caminho de recuperação do PostgreSQL e do schema `fiscal`; os dois caminhos são complementares.
+
+A importação integrada valida o arquivo inteiro antes de alterar qualquer estado. Ela exige estratégia explícita: **substituir** (com confirmação humana) ou **merge**. Um backup legado `fiscal-site-v1` continua aceito e substitui somente o Fiscal; um backup legado `fiscal-risco-v1` substitui somente o Risco. Em qualquer caso, a ausência de sidecar em um backup antigo **não apaga** o sidecar atual. Registros `pending`, `indeterminate` e `conflict` do sidecar são preservados; a gravação do sidecar é atômica em IndexedDB e, se a gravação de Fiscal/Risco falhar, o estado anterior dos três módulos é restaurado por rollback compensatório. A captura do estado anterior usa `lerSnapshotBruto()` (read-only e sem validar hashes/envelopes), então um sidecar já corrompido — inclusive com hash malformado ou ausente — não impede a importação de um backup válido; o registro protegido corrompido é preservado e reportado, não removido silenciosamente. Na estratégia `substituir`, a página usa `falharEmConflito: true`: um conflito de `client_id` faz a operação falhar antes de gravar e o snapshot anterior é mantido; em `merge`, os conflitos e preservados são reportados na interface, sem falso sucesso.
+
+Testes: `tests/fiscal_backup_integrado.test.js` cobre três módulos, journal/envelope pending, ausência de módulo, token/campo desconhecido, owner/versão/hash adulterados, backup legado, estratégia explícita, merge e rollback em quota. `tests/fiscal_backup_ciclo.test.js` (A2.57.4.2) executa o ciclo completo exportar → montar → validar → importar → restaurar, com `pending`/`indeterminate`/`conflict`, journal, preservação, rollback e quota. A restauração **não** foi executada sobre dados reais do usuário; todos os testes usam fixtures sintéticas.

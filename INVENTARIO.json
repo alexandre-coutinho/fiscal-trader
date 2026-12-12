@@ -1,1163 +1,668 @@
 [
   {
-    "original": "(criado durante integração em 04/12/2026) .github/workflows/pages.yml",
-    "package": ".github/workflows/pages.yml",
-    "bytes": 732,
-    "sha256": "2771ae3b0aaa1c690dd402109bea1e0700bb0bad0454f1273cad1c07c7e99b95",
-    "classification": "integration",
-    "substitution": "Novo arquivo necessário à independência do repositório ou publicação controlada.",
+    "original": ".gitattributes",
+    "package": ".gitattributes",
+    "bytes": 996,
+    "sha256": "019ab09682c664e38adcd363621dc011c21b46925366ded1905efdda9e8835fe",
+    "classification": "A/B",
+    "substitution": "A2.57.4.1",
     "original_sha256": ""
   },
   {
-    "original": "(criado durante integração em 04/12/2026) .gitignore",
-    "package": ".gitignore",
-    "bytes": 260,
-    "sha256": "0cf0c6a330d6e200c6828b7a48f60b1027c038cab905e20c7bb3f22d0dcb954a",
-    "classification": "integration",
-    "substitution": "Novo arquivo necessário à independência do repositório ou publicação controlada.",
+    "original": "site-fiscal/auth.js",
+    "package": "site-fiscal/auth.js",
+    "bytes": 35205,
+    "sha256": "3d8756e69907ba0b5c6113c1a468fcc194c3e71cee5f2b9dbc17dd82696f63a5",
+    "classification": "A",
+    "substitution": "A2.57.2/.4.1",
     "original_sha256": ""
   },
   {
-    "original": "agent-workspace/evidencias/auth-audit-04dez2026/auditoria.py",
-    "package": "docs/evidencias/auth-audit-04dez2026/auditoria.py",
-    "bytes": 2942,
-    "sha256": "b9e33b201e5941d13a4bddc06b61070501beec778c645adea981bde24b390076",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "b9e33b201e5941d13a4bddc06b61070501beec778c645adea981bde24b390076"
-  },
-  {
-    "original": "agent-workspace/evidencias/auth-audit-04dez2026/auditoria.txt",
-    "package": "docs/evidencias/auth-audit-04dez2026/auditoria.txt",
-    "bytes": 822,
-    "sha256": "49ffb9bf4736e0e43ff81a625066f882a51493dbbb7fd8c311032c9b5d446bcd",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "49ffb9bf4736e0e43ff81a625066f882a51493dbbb7fd8c311032c9b5d446bcd"
-  },
-  {
-    "original": "agent-workspace/evidencias/auth-audit-04dez2026/relatorio.md",
-    "package": "docs/evidencias/auth-audit-04dez2026/relatorio.md",
-    "bytes": 3103,
-    "sha256": "feb2820af069809576ac2f0b66ccf02fdcc549e357a91710f6b59333d783f671",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "feb2820af069809576ac2f0b66ccf02fdcc549e357a91710f6b59333d783f671"
-  },
-  {
-    "original": "agent-workspace/evidencias/etapa3-fiscal-03dez2026/git-log.txt",
-    "package": "docs/evidencias/etapa3-fiscal-03dez2026/git-log.txt",
-    "bytes": 962,
-    "sha256": "ca668b2c40b2bf14f41a3ce38fa1c4c0b5b284a1e73a12339786c38208b110a7",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "ca668b2c40b2bf14f41a3ce38fa1c4c0b5b284a1e73a12339786c38208b110a7"
-  },
-  {
-    "original": "agent-workspace/evidencias/etapa3-fiscal-03dez2026/relatorio.md",
-    "package": "docs/evidencias/etapa3-fiscal-03dez2026/relatorio.md",
-    "bytes": 6973,
-    "sha256": "ee618149e146a38081f8c20dacbab3a8b306be05de29f14ce9152eb18a5fb452",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "ee618149e146a38081f8c20dacbab3a8b306be05de29f14ce9152eb18a5fb452"
-  },
-  {
-    "original": "agent-workspace/evidencias/etapa3-fiscal-03dez2026/suite-completa.txt",
-    "package": "docs/evidencias/etapa3-fiscal-03dez2026/suite-completa.txt",
-    "bytes": 1378,
-    "sha256": "d6c1baabe0a7f34df8918610e90feee9a7e93b9d7dd41bbb13e048c34859ce2a",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "d6c1baabe0a7f34df8918610e90feee9a7e93b9d7dd41bbb13e048c34859ce2a"
-  },
-  {
-    "original": "agent-workspace/evidencias/login-fiscal-04dez2026/00-auditoria-inicial.txt",
-    "package": "docs/evidencias/login-fiscal-04dez2026/00-auditoria-inicial.txt",
-    "bytes": 1180,
-    "sha256": "57784305052e856e887d749dcacedfef6ad5e867515be86e14a553a47143b465",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "57784305052e856e887d749dcacedfef6ad5e867515be86e14a553a47143b465"
-  },
-  {
-    "original": "agent-workspace/evidencias/login-fiscal-04dez2026/01-hashes.txt",
-    "package": "docs/evidencias/login-fiscal-04dez2026/01-hashes.txt",
-    "bytes": 371,
-    "sha256": "a0e0aae3b7db51641ceca2a1a57f7748705fe860e569b2f3b9870c3b0a1f5059",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "a0e0aae3b7db51641ceca2a1a57f7748705fe860e569b2f3b9870c3b0a1f5059"
-  },
-  {
-    "original": "agent-workspace/evidencias/login-fiscal-04dez2026/01-pagina-auditoria.txt",
-    "package": "docs/evidencias/login-fiscal-04dez2026/01-pagina-auditoria.txt",
-    "bytes": 1592,
-    "sha256": "5fdda79900f9618440a9fdf919eb8031c3f5fcef7bdab1c8a0abb91e40e48d36",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "5fdda79900f9618440a9fdf919eb8031c3f5fcef7bdab1c8a0abb91e40e48d36"
-  },
-  {
-    "original": "agent-workspace/evidencias/login-fiscal-04dez2026/03-testes.md",
-    "package": "docs/evidencias/login-fiscal-04dez2026/03-testes.md",
-    "bytes": 3121,
-    "sha256": "ea29933ad757d1540062ac6b6649d2cdec6bb418be74db85d96ee433c8e54e6a",
-    "classification": "evidence",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "a1f7fd5e14da00503b5dfe3143ee06a6716903104ab8ba3da6b247da63824447"
-  },
-  {
-    "original": "agent-workspace/evidencias/login-fiscal-04dez2026/04-estatico.md",
-    "package": "docs/evidencias/login-fiscal-04dez2026/04-estatico.md",
-    "bytes": 1099,
-    "sha256": "33176ff7c1585b3296404b502b68a0947453678afa8f66a999845cd95049723c",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "33176ff7c1585b3296404b502b68a0947453678afa8f66a999845cd95049723c"
-  },
-  {
-    "original": "agent-workspace/evidencias/login-fiscal-04dez2026/05-seguranca.txt",
-    "package": "docs/evidencias/login-fiscal-04dez2026/05-seguranca.txt",
-    "bytes": 571,
-    "sha256": "5092d4f1cf907115902c106f0b00ca8aac2ed02e609610ae70dd7d4e04f174a0",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "5092d4f1cf907115902c106f0b00ca8aac2ed02e609610ae70dd7d4e04f174a0"
-  },
-  {
-    "original": "agent-workspace/evidencias/login-fiscal-04dez2026/06-git-final.txt",
-    "package": "docs/evidencias/login-fiscal-04dez2026/06-git-final.txt",
-    "bytes": 454,
-    "sha256": "80a87efd4ac9527e31bf1516fc13bc73ec57088f3c6b1b1a70689510fc30bbc1",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "80a87efd4ac9527e31bf1516fc13bc73ec57088f3c6b1b1a70689510fc30bbc1"
-  },
-  {
-    "original": "agent-workspace/evidencias/login-fiscal-04dez2026/relatorio.md",
-    "package": "docs/evidencias/login-fiscal-04dez2026/relatorio.md",
-    "bytes": 6761,
-    "sha256": "67840d1d76eba748e610c070cf285b14174cccb4f6979f90663d2c297775aca3",
-    "classification": "evidence",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "72eff42cab6b11c5a582e27d8b7bb44ff3cc9d20b21983cba1261fc906004385"
-  },
-  {
-    "original": "agent-workspace/evidencias/login-fiscal-04dez2026/testes/README.md",
-    "package": "docs/evidencias/login-fiscal-04dez2026/testes/README.md",
-    "bytes": 2656,
-    "sha256": "450dcaf6039b6acfb5942cb0e103176ad5d9abfa1c75f6259c80e4e133aca7c0",
-    "classification": "evidence",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "f466f3b5ace70a8a5b54289359ccf338449512acb02f80958c21028c9daccae7"
-  },
-  {
-    "original": "agent-workspace/evidencias/login-fiscal-04dez2026/testes/auth.js",
-    "package": "docs/evidencias/login-fiscal-04dez2026/testes/auth.js",
-    "bytes": 11395,
-    "sha256": "ee05eab01226475b7600731c0f614d161af74fca6663087391e544515b703ba3",
-    "classification": "evidence",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "1ed5987ebaef55addb543d3ce2ef4d292f5b30d42485c1892c93a84ab9073aa0"
-  },
-  {
-    "original": "agent-workspace/evidencias/login-fiscal-04dez2026/testes/harness.html",
-    "package": "docs/evidencias/login-fiscal-04dez2026/testes/harness.html",
-    "bytes": 14567,
-    "sha256": "784cf64422b2246fd7f5949b05febef32b1994729649a74b6685ba6d76e75b6a",
-    "classification": "evidence",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.) | Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "4eb7298dee0332bd9e8b8989f66d7d82dddc9b5962b8f46fbe1fd632bec6d162"
-  },
-  {
-    "original": "agent-workspace/evidencias/supabase-04dez2026/diagnostico.md",
-    "package": "docs/evidencias/supabase-04dez2026/diagnostico.md",
-    "bytes": 2885,
-    "sha256": "2acfbddec2c58619f847501b06e7a29d033def5e285080ef9236fb1d6c04af3e",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "2acfbddec2c58619f847501b06e7a29d033def5e285080ef9236fb1d6c04af3e"
-  },
-  {
-    "original": "agent-workspace/evidencias/supabase-04dez2026/verificacao.md",
-    "package": "docs/evidencias/supabase-04dez2026/verificacao.md",
-    "bytes": 2886,
-    "sha256": "1ae399fa7947c316d3174677b10eb1b9afee392727418d0f59b4c8fbdca55d30",
-    "classification": "evidence",
-    "substitution": "",
-    "original_sha256": "1ae399fa7947c316d3174677b10eb1b9afee392727418d0f59b4c8fbdca55d30"
-  },
-  {
-    "original": "docs/fiscal/APLICACAO_HOMOLOGACAO.md",
-    "package": "docs/fiscal/APLICACAO_HOMOLOGACAO.md",
-    "bytes": 8016,
-    "sha256": "e6cb7e82b1002948aed1afa004acb7b289ae19e074c957e2888c377e78e75a80",
-    "classification": "documentation",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "b92acfed468deba827224b3cafd5c91898b77183bfd1741b0aa7173bb35bf719"
-  },
-  {
-    "original": "docs/fiscal/ARQUITETURA.md",
-    "package": "docs/fiscal/ARQUITETURA.md",
-    "bytes": 15094,
-    "sha256": "2ecdabfc4c5debf954899a6770d127ea3f22282e2dc9c189960680076ca6967c",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "cbcbfd17c35e94c19e48a6f1973cde02c4ba16d871235a6a9a76ca1899a4049f"
-  },
-  {
-    "original": "docs/fiscal/AUDITORIA.md",
-    "package": "docs/fiscal/AUDITORIA.md",
-    "bytes": 10867,
-    "sha256": "38bda13b3dfd89ac40b0be0465efaa82883e12c449c010b26420da203fa9bd33",
-    "classification": "documentation",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "dcf64b4d2bcabdc5382a63d3e20f253395e781c55e951c71f1837bb194ad9fe8"
-  },
-  {
-    "original": "docs/fiscal/AUTENTICACAO_4A.md",
-    "package": "docs/fiscal/AUTENTICACAO_4A.md",
-    "bytes": 11201,
-    "sha256": "56948904999c69e4b2a309e99ef1da1a42bddcded8552ab8879bc3a93de8027e",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "56948904999c69e4b2a309e99ef1da1a42bddcded8552ab8879bc3a93de8027e"
-  },
-  {
-    "original": "docs/fiscal/BACKUP_RESTAURACAO.md",
-    "package": "docs/fiscal/BACKUP_RESTAURACAO.md",
-    "bytes": 12066,
-    "sha256": "56fa90ef2c8101ca30d0bceaf35002bd70bdff8fc6608c4ee8155ea9af838f7c",
-    "classification": "documentation",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "f380fa1b3e7fcb138eb0bfe45d74253d6e808fb5c9aceb93f2b156fb73458590"
-  },
-  {
-    "original": "docs/fiscal/BANCO.md",
-    "package": "docs/fiscal/BANCO.md",
-    "bytes": 15617,
-    "sha256": "e70a2dad518159a93e90aaa786003f8110e9cfe84a43c293bcb790b2ee041b89",
-    "classification": "documentation",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "0cb377121857109d11fff8baf2009a239d78c338653b2823fd5d268c03ccb290"
-  },
-  {
-    "original": "docs/fiscal/CREDITOS_HISTORICOS.md",
-    "package": "docs/fiscal/CREDITOS_HISTORICOS.md",
-    "bytes": 8111,
-    "sha256": "9e2f3cfdcfcad78c83be002fa321b9b34f6ba829252306a4514d680b64c92df0",
-    "classification": "documentation",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "5d1467f1a9c716a1606c3e1704129feaed451ebf27015f1a47b2e5df31b27dce"
-  },
-  {
-    "original": "docs/fiscal/MIGRATION_06.md",
-    "package": "docs/fiscal/MIGRATION_06.md",
-    "bytes": 77968,
-    "sha256": "93e4d4cb79b90890000b4c2853f2d734f78fc2f47313e05a05e46b89d3a732ec",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.) | Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "b4c120fd4143d5a37c6cb828f9962a25d3548d6990b82a02c7ba0a595e3abc8b"
-  },
-  {
-    "original": "docs/fiscal/REVISAO_CONCLUSAO_27NOV2026.md",
-    "package": "docs/fiscal/REVISAO_CONCLUSAO_27NOV2026.md",
-    "bytes": 3259,
-    "sha256": "a968f814c45011a3601b4c0d3ea0081bc13e12f0e445bcee265742a314af1681",
-    "classification": "documentation",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "c4c9e529152c1a8e48a1537991d33fe59ebd38bbc71b2317e4b55719c5b7af6c"
-  },
-  {
-    "original": "docs/fiscal/RPC_CREATE_NOTE.md",
-    "package": "docs/fiscal/RPC_CREATE_NOTE.md",
-    "bytes": 15272,
-    "sha256": "9fd4ac42a95b6769d23e5aa14a6ff121e204cd689efbd6e54d28459f846f180e",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "0f68b100eb958a2d2079b3865676b459bbdb8e19420f3f16a0ad8cd0142d40d5"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-04dez2026/diff-documental.md",
-    "package": "docs/fiscal/evidencias/migration-06-04dez2026/diff-documental.md",
-    "bytes": 1972,
-    "sha256": "b3217f40d704e018698f3cb07c021b4675cd6f8f27b791c927ed75e67a950601",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "b3217f40d704e018698f3cb07c021b4675cd6f8f27b791c927ed75e67a950601"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-04dez2026/fiscal_06_notes.sql",
-    "package": "docs/fiscal/evidencias/migration-06-04dez2026/fiscal_06_notes.sql",
-    "bytes": 25989,
-    "sha256": "c1486e76883a63737fc5d11e9a11f86b5bdf4ce0b682832aae1c5459d3fddce4",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "c1486e76883a63737fc5d11e9a11f86b5bdf4ce0b682832aae1c5459d3fddce4"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-04dez2026/inventario.txt",
-    "package": "docs/fiscal/evidencias/migration-06-04dez2026/inventario.txt",
-    "bytes": 8027,
-    "sha256": "2faa504b10eca8f592a1b77f662796af020bbc3df3552ad67f5502a54ff894ed",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "2faa504b10eca8f592a1b77f662796af020bbc3df3552ad67f5502a54ff894ed"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-04dez2026/relatorio-seguranca.md",
-    "package": "docs/fiscal/evidencias/migration-06-04dez2026/relatorio-seguranca.md",
-    "bytes": 5744,
-    "sha256": "43c8e643aafaba3d91478579149702e7dd0be54bdb17f5c5a76dcf58222d0f14",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "6dae03c31a3810b1dab8f2a5d696913a6ab23abba5304643da253de8322b96b3"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-04dez2026/testes-locais.txt",
-    "package": "docs/fiscal/evidencias/migration-06-04dez2026/testes-locais.txt",
-    "bytes": 11922,
-    "sha256": "c1d6f580c7ce1fab514c68fdab7de1c73017cf2d7cdf4f36a568cbb5d2922eb4",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "3a8da539c83c5290ebf61ccb21e9511a3fae340340d1d7d453d2e3ac856813b8"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-04dez2026/testes/README.md",
-    "package": "docs/fiscal/evidencias/migration-06-04dez2026/testes/README.md",
-    "bytes": 768,
-    "sha256": "d49775b5841e81e28a2df1154f05ba95ea6e5eede70baa3af5424f0efac0b101",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "d49775b5841e81e28a2df1154f05ba95ea6e5eede70baa3af5424f0efac0b101"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-04dez2026/testes/bootstrap06.sql",
-    "package": "docs/fiscal/evidencias/migration-06-04dez2026/testes/bootstrap06.sql",
-    "bytes": 1426,
-    "sha256": "87d8096ebb1a7da6983a589b0d48801f5b32792e579ef66765daea4ade30b41c",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "87d8096ebb1a7da6983a589b0d48801f5b32792e579ef66765daea4ade30b41c"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_01.sql",
-    "package": "docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_01.sql",
-    "bytes": 2505,
-    "sha256": "ae063e605d76aae0c02f399e8522e25028ac15eac6dfcba85cebb76f1094546e",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "cdbc7a6fe0dae0eae588e676a402d9a6cb446c5f7988e3d24b9f91c72e72a534"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_cases.sql",
-    "package": "docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_cases.sql",
-    "bytes": 11898,
-    "sha256": "ca13097b87854843915da6b1e12759d8c1e0e1098c3f9d8f7d62589e1cd3dc88",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "afdd5a67872a62096c38c83e72145bde63de70f1ef66d4c51d6625458ef81dd7"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_inventory.sql",
-    "package": "docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_inventory.sql",
-    "bytes": 2801,
-    "sha256": "0cfa25a0900d546c3b4d71436d80250eaa653f3a566138a8bc44e99f3b827bdc",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "0cfa25a0900d546c3b4d71436d80250eaa653f3a566138a8bc44e99f3b827bdc"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_v2.sql",
-    "package": "docs/fiscal/evidencias/migration-06-04dez2026/testes/test06_v2.sql",
-    "bytes": 11489,
-    "sha256": "4309ffd558589bcbfba2f60c9db867bd3db9c67bd5f2221267149d3087912cb3",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "4b31dd6c757f6b45d0411acd94dcb2b9671c61fbde49516520d556aef50c22e4"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/00-git-inicial.txt",
-    "package": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/00-git-inicial.txt",
-    "bytes": 2994,
-    "sha256": "ac009914eac1bb252ea55e7c318d5b343480f7ff356421024a84c51484fbebd6",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "ac009914eac1bb252ea55e7c318d5b343480f7ff356421024a84c51484fbebd6"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/01-preflight.txt",
-    "package": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/01-preflight.txt",
-    "bytes": 1660,
-    "sha256": "136c2f58ef857ade3074de2fb6ce91e04255b3753d178324a0adc5701b905e85",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "136c2f58ef857ade3074de2fb6ce91e04255b3753d178324a0adc5701b905e85"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/02-hash-e-migrations.txt",
-    "package": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/02-hash-e-migrations.txt",
-    "bytes": 637,
-    "sha256": "0330c2d459900bd3d98c035bf6c43bbe1491b8ab06e44f2e48eceeecd37781c8",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "0330c2d459900bd3d98c035bf6c43bbe1491b8ab06e44f2e48eceeecd37781c8"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/03-backup.txt",
-    "package": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/03-backup.txt",
-    "bytes": 730,
-    "sha256": "c6a6917d2904c1679429a1819f6f78e4e180b082de3bef119d223076a22b80e5",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "c6a6917d2904c1679429a1819f6f78e4e180b082de3bef119d223076a22b80e5"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/04-copia-e-hash.txt",
-    "package": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/04-copia-e-hash.txt",
-    "bytes": 266,
-    "sha256": "6b620c83fd055808a1c94df189968cb360a6f429ecd032a4e71014fae369e88f",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "6b620c83fd055808a1c94df189968cb360a6f429ecd032a4e71014fae369e88f"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/05-runner.log",
-    "package": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/05-runner.log",
-    "bytes": 1501,
-    "sha256": "e36a94363b649d2844e0884820ec43e62bbec0f824117d17cfafb864ca6794ce",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "e36a94363b649d2844e0884820ec43e62bbec0f824117d17cfafb864ca6794ce"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/06-verificacao.txt",
-    "package": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/06-verificacao.txt",
-    "bytes": 3375,
-    "sha256": "4b35dba7707ecf324f3a674e53be61d28ade2547223e867ad503fe66a613e06c",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "4b35dba7707ecf324f3a674e53be61d28ade2547223e867ad503fe66a613e06c"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/07-relatorio-aplicacao.md",
-    "package": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/07-relatorio-aplicacao.md",
-    "bytes": 6884,
-    "sha256": "eac06374b7d97397208fa4f51535f5efd62ffd0acbbba9ddbd253d5fee9d64a4",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "eac06374b7d97397208fa4f51535f5efd62ffd0acbbba9ddbd253d5fee9d64a4"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/08-git-final.txt",
-    "package": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/08-git-final.txt",
-    "bytes": 619,
-    "sha256": "470b013f1484721d9952a2c248e1256b6c85ec6d88c5503c66cf4f505f28bec5",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "470b013f1484721d9952a2c248e1256b6c85ec6d88c5503c66cf4f505f28bec5"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/09-verificacao-final.txt",
-    "package": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/09-verificacao-final.txt",
-    "bytes": 427,
-    "sha256": "5264b45792f6c3dd114d975136050af9632bc31b9f33949ab85c26202ef11ecd",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "5264b45792f6c3dd114d975136050af9632bc31b9f33949ab85c26202ef11ecd"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/SHA256SUMS",
-    "package": "docs/fiscal/evidencias/migration-06-aplicacao-04dez2026/SHA256SUMS",
-    "bytes": 428,
-    "sha256": "00c2a3529a2deba5f67caab6deb057007ecf73976a888dd5be176d904a85f721",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "00c2a3529a2deba5f67caab6deb057007ecf73976a888dd5be176d904a85f721"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/00-git-inicial.txt",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/00-git-inicial.txt",
-    "bytes": 2161,
-    "sha256": "e8406f31dcf344edb7ce481ecce5a7e5a9905bde46fae5a044c9d615e44b133a",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "e8406f31dcf344edb7ce481ecce5a7e5a9905bde46fae5a044c9d615e44b133a"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/SHA256SUMS",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/SHA256SUMS",
-    "bytes": 589,
-    "sha256": "38b7fb697db5b5193da5455f0b3a6fcb0149a268925f5f82f0b1fd870ea081c9",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "38b7fb697db5b5193da5455f0b3a6fcb0149a268925f5f82f0b1fd870ea081c9"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/correcoes.md",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/correcoes.md",
-    "bytes": 1457,
-    "sha256": "ac769d2f5cbf9a369e9290e778d08ea4c7b92223f1fb75bf6e3482f96813ec39",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "ac769d2f5cbf9a369e9290e778d08ea4c7b92223f1fb75bf6e3482f96813ec39"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/diff-documental.md",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/diff-documental.md",
-    "bytes": 2175,
-    "sha256": "9c449724826d3f1c8bfa5c5be560ca957c3720aa70568d4646904c8d9f80e95f",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "9c449724826d3f1c8bfa5c5be560ca957c3720aa70568d4646904c8d9f80e95f"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/fiscal_06_notes.sql",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/fiscal_06_notes.sql",
-    "bytes": 32682,
-    "sha256": "f4dcae69531042ffb203c7888433506d73d629071c6089d49359f70f21f0f538",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "f4dcae69531042ffb203c7888433506d73d629071c6089d49359f70f21f0f538"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/hashes-rev2.txt",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/hashes-rev2.txt",
-    "bytes": 677,
-    "sha256": "90b46a344adc58bcc2fbfb2de971e6b977712b266bc87ebf1ce28838d10ab75f",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "90b46a344adc58bcc2fbfb2de971e6b977712b266bc87ebf1ce28838d10ab75f"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/SHA256SUMS",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/SHA256SUMS",
-    "bytes": 797,
-    "sha256": "7b840c5c0161ce031d300300e34230a8f3823d79db418df6b970c7259e43a05d",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "7b840c5c0161ce031d300300e34230a8f3823d79db418df6b970c7259e43a05d"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/MIGRATION_06.md",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/MIGRATION_06.md",
-    "bytes": 59245,
-    "sha256": "cc8d06c8340f2fd87c8d2663d4a27f64f04100f521976161c02bd336d806d72a",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "1043c1ec5e726b558003c61e85fa9965c6fde2a7481f7f7f232a5b02bfe50a79"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/fiscal_06_notes.sql",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/fiscal_06_notes.sql",
-    "bytes": 25989,
-    "sha256": "c1486e76883a63737fc5d11e9a11f86b5bdf4ce0b682832aae1c5459d3fddce4",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "c1486e76883a63737fc5d11e9a11f86b5bdf4ce0b682832aae1c5459d3fddce4"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/inventario.txt",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/inventario.txt",
-    "bytes": 8027,
-    "sha256": "2faa504b10eca8f592a1b77f662796af020bbc3df3552ad67f5502a54ff894ed",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "2faa504b10eca8f592a1b77f662796af020bbc3df3552ad67f5502a54ff894ed"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/relatorio-seguranca.md",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/relatorio-seguranca.md",
-    "bytes": 5744,
-    "sha256": "43c8e643aafaba3d91478579149702e7dd0be54bdb17f5c5a76dcf58222d0f14",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "6dae03c31a3810b1dab8f2a5d696913a6ab23abba5304643da253de8322b96b3"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/testes-locais.txt",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/historico/proposta-rev1/testes-locais.txt",
-    "bytes": 11922,
-    "sha256": "c1d6f580c7ce1fab514c68fdab7de1c73017cf2d7cdf4f36a568cbb5d2922eb4",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "3a8da539c83c5290ebf61ccb21e9511a3fae340340d1d7d453d2e3ac856813b8"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/inventario.txt",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/inventario.txt",
-    "bytes": 8074,
-    "sha256": "5fc2542e6e241eb20179ff0cc147af1901d25d0df0796a6c0acaf4aafaffa4c4",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "5fc2542e6e241eb20179ff0cc147af1901d25d0df0796a6c0acaf4aafaffa4c4"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/relatorio-seguranca.md",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/relatorio-seguranca.md",
-    "bytes": 8149,
-    "sha256": "409c4a3a3030fc7a91d8c30b092556457b4d470886471a5e855c8279f3dcfd08",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "53957b511958797e69496c13831e78c9c9369ca0c5fbb9fa6ff00d89e2e0c092"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes-locais.txt",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes-locais.txt",
-    "bytes": 14313,
-    "sha256": "2f5c481a038e457b598c20ceb47eb91407346646af0eb15c33d5d0c402a17704",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "7de5953724e0bc63fdd8d97f946a65ca11638c68dd7d0abbc0ef979b859c9809"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/README.md",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/README.md",
-    "bytes": 713,
-    "sha256": "f76f10f67c6b64e0733ff0f6b642e4b7e72a8fb710d08d121dde1a3008d5d7c2",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "f76f10f67c6b64e0733ff0f6b642e4b7e72a8fb710d08d121dde1a3008d5d7c2"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/bootstrap_rev2.sql",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/bootstrap_rev2.sql",
-    "bytes": 1613,
-    "sha256": "3434bba3b6e21d063cd1159f422c050fe5f057505d0a5efd23aa7ac6e7b61bdb",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "3434bba3b6e21d063cd1159f422c050fe5f057505d0a5efd23aa7ac6e7b61bdb"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_01.sql",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_01.sql",
-    "bytes": 2551,
-    "sha256": "7832bee042cfc7c1b9b2b4c32d36a06b193e3ecdb12f7d5fe81586815ca943de",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "f2a0f33f2ef796b222ca5197ecb314a2717b633c932d446bb51405bc690793bf"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_cases.sql",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_cases.sql",
-    "bytes": 25986,
-    "sha256": "0b20f001fbe2e9f23ae631cf2a17f02113f12300a6704d18e5608df07e7f196d",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "4e6c3c80cd2787360ee543ddfcab53b78fdc0bd1f91f4e7f943eb5502175a3d2"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_inventory.sql",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_inventory.sql",
-    "bytes": 2800,
-    "sha256": "dc5acf4f1280114d431f9a2652a7f4468a9143450437a7f5049c4cc906355f2f",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "dc5acf4f1280114d431f9a2652a7f4468a9143450437a7f5049c4cc906355f2f"
-  },
-  {
-    "original": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_v2.sql",
-    "package": "docs/fiscal/evidencias/migration-06-rev2-04dez2026/testes/test_rev2_v2.sql",
-    "bytes": 11705,
-    "sha256": "7d058ceb9a2f5dc915d516411a2db89747eaa865cfca4c4c5082d615dfefccca",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "fcfb137ed3e226ced6b9dc76fb1ae81cd4e67562e46e9def8e6bc0c86253e95f"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-04dez2026/00-git-inicial.txt",
-    "package": "docs/fiscal/evidencias/rpc-create-note-04dez2026/00-git-inicial.txt",
-    "bytes": 591,
-    "sha256": "488762ada1ea55964465ea5a1efaa0d199e0deda081750ed66a0a8326aad5a67",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "488762ada1ea55964465ea5a1efaa0d199e0deda081750ed66a0a8326aad5a67"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-04dez2026/01-schema-real.txt",
-    "package": "docs/fiscal/evidencias/rpc-create-note-04dez2026/01-schema-real.txt",
-    "bytes": 6917,
-    "sha256": "4052162dcb70308b4b619ebb5bb1f9fe24f3a0df72a8f813ea60203f1700d355",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "4052162dcb70308b4b619ebb5bb1f9fe24f3a0df72a8f813ea60203f1700d355"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-04dez2026/03-permissoes.txt",
-    "package": "docs/fiscal/evidencias/rpc-create-note-04dez2026/03-permissoes.txt",
-    "bytes": 1109,
-    "sha256": "cb0692b6a8b50315983852d7b6abe164470a551f96ff18046ccb15ef826fd9e8",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "cb0692b6a8b50315983852d7b6abe164470a551f96ff18046ccb15ef826fd9e8"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-04dez2026/04-diff.md",
-    "package": "docs/fiscal/evidencias/rpc-create-note-04dez2026/04-diff.md",
-    "bytes": 1948,
-    "sha256": "ab676090a7444c5fe809aece5212ceda12a95609b44d46766f4c1cf9e83e1fb8",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "ab676090a7444c5fe809aece5212ceda12a95609b44d46766f4c1cf9e83e1fb8"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-04dez2026/SHA256SUMS",
-    "package": "docs/fiscal/evidencias/rpc-create-note-04dez2026/SHA256SUMS",
-    "bytes": 413,
-    "sha256": "86728fa23ea4d51ab73ce257a0b234614794fb402d10f998b2224f1bd722bcf0",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "86728fa23ea4d51ab73ce257a0b234614794fb402d10f998b2224f1bd722bcf0"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-04dez2026/create_note.sql",
-    "package": "docs/fiscal/evidencias/rpc-create-note-04dez2026/create_note.sql",
-    "bytes": 11482,
-    "sha256": "25c6635ba6d5d00ac36f7bd4de651c17026c0a38c3b7c873614cac73c8444a49",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "25c6635ba6d5d00ac36f7bd4de651c17026c0a38c3b7c873614cac73c8444a49"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-04dez2026/testes-locais.txt",
-    "package": "docs/fiscal/evidencias/rpc-create-note-04dez2026/testes-locais.txt",
-    "bytes": 5841,
-    "sha256": "f69112fe96726b761d8d9932514cb196f2bb4002d9d8116cfc155d7c5e41befb",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "f69112fe96726b761d8d9932514cb196f2bb4002d9d8116cfc155d7c5e41befb"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-04dez2026/testes/README.md",
-    "package": "docs/fiscal/evidencias/rpc-create-note-04dez2026/testes/README.md",
-    "bytes": 404,
-    "sha256": "b6e3d1aca09768573c35bfcbdb662d1842cb190eed1c1040c40c46513a2270cc",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "b6e3d1aca09768573c35bfcbdb662d1842cb190eed1c1040c40c46513a2270cc"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-04dez2026/testes/test_rpc.sql",
-    "package": "docs/fiscal/evidencias/rpc-create-note-04dez2026/testes/test_rpc.sql",
-    "bytes": 20762,
-    "sha256": "d971eab5cb7338810e3290247d1ab69d942706ef97eb531578feb621349a5e0a",
-    "classification": "documentation",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.)",
-    "original_sha256": "e1420886ee1e5035fea0e454ed3f6252d01a9ae42cd09e3b700b97d65485a696"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/00-git-e-hash.txt",
-    "package": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/00-git-e-hash.txt",
-    "bytes": 1132,
-    "sha256": "f3d1788a5a74de7e606e412e21ddd36a97c9adeff5bbe68a3e7c5a0ba8230394",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "f3d1788a5a74de7e606e412e21ddd36a97c9adeff5bbe68a3e7c5a0ba8230394"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/01-preflight.txt",
-    "package": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/01-preflight.txt",
-    "bytes": 808,
-    "sha256": "4393c8d6344e238f2050eb265044a6129d9012703ce4ca0eb650369b510009d5",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "4393c8d6344e238f2050eb265044a6129d9012703ce4ca0eb650369b510009d5"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/02-copia-e-hash.txt",
-    "package": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/02-copia-e-hash.txt",
-    "bytes": 262,
-    "sha256": "5052efb316a754c61677585afc08bf8f3d11cd81917419ffc3457ec75c2a768e",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "5052efb316a754c61677585afc08bf8f3d11cd81917419ffc3457ec75c2a768e"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/03-runner.log",
-    "package": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/03-runner.log",
-    "bytes": 1538,
-    "sha256": "d3e497f498335f74b95f772a886910c0263eb60ae267008d07b33f4b7b277743",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "d3e497f498335f74b95f772a886910c0263eb60ae267008d07b33f4b7b277743"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/04-verificacao.txt",
-    "package": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/04-verificacao.txt",
-    "bytes": 858,
-    "sha256": "1063a050e13b6c495e523ce8713ecb976e08e02d6fef75bcf5883a8b579a0119",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "1063a050e13b6c495e523ce8713ecb976e08e02d6fef75bcf5883a8b579a0119"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/05-git-final.txt",
-    "package": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/05-git-final.txt",
-    "bytes": 819,
-    "sha256": "0c8f6328c6848cce117088034724eb6eb0bc1535ddd9445b518583f8ce0f0c05",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "0c8f6328c6848cce117088034724eb6eb0bc1535ddd9445b518583f8ce0f0c05"
-  },
-  {
-    "original": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/06-relatorio-aplicacao.md",
-    "package": "docs/fiscal/evidencias/rpc-create-note-aplicacao-04dez2026/06-relatorio-aplicacao.md",
-    "bytes": 4083,
-    "sha256": "5ada9b0535f20de682a65b9a655ef44397434c4cbdf9eae35966afd20aaeed7a",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "5ada9b0535f20de682a65b9a655ef44397434c4cbdf9eae35966afd20aaeed7a"
-  },
-  {
-    "original": "fiscal/.env.example",
-    "package": "fiscal/.env.example",
-    "bytes": 683,
-    "sha256": "a0f17bf8e491bd69ad466e1df2802f414208a106349525af580d60a7457e04e5",
-    "classification": "config-example",
-    "substitution": "",
-    "original_sha256": "a0f17bf8e491bd69ad466e1df2802f414208a106349525af580d60a7457e04e5"
-  },
-  {
-    "original": "fiscal/README.md",
-    "package": "fiscal/README.md",
-    "bytes": 2499,
-    "sha256": "f15f067137abe21ea3e9cfb567e1eeebd29a8094ee7feaac1be88528203c1b92",
-    "classification": "documentation",
-    "substitution": "",
-    "original_sha256": "f15f067137abe21ea3e9cfb567e1eeebd29a8094ee7feaac1be88528203c1b92"
+    "original": "site-fiscal/index.html",
+    "package": "site-fiscal/index.html",
+    "bytes": 158054,
+    "sha256": "42eff061ea5bcc9471cdc91b74d667dcd5b329c22dd2018230c5538d373a27f2",
+    "classification": "A",
+    "substitution": "A2.57.2/.3/.4.1/.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "site-fiscal/fiscal-catalogs.js",
+    "package": "site-fiscal/fiscal-catalogs.js",
+    "bytes": 7718,
+    "sha256": "0026a482d0c33072a7a96eacb34e9872d6443510ad99a8075b865aebe228f3c9",
+    "classification": "A",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "site-fiscal/fiscal-nota-v2.js",
+    "package": "site-fiscal/fiscal-nota-v2.js",
+    "bytes": 24502,
+    "sha256": "5fabb7ef36a7c5d6a828836d1d7d3e9ebf1a3749002e7151e49ac9d6d259ba5d",
+    "classification": "A",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "site-fiscal/fiscal-componentes.js",
+    "package": "site-fiscal/fiscal-componentes.js",
+    "bytes": 3345,
+    "sha256": "287e0ac0cbb4a14840dddc3af3dd7249f9bfa9a64b70e5fb840cf9210f9dc3d9",
+    "classification": "A",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
+  },
+  {
+    "original": "site-fiscal/fiscal-nota-v3.js",
+    "package": "site-fiscal/fiscal-nota-v3.js",
+    "bytes": 75359,
+    "sha256": "77b3ca24a3339fd34b10ba457daa6d0a26528240e9abed2093fee2f741f782c5",
+    "classification": "A",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "site-fiscal/fiscal-nota-v3-rpc.js",
+    "package": "site-fiscal/fiscal-nota-v3-rpc.js",
+    "bytes": 19663,
+    "sha256": "6ce03a64e09c50cb319e502c90993fe23f9ec5ce15bc66857b3752673b13e640",
+    "classification": "A",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "site-fiscal/fiscal-nota-rpc.js",
+    "package": "site-fiscal/fiscal-nota-rpc.js",
+    "bytes": 25181,
+    "sha256": "80b202a8a3ab6440d5c32e08eb092af538e3cf8a4fb06d289f6100b384a0a62b",
+    "classification": "A",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "site-fiscal/fiscal-nota-preparacao.js",
+    "package": "site-fiscal/fiscal-nota-preparacao.js",
+    "bytes": 20728,
+    "sha256": "396689635fbdb014f13e64e271c23de7f6c8d41ccd9e42637563a7c38b301280",
+    "classification": "A",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "site-fiscal/fiscal-remoto.js",
+    "package": "site-fiscal/fiscal-remoto.js",
+    "bytes": 87002,
+    "sha256": "cf4bb5ba888e9e7344a409e6fa399ecc7080b80e540e9636001d30a8c109eca8",
+    "classification": "A",
+    "substitution": "A2.57.3/.4.1/.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "site-fiscal/fiscal-reconciliacao.js",
+    "package": "site-fiscal/fiscal-reconciliacao.js",
+    "bytes": 9066,
+    "sha256": "00e64af165c2c0df5d1cbd7f0adcbf9de3db7821d6d205aee87c95ac04762dfd",
+    "classification": "A",
+    "substitution": "A2.57.3/.4.1",
+    "original_sha256": ""
+  },
+  {
+    "original": "site-fiscal/fiscal-backup-integrado.js",
+    "package": "site-fiscal/fiscal-backup-integrado.js",
+    "bytes": 23084,
+    "sha256": "14f9a134e076d67b37fcd1cb6171e32a357ff619fb0ebd9fd42de98aea39ecbb",
+    "classification": "A",
+    "substitution": "A2.57.3/.4.1/.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "site-fiscal/fiscal-dry-run.js",
+    "package": "site-fiscal/fiscal-dry-run.js",
+    "bytes": 22355,
+    "sha256": "eef54c6a33dfccc5f2b045b23e792d5ee5fc4568ca3c612eb758058b01652c22",
+    "classification": "A",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/migrations/20261207180000_fiscal_08_client_line_id.sql",
+    "package": "fiscal/supabase/migrations/20261207180000_fiscal_08_client_line_id.sql",
+    "bytes": 44525,
+    "sha256": "94543f919517e28c83d753e5663f40742525311de3bacf5a9059726cb01afd19",
+    "classification": "B",
+    "substitution": "A2.19R",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/migrations/20261210120000_fiscal_09_avista_v3.sql",
+    "package": "fiscal/supabase/migrations/20261210120000_fiscal_09_avista_v3.sql",
+    "bytes": 159465,
+    "sha256": "ae97d71bfc7c5fc5a2a6b048b767986029a2cfeb39f08e516b52ee4e515dc03c",
+    "classification": "B",
+    "substitution": "A2.46/.50",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/migrations/20261210130000_fiscal_10_integrity_hardening.sql",
+    "package": "fiscal/supabase/migrations/20261210130000_fiscal_10_integrity_hardening.sql",
+    "bytes": 92557,
+    "sha256": "f1d9e280862e24924a6eb8588450c403276e5676847be1eecdd385c79f29f5b4",
+    "classification": "B",
+    "substitution": "A2.50/.52",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/migrations/20261212190000_fiscal_11_server_protections.sql",
+    "package": "fiscal/supabase/migrations/20261212190000_fiscal_11_server_protections.sql",
+    "bytes": 36572,
+    "sha256": "112dfcf7df30f200a07b36b147b02ce5fab52999796169edf07cd1e4def2ed25",
+    "classification": "B",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
   },
   {
     "original": "fiscal/scripts/apply_migrations.py",
     "package": "fiscal/scripts/apply_migrations.py",
-    "bytes": 14676,
-    "sha256": "182e0d8f5686d8684a5198425cf3fccc7ce804ffb75d3a3c84be3922499457cd",
-    "classification": "script",
-    "substitution": "",
-    "original_sha256": "182e0d8f5686d8684a5198425cf3fccc7ce804ffb75d3a3c84be3922499457cd"
-  },
-  {
-    "original": "fiscal/scripts/backup_fiscal.py",
-    "package": "fiscal/scripts/backup_fiscal.py",
-    "bytes": 8619,
-    "sha256": "3b8b19284eb7fea8c98892cc2eb61a93ef1d764ed05c7de365af3efe82e981f2",
-    "classification": "script",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "fcb9f5ecee0e1693317269325dbbe61d89ec89b132483bb943ade241174d3d95"
-  },
-  {
-    "original": "fiscal/scripts/fiscal_verificacao.py",
-    "package": "fiscal/scripts/fiscal_verificacao.py",
-    "bytes": 4803,
-    "sha256": "2370db6b3609ce6788e6ed077058eac73ed302213c794781ca1b9729fd4b5440",
-    "classification": "script",
-    "substitution": "",
-    "original_sha256": "2370db6b3609ce6788e6ed077058eac73ed302213c794781ca1b9729fd4b5440"
-  },
-  {
-    "original": "fiscal/scripts/restore_fiscal.py",
-    "package": "fiscal/scripts/restore_fiscal.py",
-    "bytes": 10915,
-    "sha256": "33e723676222541d2e92da2b0b5df0c27a807cef51d377dd9a34a9a7663dd5b1",
-    "classification": "script",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "8f095c35450dfb15c7ace5fcbce37f5ca537a6fc0f30ec3e4a3cd2f9e06f86a3"
-  },
-  {
-    "original": "fiscal/scripts/supabase_env.py",
-    "package": "fiscal/scripts/supabase_env.py",
-    "bytes": 7016,
-    "sha256": "1e1c5b65dfa54dc202d8c838cfce844f9df61433149f9c77c12d5885204a5471",
-    "classification": "script",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "46793e7ed363a48c136b1d437b1ff27b4b9961e0f9b2c4f774eeac59b71a04de"
-  },
-  {
-    "original": "fiscal/supabase/config.toml",
-    "package": "fiscal/supabase/config.toml",
-    "bytes": 1067,
-    "sha256": "3c5ad5220d54d00ce30d323ca8e191da5bc0f80d6cda0db90c72dccceb340eef",
-    "classification": "config",
-    "substitution": "",
-    "original_sha256": "3c5ad5220d54d00ce30d323ca8e191da5bc0f80d6cda0db90c72dccceb340eef"
-  },
-  {
-    "original": "fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql",
-    "package": "fiscal/supabase/migrations/20261120120000_fiscal_01_schema.sql",
-    "bytes": 27775,
-    "sha256": "2a1d07576a22b8f1b57dbac31459f7fc44ea3485b7b44f031d068ea3e0b094e8",
-    "classification": "database-migration",
-    "substitution": "",
-    "original_sha256": "2a1d07576a22b8f1b57dbac31459f7fc44ea3485b7b44f031d068ea3e0b094e8"
-  },
-  {
-    "original": "fiscal/supabase/migrations/20261120120100_fiscal_02_rls.sql",
-    "package": "fiscal/supabase/migrations/20261120120100_fiscal_02_rls.sql",
-    "bytes": 11975,
-    "sha256": "0565b1a2d5fc0a47a0eff603fcb9aef68352feae50a0de1f774906d3d8958287",
-    "classification": "database-migration",
-    "substitution": "",
-    "original_sha256": "0565b1a2d5fc0a47a0eff603fcb9aef68352feae50a0de1f774906d3d8958287"
-  },
-  {
-    "original": "fiscal/supabase/migrations/20261120120200_fiscal_03_storage.sql",
-    "package": "fiscal/supabase/migrations/20261120120200_fiscal_03_storage.sql",
-    "bytes": 1712,
-    "sha256": "fd610dd4a9f4056d93bad6b5ebb335b81974f45c11f83e14a65b1bf0f7736d54",
-    "classification": "database-migration",
-    "substitution": "",
-    "original_sha256": "fd610dd4a9f4056d93bad6b5ebb335b81974f45c11f83e14a65b1bf0f7736d54"
-  },
-  {
-    "original": "fiscal/supabase/migrations/20261120120300_fiscal_04_credit_evidence.sql",
-    "package": "fiscal/supabase/migrations/20261120120300_fiscal_04_credit_evidence.sql",
-    "bytes": 1149,
-    "sha256": "523d62a3f9d4dcbc5413ae4fd69959b0c6c14aed5edc59ac98f5d23953efd763",
-    "classification": "database-migration",
-    "substitution": "",
-    "original_sha256": "523d62a3f9d4dcbc5413ae4fd69959b0c6c14aed5edc59ac98f5d23953efd763"
-  },
-  {
-    "original": "fiscal/supabase/migrations/20261120120400_fiscal_05_credit_invariants.sql",
-    "package": "fiscal/supabase/migrations/20261120120400_fiscal_05_credit_invariants.sql",
-    "bytes": 10469,
-    "sha256": "cc2209f9120feca6857a138466c2aee4f00491732244338fb3aee260eafa0759",
-    "classification": "database-migration",
-    "substitution": "",
-    "original_sha256": "cc2209f9120feca6857a138466c2aee4f00491732244338fb3aee260eafa0759"
-  },
-  {
-    "original": "fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql",
-    "package": "fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql",
-    "bytes": 32682,
-    "sha256": "f4dcae69531042ffb203c7888433506d73d629071c6089d49359f70f21f0f538",
-    "classification": "database-migration",
-    "substitution": "",
-    "original_sha256": "f4dcae69531042ffb203c7888433506d73d629071c6089d49359f70f21f0f538"
-  },
-  {
-    "original": "fiscal/supabase/migrations/20261204170000_fiscal_07_create_note.sql",
-    "package": "fiscal/supabase/migrations/20261204170000_fiscal_07_create_note.sql",
-    "bytes": 11482,
-    "sha256": "25c6635ba6d5d00ac36f7bd4de651c17026c0a38c3b7c873614cac73c8444a49",
-    "classification": "database-migration",
-    "substitution": "",
-    "original_sha256": "25c6635ba6d5d00ac36f7bd4de651c17026c0a38c3b7c873614cac73c8444a49"
-  },
-  {
-    "original": "fiscal/supabase/tests/fiscal_rls_test.sql",
-    "package": "fiscal/supabase/tests/fiscal_rls_test.sql",
-    "bytes": 1518,
-    "sha256": "ac1c63b9141115f5f70ae6e126033873f033ce8b44d0d3a9518193afb1a2fb32",
-    "classification": "database-test",
-    "substitution": "",
-    "original_sha256": "ac1c63b9141115f5f70ae6e126033873f033ce8b44d0d3a9518193afb1a2fb32"
-  },
-  {
-    "original": "pyproject.toml",
-    "package": "pyproject.toml",
-    "bytes": 536,
-    "sha256": "e78118d9c49a78a3e8dce98e9c73f3689890dd179b82e662a07e00f6e2395411",
-    "classification": "project-config",
-    "substitution": "",
-    "original_sha256": "dcea07640db17a5159e2baeb7d8abe49adaf455e2f7729f25f62eef47391fbc3"
-  },
-  {
-    "original": "agent-workspace/site-fiscal/auth.js",
-    "package": "site-fiscal/auth.js",
-    "bytes": 11395,
-    "sha256": "ee05eab01226475b7600731c0f614d161af74fca6663087391e544515b703ba3",
-    "classification": "site",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "1ed5987ebaef55addb543d3ce2ef4d292f5b30d42485c1892c93a84ab9073aa0"
-  },
-  {
-    "original": "agent-workspace/site-fiscal/config.example.js",
-    "package": "site-fiscal/config.example.js",
-    "bytes": 351,
-    "sha256": "01728efaf31dd7ee6fc9a3fc3b0b6ac5e81c0126da4329401b908822cf21cc4b",
-    "classification": "site",
-    "substitution": "",
-    "original_sha256": "01728efaf31dd7ee6fc9a3fc3b0b6ac5e81c0126da4329401b908822cf21cc4b"
-  },
-  {
-    "original": "agent-workspace/site-fiscal/config.js",
-    "package": "site-fiscal/config.js",
-    "bytes": 318,
-    "sha256": "3176f1da95a43ba83cbe5bcfebaedc629390eaeb4f6960f82030af3cd916122b",
-    "classification": "site-public-config",
-    "substitution": "",
-    "original_sha256": "3176f1da95a43ba83cbe5bcfebaedc629390eaeb4f6960f82030af3cd916122b"
-  },
-  {
-    "original": "agent-workspace/site-fiscal/index.html",
-    "package": "site-fiscal/index.html",
-    "bytes": 52305,
-    "sha256": "8616ea529d190b5969cbed2f4d66a6490ef6e1c9c0fe1c49e1a5dda99575a757",
-    "classification": "site",
-    "substitution": "Valores da nota de amostra 000.000 substituídos por exemplo fictício (000.000/10,00/5,00 etc.) | Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "3cf5aae49a3063cfdca09c4f08add633a9eea1b014867de0790febf6e68532c8"
-  },
-  {
-    "original": "agent-workspace/site-fiscal/vendor/LICENSE-supabase-js.txt",
-    "package": "site-fiscal/vendor/LICENSE-supabase-js.txt",
-    "bytes": 1065,
-    "sha256": "334dd6820e2eaeab2064e7c59001b810566728a28a41a7c1dbf69bbee17d0936",
-    "classification": "vendor",
-    "substitution": "",
-    "original_sha256": "334dd6820e2eaeab2064e7c59001b810566728a28a41a7c1dbf69bbee17d0936"
-  },
-  {
-    "original": "agent-workspace/site-fiscal/vendor/README.txt",
-    "package": "site-fiscal/vendor/README.txt",
-    "bytes": 438,
-    "sha256": "54856210ad10953e6e1670a2d3779e6b9b9a4533f2191cd93d44fbb09752f3fc",
-    "classification": "vendor",
-    "substitution": "",
-    "original_sha256": "54856210ad10953e6e1670a2d3779e6b9b9a4533f2191cd93d44fbb09752f3fc"
-  },
-  {
-    "original": "agent-workspace/site-fiscal/vendor/supabase-js-2.120.0.js",
-    "package": "site-fiscal/vendor/supabase-js-2.120.0.js",
-    "bytes": 222811,
-    "sha256": "41d8bb734a812c41b876a55beb410fe817b5f3910effa2c0cae5199efdd1e474",
-    "classification": "vendor",
-    "substitution": "",
-    "original_sha256": "41d8bb734a812c41b876a55beb410fe817b5f3910effa2c0cae5199efdd1e474"
-  },
-  {
-    "original": "src/daytrade_swingtrade/__init__.py",
-    "package": "src/daytrade_swingtrade/__init__.py",
-    "bytes": 366,
-    "sha256": "6c0bfdb4b0ecd6f7ff40f1bfb129c9beee7f6f17563ce212e8df2cc683ea1592",
-    "classification": "compatibility-shim",
-    "substitution": "",
-    "original_sha256": "6c0bfdb4b0ecd6f7ff40f1bfb129c9beee7f6f17563ce212e8df2cc683ea1592"
-  },
-  {
-    "original": "src/daytrade_swingtrade/credits.py",
-    "package": "src/daytrade_swingtrade/credits.py",
-    "bytes": 460,
-    "sha256": "2e2567aa92378599a10ad1b38a59155ecf7e7ef848bfd211b66633463c842c0b",
-    "classification": "compatibility-shim",
-    "substitution": "",
-    "original_sha256": "2e2567aa92378599a10ad1b38a59155ecf7e7ef848bfd211b66633463c842c0b"
-  },
-  {
-    "original": "src/fiscal/__init__.py",
-    "package": "src/fiscal/__init__.py",
-    "bytes": 719,
-    "sha256": "078ba0de87b2c21ed195345fe58d86456b087388a5bf912ddeba188f18c0149e",
-    "classification": "core-source",
-    "substitution": "",
-    "original_sha256": "078ba0de87b2c21ed195345fe58d86456b087388a5bf912ddeba188f18c0149e"
-  },
-  {
-    "original": "src/fiscal/credits.py",
-    "package": "src/fiscal/credits.py",
-    "bytes": 43666,
-    "sha256": "46f00a8c15ca80b7579d6c89707ceee59dfce458bde9d9589917e1acdbf63d42",
-    "classification": "core-source",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "8bde976432b7e02a6e3e2f5414b885ef1dfcce486413c9f1dd09c425fb82ffaf"
-  },
-  {
-    "original": "src/fiscal/fiscal.py",
-    "package": "src/fiscal/fiscal.py",
-    "bytes": 13782,
-    "sha256": "59784a8224be53288d6281068d93b379a58bef0c6609d3a6c24d33ab7218f704",
-    "classification": "core-source",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "4334a47c6e6769b6096bdb1cd4d53206fbd7ce0762b6c829c4af4ad9cd05af26"
-  },
-  {
-    "original": "(criado durante integração em 04/12/2026) src/fiscal/paths.py",
-    "package": "src/fiscal/paths.py",
-    "bytes": 359,
-    "sha256": "ecadbb79e8bdbb84038ff1e8ac64f8f24f4ffa52b424634ddac4b0314049c688",
-    "classification": "integration",
-    "substitution": "Novo arquivo necessário à independência do repositório ou publicação controlada.",
+    "bytes": 65756,
+    "sha256": "caddc4f7017050e8d11fc9d6bef138f635f3f21b681f82be0b188b918eac94ce",
+    "classification": "B",
+    "substitution": "A2.12/.19R/.57.3",
     "original_sha256": ""
   },
   {
-    "original": "src/robo_swing_trade_b3/fiscal.py",
-    "package": "src/robo_swing_trade_b3/fiscal.py",
-    "bytes": 459,
-    "sha256": "e266cfae389801762b7903027d317181d802135118b531e4e4bc5a8388c120dc",
-    "classification": "compatibility-shim",
-    "substitution": "",
-    "original_sha256": "e266cfae389801762b7903027d317181d802135118b531e4e4bc5a8388c120dc"
-  },
-  {
-    "original": "src/robo_swing_trade_b3/paths.py",
-    "package": "src/robo_swing_trade_b3/paths.py",
-    "bytes": 455,
-    "sha256": "9fcc093395e91133bbb67e35654ad5361be64c4122cd7c1d3a3118a55e3eeb1c",
-    "classification": "compatibility-dependency",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "12e48d643ed186529775c3294ebf621cf49a78a622cc954ce58959ae27d6feae"
-  },
-  {
-    "original": "tests/fixtures/creditos-2019.json",
-    "package": "tests/fixtures/creditos-2019.json",
-    "bytes": 3182,
-    "sha256": "0982d74850aa6f7f158f177a6fb002d7b7feecd312cad9e2db0991659650a237",
-    "classification": "test-fixture",
-    "substitution": "Fixture substituído por dados sintéticos em 05/12/2026; hash do conteúdo anterior não retido.",
+    "original": "docs/fiscal/BANCO.md",
+    "package": "docs/fiscal/BANCO.md",
+    "bytes": 34141,
+    "sha256": "41814e77465e39478fad6f5560419c1d1c200e4240ccc57ede72f6036cef6fb2",
+    "classification": "B",
+    "substitution": "A2.57.4.1",
     "original_sha256": ""
   },
   {
-    "original": "tests/test_apply_migrations.py",
-    "package": "tests/test_apply_migrations.py",
-    "bytes": 2531,
-    "sha256": "fe0f2d6180477c6bc0df2d4115dbf4ba74efc5c239b88d2ad2f34890d831479f",
-    "classification": "test",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "51cf4eb2902eba9fb1531a5a23d0c22738c0f354a3f54d9da5bdb874710a621a"
+    "original": "docs/fiscal/APLICACAO_HOMOLOGACAO.md",
+    "package": "docs/fiscal/APLICACAO_HOMOLOGACAO.md",
+    "bytes": 17473,
+    "sha256": "60f1ade854749c96099a7119fb4c9794b1918aa94624e3cbd8730cac3a70f4a4",
+    "classification": "B",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
   },
   {
-    "original": "tests/test_fiscal.py",
-    "package": "tests/test_fiscal.py",
-    "bytes": 6563,
-    "sha256": "100894d5e3b1e7c1137c82cd6fc40807b5de4c16e61ff3c488ca9d8f317e4114",
-    "classification": "test",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "37fec1750293b0b12c835ef0c8cf56fb2e9b5b6f4f4fafaeb5274356e23283bb"
+    "original": "docs/fiscal/ARQUITETURA.md",
+    "package": "docs/fiscal/ARQUITETURA.md",
+    "bytes": 20652,
+    "sha256": "f7df33ad0d9cf65fc6d56a15a57dd4c0e287ce7c4cc2896c12ec39f2d35b1266",
+    "classification": "B",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
   },
   {
-    "original": "tests/test_fiscal_backup.py",
-    "package": "tests/test_fiscal_backup.py",
-    "bytes": 7348,
-    "sha256": "dd5e8fec4b3770bc02b8d99b97fc58e87bb7209fe20073c39177dc445b3cd090",
-    "classification": "test",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "2a58dba1bd04fed7b91e6fa84a9627b02ecfd77851267a86f66976d8c374921a"
+    "original": "docs/fiscal/BACKUP_RESTAURACAO.md",
+    "package": "docs/fiscal/BACKUP_RESTAURACAO.md",
+    "bytes": 16641,
+    "sha256": "e74955ee7d56e8db033b45851c51c5d3a4ea57fff3521fcf61a11bde051a468d",
+    "classification": "B",
+    "substitution": "A2.57.4.1/.4.2/.4.4",
+    "original_sha256": ""
   },
   {
-    "original": "tests/test_fiscal_credits.py",
-    "package": "tests/test_fiscal_credits.py",
-    "bytes": 17201,
-    "sha256": "b048ae41aa4ffa1cd0f9f08d4c72ffbb39bf26b8dbda9165f2ae6c9a8ae94fa6",
-    "classification": "test",
-    "substitution": "Correção pré-publicação 05/12/2026: hash atualizado; original em original_sha256.",
-    "original_sha256": "1e6fad73ce138cba40e3ac9adc314c4865973f76676bf75fb5f2956ed2fded8e"
+    "original": "docs/fiscal/RPC_CREATE_NOTE.md",
+    "package": "docs/fiscal/RPC_CREATE_NOTE.md",
+    "bytes": 40159,
+    "sha256": "d657f4ed08a83f3be17238a9a11d574edff505b64b42dca918f0e48a00c193d8",
+    "classification": "B",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
   },
   {
-    "original": "tests/test_fiscal_migration.py",
-    "package": "tests/test_fiscal_migration.py",
-    "bytes": 2887,
-    "sha256": "cb9a28f8d800cb9620097874d953872b8dac7b402bbeb8155d0e35f4c83c824d",
-    "classification": "test",
-    "substitution": "",
-    "original_sha256": "e693c511f46989967993bee9d1356ad3d2dccd555a3704c3cb6293b78aed3fbe"
+    "original": "docs/fiscal/MIGRATION_06.md",
+    "package": "docs/fiscal/MIGRATION_06.md",
+    "bytes": 78893,
+    "sha256": "351e14cb153d56ef9e871e4864f35876c15a0b3c568abf155163f0dd9172c1df",
+    "classification": "B",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
+  },
+  {
+    "original": "docs/fiscal/SIDECAR_REMOTO.md",
+    "package": "docs/fiscal/SIDECAR_REMOTO.md",
+    "bytes": 10108,
+    "sha256": "297d684844979d2b34105176cf96d820eb60cdfb4f696fc791063e9de6c80c09",
+    "classification": "B",
+    "substitution": "A2.57.3/.4.1/.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "docs/fiscal/TESTE_MANUAL_BRIDGE.md",
+    "package": "docs/fiscal/TESTE_MANUAL_BRIDGE.md",
+    "bytes": 3099,
+    "sha256": "6d8b1c52e1bc5cc7f2fbe447c058a3be19f9a23c2831a6111bbc2c8cfa7264af",
+    "classification": "B",
+    "substitution": "A2.57.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "docs/fiscal/CHECKLIST_DASHBOARD.md",
+    "package": "docs/fiscal/CHECKLIST_DASHBOARD.md",
+    "bytes": 3005,
+    "sha256": "140ac891c817e968796910e05d64576115f834e3d77a8dd9621c66040faa2450",
+    "classification": "B",
+    "substitution": "A2.57.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "README.md",
+    "package": "README.md",
+    "bytes": 5687,
+    "sha256": "490dc286a1c20edcfb98d2ff29a33bb9edb53d8c68698f1f285601272c4fffbe",
+    "classification": "B",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/README.md",
+    "package": "fiscal/README.md",
+    "bytes": 3896,
+    "sha256": "9af8c0c330fd34b0325116239c92e5f4a6d70c3932c64244f114269ef236364a",
+    "classification": "B",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/diagnostics/notes_identity_duplicates.sql",
+    "package": "fiscal/supabase/diagnostics/notes_identity_duplicates.sql",
+    "bytes": 692,
+    "sha256": "2b335d348ed236f5f3242d9f97a60f763cdf146032ae2ca54d094b4c844f477c",
+    "classification": "B*",
+    "substitution": "A2.50",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_remoto.test.js",
+    "package": "tests/fiscal_remoto.test.js",
+    "bytes": 28336,
+    "sha256": "83c4ea2aeee9451ffc16b379cd89e58ba049aa4529130b01e3d92725c519dd85",
+    "classification": "C",
+    "substitution": "A2.57.3/.4.1/.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_backup_integrado.test.js",
+    "package": "tests/fiscal_backup_integrado.test.js",
+    "bytes": 16765,
+    "sha256": "6885f3144d46ea50dd1d88d6019deee1f71c3c4c7fba39dbaae971ac98ab40a2",
+    "classification": "C",
+    "substitution": "A2.57.3/.4.1/.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_backup_ciclo.test.js",
+    "package": "tests/fiscal_backup_ciclo.test.js",
+    "bytes": 18208,
+    "sha256": "55a46d9bfb2e21cf92bdd39a9b386fb0849d4b65377e8dae36850af1bb1e7a19",
+    "classification": "C",
+    "substitution": "A2.57.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_auth_v3_bridge.test.js",
+    "package": "tests/fiscal_auth_v3_bridge.test.js",
+    "bytes": 14867,
+    "sha256": "b6a78379302ed03f6dca29a9ce3ad3e30c6bc5bf106bc9eb9ec078f154200cfc",
+    "classification": "C",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_dry_run.test.js",
+    "package": "tests/fiscal_dry_run.test.js",
+    "bytes": 6448,
+    "sha256": "a48a1d4328275631896594741b82084c7bd33a6d190e94bd9b04748d03c51881",
+    "classification": "C",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_nota_v2.test.js",
+    "package": "tests/fiscal_nota_v2.test.js",
+    "bytes": 31625,
+    "sha256": "6f74f58a2e9dd3a1deb4006815c10b08e9e95bb6b0d866bc8ccdbc0320a6cdab",
+    "classification": "C",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_nota_rpc.test.js",
+    "package": "tests/fiscal_nota_rpc.test.js",
+    "bytes": 32960,
+    "sha256": "222d97b9f65248c7dd33d27933a33eb81e86c656e2f49405a1433a2f444b9479",
+    "classification": "C",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_auth_rpc_bridge.test.js",
+    "package": "tests/fiscal_auth_rpc_bridge.test.js",
+    "bytes": 32000,
+    "sha256": "79bd30cb96e449916bef3ce3b56998d3f9c89006cccb531d15c304533d2b6351",
+    "classification": "C",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_catalogs.test.js",
+    "package": "tests/fiscal_catalogs.test.js",
+    "bytes": 8794,
+    "sha256": "43d3fd059033ae1bf7435abd75266988293184112d4271ce02078bbcaf0746b5",
+    "classification": "C",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_nota_v3.test.js",
+    "package": "tests/fiscal_nota_v3.test.js",
+    "bytes": 30550,
+    "sha256": "c40cd47b1ad810a62c31b5189d10ffa44e05d50ce9d7401d221392cb2da55e40",
+    "classification": "C*",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_nota_v3_rpc.test.js",
+    "package": "tests/fiscal_nota_v3_rpc.test.js",
+    "bytes": 11227,
+    "sha256": "445bf809ce00fb574f261c413299f3b88732defe59380709a053b864366e3cb6",
+    "classification": "C*",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fiscal_nota_preparacao.test.js",
+    "package": "tests/fiscal_nota_preparacao.test.js",
+    "bytes": 13937,
+    "sha256": "5eab17cf539c6ff7375f0d11a652a787ce237f2d000b8bd00913718b1c6a3c5f",
+    "classification": "C*",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/fixtures/nota-v3-sintetica.js",
+    "package": "tests/fixtures/nota-v3-sintetica.js",
+    "bytes": 6098,
+    "sha256": "1ea899473177f440d72a088b03fbf3c3e945c22a2b0f854da05ff8583e2517c3",
+    "classification": "C*",
+    "substitution": "A2.57.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/test_a2_57_4_1.py",
+    "package": "tests/test_a2_57_4_1.py",
+    "bytes": 2005,
+    "sha256": "be5fbe1f8b71838b15634a8f0c1d83a2641e649e4e874102d3e3205681c1afb6",
+    "classification": "C",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/test_apply_migrations_runner.py",
+    "package": "tests/test_apply_migrations_runner.py",
+    "bytes": 72090,
+    "sha256": "231c61af00eab65cd7565bbb4b89f4bae97a17bd7b63261b27b125d4a3cf2c72",
+    "classification": "C",
+    "substitution": "A2.12/.19R",
+    "original_sha256": ""
+  },
+  {
+    "original": "tests/test_site_fiscal.py",
+    "package": "tests/test_site_fiscal.py",
+    "bytes": 15060,
+    "sha256": "377c57c7b02f644b7f0481e2fed90cd10fe6b318bdb432d705d844da036bd729",
+    "classification": "C",
+    "substitution": "A2.57.3/.4.1",
+    "original_sha256": ""
   },
   {
     "original": "tests/test_fiscal_schema.py",
     "package": "tests/test_fiscal_schema.py",
-    "bytes": 13501,
-    "sha256": "9840f3064cbf2064659543814895f0524298ef21f5ab488ca97162086c675609",
-    "classification": "test",
-    "substitution": "",
-    "original_sha256": "3cb900b12adc98984af9e922952c0a0890987699aac689eba3403943d8dccbce"
+    "bytes": 17147,
+    "sha256": "f2e41de44049bd5c9122e146a15899a75a03533d55b146f54ade1a7c3f811c95",
+    "classification": "C",
+    "substitution": "A2.50/.52",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/fiscal_11_server_protections_test.sql",
+    "package": "fiscal/supabase/tests/fiscal_11_server_protections_test.sql",
+    "bytes": 39321,
+    "sha256": "d0b6167fcc45625c919f26e5f6cbebdffb989979e9dbeb24d4a19be80e8e7a78",
+    "classification": "C",
+    "substitution": "A2.57.3/.4.1",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/fiscal_08_client_line_id_test.sql",
+    "package": "fiscal/supabase/tests/fiscal_08_client_line_id_test.sql",
+    "bytes": 25159,
+    "sha256": "86be4bfb07666985b4d9d2cc5d1bfa73e0a03dec56de0b2d94458458dedb64e8",
+    "classification": "C",
+    "substitution": "A2.19R",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/fiscal_08_a16_additional_test.sql",
+    "package": "fiscal/supabase/tests/fiscal_08_a16_additional_test.sql",
+    "bytes": 20388,
+    "sha256": "47cd8847014e375a025c439f9f60cec122b16641dfdfc9e641b10672999d63ba",
+    "classification": "C",
+    "substitution": "A2.19R",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/fiscal_08_a16_concurrency.py",
+    "package": "fiscal/supabase/tests/fiscal_08_a16_concurrency.py",
+    "bytes": 13560,
+    "sha256": "1584fa04c494016a55dfd9dc1309ae119ca3932b760deb7a23c851b010b1f3b2",
+    "classification": "C",
+    "substitution": "A2.19R",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/fiscal_08_p23_noop_correction_test.sql",
+    "package": "fiscal/supabase/tests/fiscal_08_p23_noop_correction_test.sql",
+    "bytes": 60070,
+    "sha256": "e5bb6c0067df72bbc2719fa9454381d9167c4f35b5c61a804654bb473c1e40cc",
+    "classification": "C",
+    "substitution": "A2.19R",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/fiscal_09_avista_v3_test.sql",
+    "package": "fiscal/supabase/tests/fiscal_09_avista_v3_test.sql",
+    "bytes": 32987,
+    "sha256": "6eb718c4611bf0def82a4e13bd6ca2889fbb1cbd31555fe7ac817fd2acbe24ab",
+    "classification": "C*",
+    "substitution": "A2.46/.50",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/fiscal_10_integrity_hardening_test.sql",
+    "package": "fiscal/supabase/tests/fiscal_10_integrity_hardening_test.sql",
+    "bytes": 21438,
+    "sha256": "c138a4a58f8c9bdb005e7c506c023bbbbec16145b83a14120d1585df5aef49ad",
+    "classification": "C*",
+    "substitution": "A2.50/.52",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/fiscal_10_v3_concurrency.py",
+    "package": "fiscal/supabase/tests/fiscal_10_v3_concurrency.py",
+    "bytes": 8855,
+    "sha256": "2c28f9c9515a65c0af6b776ef48a2ef2f69f119ee37a099a1dade649c196be17",
+    "classification": "C*",
+    "substitution": "A2.52",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/00_apply_sequence.sql",
+    "package": "fiscal/supabase/tests/a2_57/00_apply_sequence.sql",
+    "bytes": 954,
+    "sha256": "183b80bce21928f0bbe5b5694c8417cf09328498a6c2371b34685b0916df8461",
+    "classification": "C",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/20_concurrency.py",
+    "package": "fiscal/supabase/tests/a2_57/20_concurrency.py",
+    "bytes": 10114,
+    "sha256": "b0c29fe73afadbd35954f6e630cf550bad7e200c2d5c18114705a3ff392a923f",
+    "classification": "C",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/README.md",
+    "package": "fiscal/supabase/tests/a2_57/README.md",
+    "bytes": 3464,
+    "sha256": "72cf4ecddce6ab9293b8e8cb0c0d34808c860c68bc09c1dfd5c03ee353a99dd3",
+    "classification": "C",
+    "substitution": "A2.57.3/.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/10_server_protections.log",
+    "package": "fiscal/supabase/tests/a2_57/10_server_protections.log",
+    "bytes": 889,
+    "sha256": "92a0cc6cc6ddb8b78ed7a93077c73d6a85f3106fe13b11c95ef3ae3420c215b5",
+    "classification": "C",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/11_concurrency.log",
+    "package": "fiscal/supabase/tests/a2_57/11_concurrency.log",
+    "bytes": 151,
+    "sha256": "07b979b8fd21509230880856619539d9869a46d7bc1b9563c6d2854381b2e3ef",
+    "classification": "C",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/12_legacy_09.log",
+    "package": "fiscal/supabase/tests/a2_57/12_legacy_09.log",
+    "bytes": 7353,
+    "sha256": "3b073415230200bf3c8c0a7a9a503e42c2b883ddc4de963fd7584e5b83be5698",
+    "classification": "C",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/13_legacy_10.log",
+    "package": "fiscal/supabase/tests/a2_57/13_legacy_10.log",
+    "bytes": 5866,
+    "sha256": "3432fd669531348fadeab76b82d8136c8465b6a590f34474e34f8c772e466614",
+    "classification": "C",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/14_a25741_server_protections.log",
+    "package": "fiscal/supabase/tests/a2_57/14_a25741_server_protections.log",
+    "bytes": 927,
+    "sha256": "f8c154c68d6b4a5a21e2cd0f1a7d9f882f7e763efb74465a167b5282bb37f373",
+    "classification": "C",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/15_a25741_concurrency.log",
+    "package": "fiscal/supabase/tests/a2_57/15_a25741_concurrency.log",
+    "bytes": 151,
+    "sha256": "07b979b8fd21509230880856619539d9869a46d7bc1b9563c6d2854381b2e3ef",
+    "classification": "C",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/16_a25742_server_protections.log",
+    "package": "fiscal/supabase/tests/a2_57/16_a25742_server_protections.log",
+    "bytes": 926,
+    "sha256": "5f753284510458f9d8eec7be5e51f6e6d3901d8d5494b88398cc48f39ca942ee",
+    "classification": "C",
+    "substitution": "A2.57.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/17_a25742_concurrency.log",
+    "package": "fiscal/supabase/tests/a2_57/17_a25742_concurrency.log",
+    "bytes": 151,
+    "sha256": "07b979b8fd21509230880856619539d9869a46d7bc1b9563c6d2854381b2e3ef",
+    "classification": "C",
+    "substitution": "A2.57.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/90_relatorio_a2_57_3.md",
+    "package": "fiscal/supabase/tests/a2_57/90_relatorio_a2_57_3.md",
+    "bytes": 14208,
+    "sha256": "61c427aceda41676fc62330a8c20218cde13c07b8ff05da551f7aaf6a01a0efe",
+    "classification": "C",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/91_revisao_independente.md",
+    "package": "fiscal/supabase/tests/a2_57/91_revisao_independente.md",
+    "bytes": 5222,
+    "sha256": "512b984f6e1b1b55e5a18992ab61023beae2d21f4fdc3e110b67f11c0f9a7a8c",
+    "classification": "C",
+    "substitution": "A2.57.3",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/92_relatorio_a2_57_4_1.md",
+    "package": "fiscal/supabase/tests/a2_57/92_relatorio_a2_57_4_1.md",
+    "bytes": 12769,
+    "sha256": "c1faefa48cc8340363226a9a42449c554ed4e6b5719aaae5878fb527f979c905",
+    "classification": "C",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/93_revisao_independente_a2_57_4_1.md",
+    "package": "fiscal/supabase/tests/a2_57/93_revisao_independente_a2_57_4_1.md",
+    "bytes": 7947,
+    "sha256": "68d42b2da97e851c12725fbc4a7a27eb3a8d170dfa85133da4ce8eed8b38f34d",
+    "classification": "C",
+    "substitution": "A2.57.4.1",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/94_relatorio_a2_57_4_2.md",
+    "package": "fiscal/supabase/tests/a2_57/94_relatorio_a2_57_4_2.md",
+    "bytes": 10735,
+    "sha256": "f237632a69c8743047101c869fb6b9c6ce329c824fadc3f4fac14b7dd78e6bf5",
+    "classification": "C",
+    "substitution": "A2.57.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "fiscal/supabase/tests/a2_57/95_revisao_independente_a2_57_4_2.md",
+    "package": "fiscal/supabase/tests/a2_57/95_revisao_independente_a2_57_4_2.md",
+    "bytes": 4161,
+    "sha256": "352715095bdc9d2a21ed78f4dd1b836becff0c40f697e700e0117da9ff96861d",
+    "classification": "C",
+    "substitution": "A2.57.4.2",
+    "original_sha256": ""
+  },
+  {
+    "original": "MANIFESTO.md",
+    "package": "MANIFESTO.md",
+    "bytes": 12665,
+    "sha256": "914dc39b5783a15ed668f0dfa40ad183ecdff1091417b77ceb023d37307e8a93",
+    "classification": "controle",
+    "substitution": "Manifesto reconciliado A2.57.4.4",
+    "original_sha256": ""
   }
 ]

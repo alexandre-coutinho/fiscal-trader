@@ -1,0 +1,231 @@
+BEGIN
+INSERT 0 0
+INSERT 0 1
+INSERT 0 1
+INSERT 0 2
+INSERT 0 2
+INSERT 0 3
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-00000000000a
+(1 row)
+
+                                 set_config                                 
+----------------------------------------------------------------------------
+ {"sub" : "00000000-0000-0000-0000-00000000000a", "role" : "authenticated"}
+(1 row)
+
+SET
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:125: NOTICE:  OK: T01 view de conflitos existe
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:127: NOTICE:  OK: T01 view de conflitos vazia
+psql:/work/fiscal_10_test.sql:131: NOTICE:  OK: T01 components_sha256 existe
+ check 
+-------
+ 
+(1 row)
+
+ expect_error 
+psql:/work/fiscal_10_test.sql:133: NOTICE:  OK: T01 update de raw em import_row aceita (22023): Linha de importacao aceita e imutavel; use nova revisao.
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+psql:/work/fiscal_10_test.sql:135: NOTICE:  OK: T01 delete de import_row aceita (22023): Linha de importacao aceita nao pode ser excluida.
+(1 row)
+
+psql:/work/fiscal_10_test.sql:138: NOTICE:  OK: T01 linha pendente preservada
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:145: NOTICE:  OK: T02 chave desconhecida em p_costs (P0001): p_costs tem chave desconhecida.
+ expect_error 
+--------------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:148: NOTICE:  OK: T02 chave desconhecida em p_irrf (P0001): p_irrf tem chave desconhecida.
+psql:/work/fiscal_10_test.sql:151: NOTICE:  OK: T02 chave desconhecida em p_irrf_groups (P0001): p_irrf_groups tem chave desconhecida.
+psql:/work/fiscal_10_test.sql:154: NOTICE:  OK: T02 chave desconhecida em p_documents (P0001): p_documents tem chave desconhecida.
+psql:/work/fiscal_10_test.sql:157: NOTICE:  OK: T02 chave desconhecida em p_position_groups (P0001): p_position_groups tem chave desconhecida.
+psql:/work/fiscal_10_test.sql:160: NOTICE:  OK: T02 chave desconhecida em p_custody_transfers (P0001): p_custody_transfers tem chave desconhecida.
+psql:/work/fiscal_10_test.sql:163: NOTICE:  OK: T02 chave desconhecida em p_allocations (P0001): p_allocations tem chave desconhecida.
+psql:/work/fiscal_10_test.sql:171: NOTICE:  OK: T03 p_costs acima do limite (P0001): Colecao v3 excede o limite de itens.
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:181: NOTICE:  OK: T04 tres casas no summary (P0001): Valor monetario v3 com mais de duas casas decimais.
+psql:/work/fiscal_10_test.sql:188: NOTICE:  OK: T04 quantidade x preco divergente (P0001): gross_value da linha v3 difere de quantidade x preco.
+ expect_error 
+--------------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:197: NOTICE:  OK: T04 total_sales divergente (P0001): Somas das linhas v3 divergem dos totais de compras/vendas/bruto.
+ expect_error 
+--------------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:218: NOTICE:  OK: T05 mover IRRF para outra nota (42501): permission denied for table note_irrf
+ expect_error 
+--------------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:221: NOTICE:  OK: T05 identificado sem valor documental (42501): permission denied for table note_irrf
+psql:/work/fiscal_10_test.sql:224: NOTICE:  OK: T05 presente_sem_valor com valor (42501): permission denied for table note_irrf
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+psql:/work/fiscal_10_test.sql:242: NOTICE:  OK: T06 review de outro item (42501): permission denied for table note_cost_items
+--------------
+ 
+(1 row)
+
+ expect_deferred 
+psql:/work/fiscal_10_test.sql:260: NOTICE:  OK: T07 custo da perna divergente (P0001): Transferencia c256697f-8a86-4c56-a6f7-0a4975edd1ec: pernas nao carregam o custo transportado do cabecalho.
+-----------------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:267: NOTICE:  OK: T08 subtotal incluir (42501): permission denied for table note_cost_items
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+psql:/work/fiscal_10_test.sql:283: NOTICE:  OK: T09 nota raiz reutiliza linhagem (22023): Nota raiz nao pode informar note_lineage_id; use null para herdar o proprio id.
+--------------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:298: NOTICE:  OK: T10 import_row do mesmo documento aceito
+ check 
+-------
+ 
+(1 row)
+
+SET CONSTRAINTS
+ expect_deferred 
+-----------------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:302: NOTICE:  OK: T10 import_row de outro documento (42501): permission denied for table note_cost_items
+SET CONSTRAINTS
+ expect_deferred 
+-----------------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:316: NOTICE:  OK: T10 evidencia nao vinculada (22023): evidence_document_id nao esta vinculado a nota.
+SET CONSTRAINTS
+ check 
+psql:/work/fiscal_10_test.sql:328: NOTICE:  OK: T11 primeiro envio criado
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:331: NOTICE:  OK: T11 components_sha256 persistido
+ check 
+-------
+ 
+(1 row)
+
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:338: NOTICE:  OK: T11 replay identico
+psql:/work/fiscal_10_test.sql:344: NOTICE:  OK: T11 componentes divergentes (P0001): Conflito: nota ja existe com componentes diferentes.
+ expect_error 
+--------------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:356: NOTICE:  OK: T12 RLS nas tabelas novas
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_10_test.sql:360: NOTICE:  OK: T12 sem policy anon
+ check 
+psql:/work/fiscal_10_test.sql:363: NOTICE:  OK: todos os testes 10 executados
+-------
+ 
+(1 row)
+
+== FIM DOS TESTES 10 ==
+ check 
+-------
+ 
+(1 row)
+
+ROLLBACK

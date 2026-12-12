@@ -1,0 +1,359 @@
+BEGIN
+INSERT 0 0
+INSERT 0 1
+INSERT 0 2
+INSERT 0 1
+INSERT 0 1
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+SET
+== T01 Estrutura, colunas e RLS ==
+ check 
+-------
+ 
+(1 row)
+
+ check 
+-------
+ 
+(1 row)
+
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:233: NOTICE:  OK: T01 position_groups existe
+psql:/work/fiscal_09_test.sql:234: NOTICE:  OK: T01 note_cost_items existe
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:235: NOTICE:  OK: T01 note_irrf existe
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:236: NOTICE:  OK: T01 note_documents existe
+psql:/work/fiscal_09_test.sql:237: NOTICE:  OK: T01 custody_transfers existe
+psql:/work/fiscal_09_test.sql:243: NOTICE:  OK: T01 trades.modality aceita NULL
+ check 
+-------
+ 
+(1 row)
+
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:249: NOTICE:  OK: T01 trades.executed_at aceita NULL
+psql:/work/fiscal_09_test.sql:256: NOTICE:  OK: T01 notes_identity_uq inclui account_id
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:265: NOTICE:  OK: T01 RLS habilitada nas tabelas novas
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:270: NOTICE:  OK: T01 nenhuma politica para anon
+ check 
+-------
+ 
+(1 row)
+
+== T02 RPC v2 preservada ==
+psql:/work/fiscal_09_test.sql:295: NOTICE:  OK: T02 v2 criada
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:302: NOTICE:  OK: T02 v2 preserva modality, tax_modality pendente e execucao legada
+ check 
+-------
+ 
+(1 row)
+
+== T03 RPC v3 basica ==
+ check 
+psql:/work/fiscal_09_test.sql:315: NOTICE:  OK: T03 v3 criada
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:323: NOTICE:  OK: T03 v3 persiste nao_classificado sem inventar modality/hora
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:328: NOTICE:  OK: T03 nao_classificado fora do conjunto taxavel
+ check 
+-------
+ 
+(1 row)
+
+UPDATE 1
+ check 
+psql:/work/fiscal_09_test.sql:336: NOTICE:  OK: T03 revisao de tax_modality nao sobrescreve modality
+-------
+ 
+(1 row)
+
+ check 
+-------
+ 
+(1 row)
+psql:/work/fiscal_09_test.sql:341: NOTICE:  OK: T03 tax_modality classificada entra no conjunto taxavel
+
+== T04 Allowlist e conta ==
+psql:/work/fiscal_09_test.sql:355: NOTICE:  OK: T04 allowlist v3 (P0001): Conteudo v3 tem chave desconhecida ou ausente.
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+psql:/work/fiscal_09_test.sql:366: NOTICE:  OK: T04 conta de outro proprietario (22023): Conta nao existe para esta corretora/operador.
+--------------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:370: NOTICE:  OK: T04 nota direta sem conta (22023): Conta e obrigatoria para persistir nota com operacoes.
+ expect_error 
+--------------
+ 
+(1 row)
+
+ expect_error 
+psql:/work/fiscal_09_test.sql:387: NOTICE:  OK: T04 trade com conta divergente da nota (P0001): Conta da linha v3 nao confere com a nota.
+--------------
+ 
+(1 row)
+
+== T05 Sinais, conferencia e hora ==
+ check 
+psql:/work/fiscal_09_test.sql:406: NOTICE:  OK: T05 total_net e total_conference independentes
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:411: NOTICE:  OK: T05 hora extraida preservada
+ check 
+-------
+ 
+(1 row)
+
+ expect_error 
+psql:/work/fiscal_09_test.sql:421: NOTICE:  OK: T05 compra com direction C (P0001): compra v3 exige direction D.
+--------------
+ 
+(1 row)
+
+== T06 IRRF ==
+psql:/work/fiscal_09_test.sql:459: NOTICE:  OK: T06 secao IRRF presente
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:464: NOTICE:  OK: T06 ocorrencia de IRRF preservada
+ check 
+-------
+ 
+(1 row)
+
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:469: NOTICE:  OK: T06 ocorrencia agrupada
+UPDATE 1
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:487: NOTICE:  OK: T06 revisao do estado da secao IRRF permitida
+ expect_deferred_error 
+psql:/work/fiscal_09_test.sql:502: NOTICE:  OK: T06 secao ausente com ocorrencia (P0001): IRRF: secao ausente nao pode ter ocorrencias.
+-----------------------
+ 
+(1 row)
+
+ expect_deferred_error 
+psql:/work/fiscal_09_test.sql:512: NOTICE:  OK: T06 secao presente sem ocorrencia (P0001): IRRF: secao presente exige ao menos uma ocorrencia.
+-----------------------
+ 
+(1 row)
+
+SET CONSTRAINTS
+== T07 Custos e rateios ==
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:528: NOTICE:  OK: T07 item financeiro preservado
+psql:/work/fiscal_09_test.sql:535: NOTICE:  OK: T07 item nao classificado mantem tax pendente
+ check 
+-------
+ 
+(1 row)
+
+RESET
+DO
+ expect_error 
+--------------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:555: NOTICE:  OK: T07 item original nao pode ser reescrito (P0001): Item de custo original e imutavel; use revisao/alocacao.
+INSERT 0 1
+psql:/work/fiscal_09_test.sql:569: NOTICE:  OK: T07 rateio financeiro manual confirmado
+SET CONSTRAINTS
+ check 
+-------
+ 
+(1 row)
+
+ expect_deferred_error 
+-----------------------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:575: NOTICE:  OK: T07 rateio financeiro acima do elegivel (P0001): Rateio finance excede o valor elegivel do item fee-t06.
+ expect_deferred_error 
+-----------------------
+ 
+(1 row)
+psql:/work/fiscal_09_test.sql:581: NOTICE:  OK: T07 rateio fiscal sem validacao (P0001): Rateio fiscal excede o valor elegivel do item fee-t06.
+
+SET CONSTRAINTS
+SET
+== T08 Linhagem ==
+psql:/work/fiscal_09_test.sql:616: NOTICE:  OK: T08 correcao gera versao 2
+ check 
+-------
+ 
+(1 row)
+
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:621: NOTICE:  OK: T08 versao anterior substituida
+psql:/work/fiscal_09_test.sql:627: NOTICE:  OK: T08 note_lineage_id preservado
+ check 
+-------
+ 
+(1 row)
+
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:634: NOTICE:  OK: T08 client_line_id novo e line_lineage_id preservado
+ check 
+-------
+ 
+(1 row)
+
+== T09 Documentos, grupos e transferencia ==
+psql:/work/fiscal_09_test.sql:640: NOTICE:  OK: T08 supersedes_line_id registrado
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:700: NOTICE:  OK: T09 vinculo documental automatico da importacao
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:707: NOTICE:  OK: T09 grupo aberto
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:712: NOTICE:  OK: T09 operacao vinculada ao grupo
+psql:/work/fiscal_09_test.sql:718: NOTICE:  OK: T09 pernas pareadas e soma zero
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:725: NOTICE:  OK: T09 custo transportado e tarifa separados
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:733: NOTICE:  OK: T09 custo transportado pendente preservado
+ check 
+-------
+ 
+(1 row)
+
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:741: NOTICE:  OK: T09 pernas sem custo quando o custo esta pendente
+ check 
+psql:/work/fiscal_09_test.sql:748: NOTICE:  OK: T09 rateio persistido pela RPC v3
+-------
+ 
+(1 row)
+
+== T10 Isolamento por proprietario ==
+psql:/work/fiscal_09_test.sql:759: NOTICE:  OK: T10 B nao le notas de A
+RESET
+psql:/work/fiscal_09_test.sql:760: NOTICE:  OK: T10 B nao le custos de A
+SET
+ check 
+-------
+ 
+(1 row)
+
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:761: NOTICE:  OK: T10 B nao le trades taxaveis de A
+ check 
+-------
+ 
+(1 row)
+
+ expect_error 
+--------------
+ 
+(1 row)
+
+== FIM DOS TESTES ==
+ check 
+-------
+ 
+(1 row)
+
+psql:/work/fiscal_09_test.sql:767: NOTICE:  OK: T10 B nao insere custo em nota de A (42501): permission denied for table note_cost_items
+psql:/work/fiscal_09_test.sql:770: NOTICE:  OK: todos os testes executados
+ROLLBACK

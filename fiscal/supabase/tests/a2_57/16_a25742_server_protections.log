@@ -1,0 +1,78 @@
+Pager usage is off.
+BEGIN
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-0000000000d1
+(1 row)
+
+INSERT 0 1
+INSERT 0 2
+INSERT 0 2
+INSERT 0 20
+INSERT 0 1
+CREATE TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+ flush_deferred 
+----------------
+ 
+(1 row)
+
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-0000000000d1
+(1 row)
+
+SET
+ rls_owner_d1 
+--------------
+            1
+(1 row)
+
+ rls_sem_nota_d2 
+-----------------
+               1
+(1 row)
+
+ set_config 
+------------
+ on
+(1 row)
+
+DO
+ set_config 
+------------
+ 
+(1 row)
+
+RESET
+psql:/work/fiscal_11_test_a25742.sql:783: NOTICE:  OK: cliente sem UPDATE em components_sha256
+DO
+A2.57.3: todos os testes da Migration 11 passaram
+ROLLBACK

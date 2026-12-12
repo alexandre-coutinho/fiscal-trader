@@ -8,6 +8,8 @@
 - **Base:** migrations 01–05 já aplicadas em 21/11/2026 (ledger com checksum 5/5), auditoria e especificação de 04/12/2026 (`especificacoes/entrada-manual-supabase-04dez2026.md`).
 - **Revisão independente:** rev1 aprovada com ressalvas (§13); **revisão 2 APROVADA** pelo Reviewer em 04/12/2026 (§15).
 
+> **Nota A2.13 (estado atualizado na A2.57.4.1):** este documento permanece histórico da Migration 06. A **Migration 08** (`20261207180000_fiscal_08_client_line_id.sql`) foi **aplicada em 09/12/2026 (A2.19R)** no projeto remoto; naquela etapa o ledger tinha 01-08. As Migrations 09 e 10 foram aplicadas posteriormente e o ledger atual tem **01-10**; a 11 permanece local. O runner mudou na A2.12 e hoje exige modo explícito, `--checksum`, `--region` e, para `--apply`, `--confirm-target`; consulte `docs/fiscal/BANCO.md`.
+
 ---
 
 ## 0. Resumo executivo
@@ -1313,19 +1315,17 @@ PDF/imagem, nome, CPF, endereço, número de conta, senha e documento pessoal. O
 
 ### 10.2 Comando (somente após aprovação)
 
+> **Comando histórico.** Este bloco registra o fluxo antigo da 06 (runner que aplicava pendentes e rodava `--verify` amplo). Ele **não é mais o CLI atual**: desde a A2.12 o runner exige `--dry-run` ou `--apply`, seleção por `--only`/`--all-pending`, `--checksum` completo, `--region` e, para `--apply`, `--confirm-target`. A simulação da 08 era válida na etapa histórica A2.13 e foi superada pelas A2.18/A2.19R; a 08 já está aplicada.
+
 ```bash
-# 1. copiar o SQL aprovado para a pasta que o runner lê
+# histórico (não executar com o runner atual)
 cp docs/fiscal/evidencias/migration-06-rev2-04dez2026/fiscal_06_notes.sql \
    fiscal/supabase/migrations/20261204150000_fiscal_06_notes.sql
-
-# 2. aplicar pelo runner oficial, com verificação
-python fiscal/scripts/apply_migrations.py \
-  --env fiscal/.env.local \
-  --ref nvdijjpgbuzacnnjqxbo \
-  --verify
+python fiscal/scripts/apply_migrations.py --env fiscal/.env.local \
+  --ref nvdijjpgbuzacnnjqxbo --verify
 ```
 
-O runner calcula o SHA-256, aplica em transação, registra em `fiscal.schema_migrations` e, com `--verify`, reconta tabelas/RLS/políticas/triggers e roda os testes de RLS simulados. Ele **não** substitui a verificação read-only posterior.
+O runner atual calcula o SHA-256, aplica DDL + ledger na mesma transação, usa advisory lock e verifica estruturalmente a 08 quando ela é a migration aplicada. O `--verify` atual é read-only e específico da 08; não substitui a verificação read-only posterior.
 
 ### 10.3 Verificação posterior (somente leitura)
 

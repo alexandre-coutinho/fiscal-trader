@@ -41,14 +41,14 @@ Backup criptografado independente ◄───┘
 | Ambiente | Banco | Uso | Situação |
 |---|---|---|---|
 | Local | sem Supabase; domínio em Python + persistência local | desenvolvimento e testes | disponível hoje, sem PostgreSQL |
-| Homologação | projeto Supabase `nvdijjpgbuzacnnjqxbo` | migrations, RLS, carga fictícia | migrations aplicadas em 21/11/2026; ver `APLICACAO_HOMOLOGACAO.md` |
+| Homologação | projeto Supabase `nvdijjpgbuzacnnjqxbo` | migrations, RLS, carga fictícia | migrations 01-10 aplicadas; Migration 08 em 09/12/2026 (A2.19R); 09/10 no ledger remoto; 11 local; ver `APLICACAO_HOMOLOGACAO.md` e `BANCO.md` |
 | Produção | projeto Supabase do módulo | dados reais do operador | depende de homologação e autorização |
 
 Enquanto não houver projeto remoto, o desenvolvimento roda localmente com o motor determinístico e um repositório local. O adaptador PostgreSQL será escrito e testado quando existir ambiente; não se declara homologado antes disso.
 
 ## 4. Modelo de dados
 
-Schema `fiscal`. Todas as tabelas de dados do operador têm `owner_id uuid not null default auth.uid()`, RLS habilitada e nenhuma política para `anon`. São **21 tabelas de negócio**: 5 de referência e 16 de dados do operador, incluindo `notes`; o runner mantém ainda a tabela técnica `schema_migrations`.
+Schema `fiscal`. Todas as tabelas de dados do operador têm `owner_id uuid not null default auth.uid()`, RLS habilitada e nenhuma política para `anon`. São **29 tabelas de negócio**: 5 de referência e 24 de dados do operador, incluindo `notes`; o runner mantém ainda a tabela técnica `schema_migrations`.
 
 ### 4.1 Referência (leitura para autenticados, escrita só por migration)
 
@@ -75,14 +75,20 @@ Schema `fiscal`. Todas as tabelas de dados do operador têm `owner_id uuid not n
 |---|---|
 | `trades` | execução real: ativo, lado, data/hora, quantidade, preço, bruto, custos, IRRF, modalidade, documento de origem, identificação da execução |
 | `corporate_actions` | split, grupamento, bonificação, dividendo, JCP |
-| `position_adjustments` | transferência, ajuste de quantidade ou de custo, com motivo e documento |
-| `notes` | nota de corretagem digitada, conteúdo validado, hash, versão e vínculo transacional com as operações (`trades`) |
+| `position_adjustments` | transferência, ajuste de quantidade ou de custo, com motivo e documento; pernas de transferência têm `transfer_id`, `leg_role` e `cost_status` |
+| `notes` | nota de corretagem digitada, conteúdo validado, hash de conteúdo/componentes, versão, linhagem e vínculo transacional com as operações (`trades`) |
+| `position_groups` | campanha operacional Swing: conta, instrumento, mercado, lote, estratégia, ciclo de vida; não guarda quantidade, custo ou saldo |
+| `custody_transfers` | transferência de custódia: origem, destino, quantidade, custo transportado, referência de tarifa e status |
 
 Regras:
 
 - `trades` representa **execução efetivamente realizada**. Preço de sinal não é preço de execução.
 - Execução parcial é uma linha; a ordem não é armazenada como se fosse execução.
-- `modality` é `comum` ou `day_trade`, declarada na importação e conferida pelo motor.
+- `modality` é o valor legado/original (`comum` ou `day_trade`, ou nulo); `tax_modality` é a classificação fiscal corrente (`comum`, `day_trade` ou `nao_classificado`). A v2 continua usando `modality`; a v3 usa `tax_modality`.
+- Na v3, `components_sha256` representa o estado persistido de custos/IRRF/documentos/grupos/transferências/rateios, validado por triggers adiáveis; `components_payload_sha256` é o fingerprint do payload para replay. `parent_key` é resolvido antes do INSERT. A RPC v3 é `SECURITY DEFINER` com `search_path=''` e escrita de componentes reservada a ela. A partir da A2.54, os triggers de componente apenas enfileiram `(transaction_id, note_id)` em `fiscal_internal.v3_hash_pending`; a validação integral ocorre uma vez por nota no commit, eliminando as `3N+2` reconstruções repetidas. Os índices por `note_id` em `note_irrf`, `note_cost_allocations`, `position_groups` e `note_irrf_groups` mantêm a validação multi-nota aproximadamente linear; o INSERT da RPC ainda é superlinear (P3, fora do P2-01). O limite operacional da primeira versão é `MAX_COMPONENTES_POR_NOTA = 1000` (soma de todos os componentes do hash, não operações nem apenas custos); a A2.57.3 implementou esse total no caminho de gravação da RPC e no estado persistido.
+- A linhagem de notas é canônica em todos os caminhos: nota sem `supersedes_id` recebe o próprio `id`; toda substituta herda o `note_lineage_id` da raiz da cadeia. `note_lineage_id` é `NOT NULL`, uma raiz não pode reutilizar a linhagem de outra e cabeçalho/coluna precisam coincidir. O backfill da Migration 09 valida autorreferência, ciclos, referências, ramificações, versões e linhagens preexistentes antes de atualizar, preservando `updated_at` e auditoria.
+- Notas com `account_id NULL` são legado explícito: continuam atualizáveis em `irrf_section_status`, não recebem conta automática e não podem ser contornadas por uma nota nova com conta preenchida e demais campos de identidade iguais. Contas explicitamente distintas do mesmo proprietário continuam permitidas.
+- `taxable_trades` representa apenas a versão vigente de cada cadeia e exclui notas substituídas ou com sucessora. UPDATE de trade não pode reescrever linhagem, supersessão ou autoria de revisão; a correção é uma nova versão.
 - `execution_ref` unique por conta e proprietário evita importar o mesmo negócio duas vezes.
 - Posição e preço médio são **calculados** a partir de trades, eventos corporativos e ajustes; não há campo de posição editável.
 
@@ -91,8 +97,14 @@ Regras:
 | Tabela | Conteúdo |
 |---|---|
 | `documents` | arquivo, tipo, período, `sha256`, tamanho, status, caminho no Storage |
-| `document_imports` | execução do parser: versão, status, linhas lidas/aceitas/rejeitadas, relatório |
-| `import_rows` | linha extraída, normalizada, com status de revisão manual |
+| `document_imports` | execução do parser: versão, configuração, status, linhas lidas/aceitas/rejeitadas, relatório; tentativas append-only |
+| `import_rows` | linha extraída, normalizada, com status de revisão manual; linha aceita é imutável |
+| `note_documents` | vínculo N:N entre nota e documento, com papel `original`, `retificador` ou `complementar` e importação de origem do vínculo |
+| `note_cost_items` | item de custo documental: folha, subtotal ou não classificado; valor original, leitura e classificações financeira/fiscal independentes |
+| `note_cost_item_reviews` | revisão append-only das classificações de custo, com origem, responsável, justificativa e referências |
+| `note_cost_allocations` | rateio manual por finalidade `finance` ou `fiscal`, com soma controlada e rastreabilidade |
+| `note_irrf` | ocorrência documental de IRRF, valores nullable, estado de leitura, tratamento do líquido e vínculo opcional com operação |
+| `note_irrf_groups` | agrupamento lógico de ocorrências de IRRF da mesma nota, confirmado por revisão humana |
 
 Fluxo obrigatório: arquivo → hash e detecção de duplicidade → parser → linhas em área de revisão → conferência do operador → confirmação → `trades`. Parser sem erro não confirma dado. Duplicidade é recusada por `sha256` e por `execution_ref`.
 
@@ -164,6 +176,14 @@ Regras:
 
 Exclusão de dado fiscal não é operação de interface: correção é movimento, estado ou documento substituto. A única exclusão permitida é a de linha de revisão ainda não confirmada.
 
+### 5.2 Contrato v3, sidecar e journal (A2.57.3)
+
+A Migration 11 é a fonte server-side das invariantes do contrato v3 remoto. Ela não substitui a RLS nem o adaptador: acrescenta triggers, constraints e um wrapper de RPC que recusam o estado inválido antes e depois da gravação. O limite de 1.000 componentes, a soma exata de custos em centavos, o mercado à vista, a origem manual, o bruto positivo e o IRRF `separado` são verificados na RPC e no estado persistido da nota. A fila `fiscal_internal.v3_hash_pending` da A2.54 continua sendo a única validação adiada por nota.
+
+No navegador, o sidecar `fiscal-remoto-v1:<owner>` usa IndexedDB e mantém um registro por nota com `local_id`, `client_id`, `remote_id`, hashes, contagens das sete coleções, estado, envelope exato e journal append-only. Os estados são `local`, `pending`, `synced`, `conflict`, `indeterminate` e `error`. O envelope é congelado em `pending`/`indeterminate`; retry usa o mesmo `client_id` e o mesmo envelope. `synced` não volta automaticamente a `local`; correção cria nova versão com a mesma linhagem. O journal é confirmado na mesma transação IndexedDB antes de qualquer chamada RPC futura.
+
+A reconciliação é uma ponte read-only por `client_id`, injetada e sem token; ela só promove a `synced` quando owner, `client_id`, hashes, versão/status e identificadores remotos conferem. Divergência vira `conflict`, nunca sucesso por aproximação. O backup manual da página exporta Fiscal + Risco + sidecar, incluindo journal e envelopes pendentes/indeterminados; a restauração exige estratégia explícita (`substituir` ou `merge`) e preserva o sidecar atual quando um backup legado não o contém. O dry-run é uma função pura, sem fetch/RPC/storage, que classifica cada nota antes de uma etapa futura de sincronização. Não há sincronização real nesta fase.
+
 ## 6. Limites gratuitos e alertas de capacidade
 
 Números oficiais consultados em 20/11/2026 na página de preços do Supabase (plano Free):
@@ -227,6 +247,6 @@ Enquanto a stack não for decidida, o motor fiscal é escrito em Python puro, se
 1. Stack da aplicação web e do backend (Next.js, FastAPI ou outra).
 2. Método de autenticação e política de sessão.
 3. Periodicidade, retenção e exclusão automática dos backups; o destino local e a cópia manual no Drive já existem.
-4. ~~Autorização para criar o projeto Supabase de homologação e executar migrations~~ — concedida em 21/11/2026; migrations 01–05 aplicadas.
+4. ~~Autorização para criar o projeto Supabase de homologação e executar migrations~~ - concedida em 21/11/2026; migrations 01-10 aplicadas (08 em 09/12/2026, A2.19R; 09/10 no ledger remoto). A Migration 11 permanece local e não aplicada.
 5. Manutenção do projeto Free ativo, considerando a pausa após uma semana sem uso.
 6. Destino do legado `fiscal.py`: manter como está ou aposentar quando o módulo novo entrar em operação.

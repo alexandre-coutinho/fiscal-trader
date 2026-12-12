@@ -110,6 +110,9 @@ footer a{color:var(--accent)}
 .section-details > summary::before{content:"▸ ";color:var(--muted)}
 .section-details[open] > summary::before{content:"▾ ";color:var(--muted)}
 .section-details > *:not(summary){margin-top:10px}
+.pre-envelope{background:var(--panel2);border:1px solid var(--border);border-radius:8px;
+  padding:10px 12px;max-height:520px;overflow:auto;white-space:pre-wrap;
+  word-break:break-word;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}
 @media (max-width:640px){.section-details > summary{font-size:1.05rem}}
 </style>
 </head>
@@ -158,6 +161,34 @@ footer a{color:var(--accent)}
 </section>
 
 <div id="appContent" hidden>
+
+<div id="persistenciaStatus" class="info" role="status" aria-live="polite" hidden>
+  <strong>Alterações não salvas no navegador.</strong>
+  <span id="persistenciaTexto"></span>
+  <button id="btnTentarSalvar" class="small primary" type="button">Tentar salvar novamente</button>
+</div>
+
+<!-- ================= CATÁLOGOS ================= -->
+<section>
+  <details class="section-details" id="catalogoPrep">
+    <summary>0. Preparação local de catálogos (sem chamadas automáticas)</summary>
+    <div class="info">Localize ou cadastre somente a corretora e a conta do usuário autenticado. O rótulo da conta é <b>Clear</b>; o número completo da conta não é armazenado. Instrumentos são somente leitura no frontend e exigem preparação administrativa.</div>
+    <div class="grid">
+      <label>Corretora <input id="cat_nome" value="Clear" autocomplete="off"></label>
+      <label>Rótulo da conta <input id="cat_conta" value="Clear" autocomplete="off"></label>
+    </div>
+    <p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button id="btnCatLocalizarCorretora" type="button" class="small">Localizar corretora</button>
+      <button id="btnCatCriarCorretora" type="button" class="small primary">Cadastrar corretora</button>
+      <button id="btnCatLocalizarConta" type="button" class="small">Localizar conta</button>
+      <button id="btnCatCriarConta" type="button" class="small primary">Cadastrar conta</button>
+      <button id="btnCatInstrumentos" type="button" class="small ghost">Consultar instrumentos</button>
+      <span id="catStatus" class="muted" role="status" aria-live="polite"></span>
+    </p>
+    <div id="catResultado" class="info" hidden></div>
+    <ul id="catInstrumentos" class="alertas" aria-live="polite"></ul>
+  </details>
+</section>
 
 <!-- ================= NOTA ================= -->
 <section>
@@ -212,7 +243,7 @@ footer a{color:var(--accent)}
     <table id="tLinhas">
       <thead><tr>
         <th>C/V</th><th>Mercadoria</th><th>Vencimento</th><th>Qtd</th>
-        <th>Preço/Ajuste</th><th>Tipo negócio</th><th>Vlr Operação/Ajuste</th>
+        <th>Preço/Ajuste</th><th>Tipo negócio</th><th>Modalidade</th><th>Vlr Operação/Ajuste</th>
         <th>D/C</th><th>Taxa Oper.</th><th></th>
       </tr></thead>
       <tbody></tbody>
@@ -266,6 +297,41 @@ footer a{color:var(--accent)}
       <th>Conferência (#)</th><th></th></tr></thead>
     <tbody><tr><td colspan="6" class="muted">nenhuma nota lançada</td></tr></tbody>
   </table></div>
+  </details>
+</section>
+
+<!-- ================= PREPARAÇÃO REMOTA (PRÉVIA) ================= -->
+<section id="preparoRemotoSection">
+  <details class="section-details" id="preparoRemotoDetalhes">
+    <summary>1A. Preparação remota da nota (pré-visualização, sem envio)</summary>
+    <div class="info">
+      A preparação da prévia não transmite a nota nem executa <code>create_note</code>.
+      A resolução de catálogos realiza exclusivamente consultas remotas de leitura,
+      mediante clique explícito do operador. A nota e o backup não são alterados.
+      O saldo do envelope vem exclusivamente de <code>summary.total_net</code>;
+      <code>total_conference</code> é apenas conferência e conserva o próprio marcador D/C.
+      A nota <b>951.287</b> é selecionada automaticamente quando existir no backup local.
+    </div>
+    <div class="grid">
+      <label>Nota local <select id="prepNota"></select></label>
+      <label>Corretora (catálogo) <input id="prepCorretora" value="Clear" autocomplete="off"></label>
+      <label>Conta (catálogo) <input id="prepConta" value="Clear" autocomplete="off"></label>
+    </div>
+    <p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button id="btnPrepResolver" class="small" type="button">Resolver catálogos (somente leitura)</button>
+      <button id="btnPrepPreview" class="primary" type="button">Preparar pré-visualização</button>
+      <button id="btnPrepCopiar" class="small ghost" type="button" hidden>Copiar envelope</button>
+      <span id="prepStatus" class="muted" role="status" aria-live="polite"></span>
+    </p>
+    <div id="prepCatalogos" class="info" hidden></div>
+    <label id="prepIrrfWrap" hidden style="flex-direction:row;align-items:flex-start;gap:8px">
+      <input type="checkbox" id="prepIrrfZero" style="margin-top:3px">
+      <span>Confirmo que o IRRF vazio desta nota significa ausência de retenção e deve ser
+      enviado como <b>0,00</b>. O contrato remoto exige número &gt;= 0; ausência não é representável.</span>
+    </label>
+    <div id="prepConferencia"></div>
+    <pre id="prepEnvelope" class="pre-envelope" hidden></pre>
+    <ul id="prepAvisos" class="alertas" aria-live="polite"></ul>
   </details>
 </section>
 
@@ -379,6 +445,17 @@ footer a{color:var(--accent)}
     <input type="file" id="fileImport" accept="application/json,.json" hidden>
     <button id="btnLimpar" class="ghost">Limpar dados deste dispositivo</button>
   </p>
+  <p style="display:flex;gap:10px;flex-wrap:wrap">
+    <button id="btnExportIntegrado" class="primary">Exportar backup integrado (Fiscal + Risco + Remoto)</button>
+    <button id="btnImportIntegrado">Importar backup integrado</button>
+    <input type="file" id="fileImportIntegrado" accept="application/json,.json" hidden>
+  </p>
+  <p class="muted">O backup integrado inclui o Fiscal, o Risco e o sidecar
+  <code>fiscal-remoto-v1:&lt;owner&gt;</code> com journal e envelopes pendentes.
+  Se qualquer um dos três não puder ser lido, a exportação falha em vez de gerar
+  um arquivo aparentemente válido. Importações integradas exigem estratégia
+  explícita (substituir ou merge) e nunca apagam o sidecar atual por ausência
+  em um backup antigo.</p>
   </details>
 </section>
 
@@ -393,6 +470,27 @@ footer a{color:var(--accent)}
   </table></div>
   <p class="muted">A página exibe a versão da regra e a data-base. Mudança de lei
   entra como nova versão, validada pelo operador/contador.</p>
+  </details>
+</section>
+
+<!-- ================= DRY-RUN ================= -->
+<section>
+  <details class="section-details">
+    <summary>6. Dry-run de sincronização (somente leitura)</summary>
+  <p class="muted">Analisa as notas locais e classifica o destino futuro sem chamar
+  RPC, sem usar fetch e sem alterar notas, sidecar ou armazenamento. Resolva os
+  catálogos na seção de preparação antes de executar.</p>
+  <p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <label>Fonte canônica de custos:
+      <select id="dryCostSource">
+        <option value="summary" selected>Resumo da nota</option>
+        <option value="line">Taxas por linha</option>
+      </select>
+    </label>
+    <button id="btnDryRun" type="button">Executar dry-run</button>
+  </p>
+  <div id="dryRunResumo" class="muted"></div>
+  <div class="tabela-roll" id="dryRunTabela"></div>
   </details>
 </section>
 
@@ -445,7 +543,18 @@ footer a{color:var(--accent)}
 <script src="config.js"></script>
 <script src="vendor/supabase-js-2.120.0.js"></script>
 <script src="auth.js"></script>
+<script src="fiscal-catalogs.js"></script>
 <script src="pdf-import.js"></script>
+<script src="fiscal-nota-v2.js"></script>
+<script src="fiscal-componentes.js"></script>
+<script src="fiscal-nota-v3.js"></script>
+<script src="fiscal-nota-v3-rpc.js"></script>
+<script src="fiscal-nota-rpc.js"></script>
+<script src="fiscal-nota-preparacao.js"></script>
+<script src="fiscal-remoto.js"></script>
+<script src="fiscal-reconciliacao.js"></script>
+<script src="fiscal-backup-integrado.js"></script>
+<script src="fiscal-dry-run.js"></script>
 <script>
 "use strict";
 /* ============================================================
@@ -521,6 +630,7 @@ const MAX_MOVIMENTOS = 100000;
 const STATUS_LOTE = ["pendente_conciliacao", "homologado", "rejeitado"];
 const STATUS_CONFERENCIA = ["pendente", "conferido", "sem_operacoes"];
 const MODOS_NOTA = ["day_trade_futuros", "acoes_a_vista"];
+const MODALIDADES_LINHA = ["", "common", "day_trade"];
 const TIPOS_MOVIMENTO = ["inclusao", "ajuste", "utilizacao", "estorno"];
 const TIPOS_FONTE_CREDITO = ["declaracao_irpf", "darf", "extrato", "relato_operador"];
 
@@ -673,19 +783,27 @@ function validarLote(l) {
 
 function validarLinhaNota(linha) {
   if (!ehObjetoSimples(linha) || temChavePerigosa(linha)) throw new Error("linha de negociação inválida");
-  const permitidas = new Set(["lado", "mercadoria", "vencimento", "qtd", "preco", "tipo", "valor", "dc", "taxa", "valor_signed"]);
+  const permitidas = new Set(["id", "lado", "mercadoria", "vencimento", "qtd", "preco", "tipo", "valor", "dc", "taxa", "valor_signed"]);
+  permitidas.add("modalidade");
   if (chavesDesconhecidas(linha, permitidas)) throw new Error("linha contém campos não permitidos");
-  const resultado = {
-    lado: validarTextoSeguro(linha.lado, 4, true),
-    mercadoria: validarTextoSeguro(linha.mercadoria, 100, true),
-    vencimento: validarTextoSeguro(linha.vencimento || "", 40, false),
-    qtd: validarInteiroSeguro(linha.qtd, 1, 1000000000, true),
-    preco: validarTextoSeguro(linha.preco || "", 50, false),
-    tipo: validarTextoSeguro(linha.tipo || "", 50, false),
-    valor: validarInteiroSeguro(linha.valor, -1000000000000, 1000000000000, true),
-    dc: validarTextoSeguro(linha.dc, 2, true),
-    taxa: validarInteiroSeguro(linha.taxa === undefined ? 0 : linha.taxa, 0, 1000000000000, true)
-  };
+  const resultado = {};
+  if (linha.id !== undefined && linha.id !== null) {
+    resultado.id = validarIdSeguro(linha.id, true);
+  }
+  resultado.lado = validarTextoSeguro(linha.lado, 4, true);
+  resultado.mercadoria = validarTextoSeguro(linha.mercadoria, 100, true);
+  resultado.vencimento = validarTextoSeguro(linha.vencimento || "", 20, false);
+  resultado.qtd = validarInteiroSeguro(linha.qtd, 1, 1000000000, true);
+  resultado.preco = validarTextoSeguro(linha.preco || "", 50, false);
+  resultado.tipo = validarTextoSeguro(linha.tipo || "", 50, false);
+  const modalidade = linha.modalidade === undefined || linha.modalidade === null ? "" : linha.modalidade;
+  if (typeof modalidade !== "string" || MODALIDADES_LINHA.indexOf(modalidade) === -1) {
+    throw new Error("modalidade da linha inválida");
+  }
+  resultado.modalidade = modalidade;
+  resultado.valor = validarInteiroSeguro(linha.valor, -1000000000000, 1000000000000, true);
+  resultado.dc = validarTextoSeguro(linha.dc, 2, true);
+  resultado.taxa = validarInteiroSeguro(linha.taxa === undefined ? 0 : linha.taxa, 0, 1000000000000, true);
   if (resultado.lado !== "C" && resultado.lado !== "V") throw new Error("lado de negociação inválido");
   if (resultado.dc !== "D" && resultado.dc !== "C") throw new Error("indicador D/C inválido");
   if (linha.valor_signed !== undefined && linha.valor_signed !== null) {
@@ -722,6 +840,8 @@ function validarNota(nota) {
   const modo = validarTextoSeguro(nota.modo, 50, true);
   if (MODOS_NOTA.indexOf(modo) === -1) throw new Error("modalidade de nota inválida");
   const linhas = validarArray(nota.linhas || [], MAX_LINHAS_NOTA, validarLinhaNota);
+  const idsLinhas = linhas.map(function (l) { return l.id; }).filter(function (x) { return x !== undefined && x !== null; });
+  if (new Set(idsLinhas).size !== idsLinhas.length) throw new Error("identificadores de linha duplicados");
   const resumo = validarResumoNota(nota.resumo || { r: {}, dc: {} });
   const totalLiquido = validarInteiroSeguro(nota.total_liquido === undefined ? null : nota.total_liquido, -1000000000000, 1000000000000, false);
   const totalConferencia = validarInteiroSeguro(nota.total_conferencia === undefined ? null : nota.total_conferencia, -1000000000000, 1000000000000, false);
@@ -864,20 +984,277 @@ let state = {
   comp: { comum_acum: 0 },   // prejuízo acumulado comum (centavos positivos = a compensar)
   audit: []           // {at, who, what}
 };
-const LS_KEY = "fiscal-robosinais-v1";
+const LS_KEY_BASE = "fiscal-robosinais-v1";
+const LS_KEY = LS_KEY_BASE;
 let dadosLocaisInvalidos = false;
+let persistenciaPendente = false;
+let persistenciaMensagem = "";
+let fiscalOwnerAtual = null;
+let fiscalGeracao = 0;
+let catalogoFiscal = null;
+let catalogoBrokerId = null;
+let catalogoAccountId = null;
+let preparoCatalogosResolvidos = null;
+let preparoCatalogosContexto = null;
+let preparoNotaIdAtual = null;
+let preparoUltimoResultado = null;
+let preparoResultadoContexto = null;
+let preparoResolucaoGeracao = 0;
+try {
+  if (window.FiscalCatalogs) {
+    catalogoFiscal = window.FiscalCatalogs.criarCatalogo(window.FiscalAuth);
+  }
+} catch (_) { catalogoFiscal = null; }
+
+function fiscalStorageKey() {
+  try {
+    if (!window.FiscalAuth || typeof window.FiscalAuth.getUserId !== "function") return null;
+    const id = window.FiscalAuth.getUserId();
+    if (!id) return null;
+    return LS_KEY_BASE + ":" + id;
+  } catch (_) { return null; }
+}
+
+function fiscalOwnerConfirmado() {
+  try { return !!(window.FiscalAuth && window.FiscalAuth.isAuthenticated && window.FiscalAuth.isAuthenticated()); }
+  catch (_) { return false; }
+}
+
+function atualizarAvisoPersistencia() {
+  const box = document.getElementById("persistenciaStatus");
+  const texto = document.getElementById("persistenciaTexto");
+  if (box) box.hidden = !persistenciaPendente;
+  if (texto) texto.textContent = persistenciaPendente ? persistenciaMensagem : "";
+}
+
+function marcarFalhaPersistencia(motivo) {
+  persistenciaPendente = true;
+  persistenciaMensagem = motivo || "Não foi possível salvar as alterações neste navegador.";
+  atualizarAvisoPersistencia();
+  return false;
+}
+
+function limparPendenciaPersistencia() {
+  persistenciaPendente = false;
+  persistenciaMensagem = "";
+  atualizarAvisoPersistencia();
+}
 
 function save(){
   if (dadosLocaisInvalidos) {
-    alert("Os dados locais não foram carregados com segurança. Importe um backup válido ou limpe manualmente antes de gravar.");
+    return marcarFalhaPersistencia("Os dados locais não foram carregados com segurança. Importe um backup válido ou limpe manualmente antes de gravar.");
+  }
+  const key = fiscalStorageKey();
+  if (!key || !fiscalOwnerConfirmado()) {
+    return marcarFalhaPersistencia("Sessão não validada. As alterações permanecem apenas na memória e não foram salvas no navegador.");
+  }
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+    limparPendenciaPersistencia();
+    return true;
+  } catch (e) {
+    return marcarFalhaPersistencia(
+      "Não foi possível gravar no navegador: " + (e && e.message ? e.message : "erro de armazenamento") +
+      ". As alterações permanecem apenas na memória; recarregar ou fechar a página pode descartá-las."
+    );
+  }
+}
+
+function tentarSalvarPendente() {
+  if (!persistenciaPendente) return true;
+  const ok = save();
+  if (ok) {
+    const status = document.getElementById("notaStatus");
+    if (status && /memória|não foi salva/i.test(status.textContent || "")) {
+      status.innerHTML = '<span class="ok">Alterações salvas.</span>';
+    }
+    renderNotas(); renderLotes(); renderAbertura(); renderConferencias();
+    renderEvolucao(); atualizarPainelApuracao(); renderAudit();
+  }
+  return ok;
+}
+const MIGRACAO_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MIGRACAO_ID_ANTIGO_RE = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|id-\d+-[0-9a-f]+)$/i;
+
+/* Origem conhecida da nota 951.287 no backup de 09/12/2026. A recuperação
+   abaixo só age quando a nota inteira ainda corresponde a essa origem e os
+   quatro IDs existentes têm o formato produzido pela migração antiga. */
+const NOTA_951287_ORIGEM = Object.freeze({
+  id: "123f8af5-a4ee-428f-9c18-bf3896cf1e50",
+  modo: "day_trade_futuros",
+  nr_nota: "951.287",
+  folha: "1",
+  data_pregao: "2026-12-03",
+  corretora: "CLEAR CTVM S/A Fone: +55 11 4003-6245 15.107.963/0001-66",
+  nr_corretora: "",
+  linhas: [
+    { lado: "C", mercadoria: "WDO F27", vencimento: "04/01/2027", qtd: 1, preco: "5.698,00", tipo: "DAY TRADE", valor: 15567, dc: "D", taxa: 0, valor_signed: -15567 },
+    { lado: "C", mercadoria: "WIN Z26", vencimento: "16/12/2026", qtd: 1, preco: "172.370,00", tipo: "DAY TRADE", valor: 17280, dc: "D", taxa: 0, valor_signed: -17280 },
+    { lado: "V", mercadoria: "WDO F27", vencimento: "04/01/2027", qtd: 1, preco: "5.695,00", tipo: "DAY TRADE", valor: 12567, dc: "C", taxa: 0, valor_signed: 12567 },
+    { lado: "V", mercadoria: "WIN Z26", vencimento: "16/12/2026", qtd: 1, preco: "172.440,00", tipo: "DAY TRADE", valor: 18680, dc: "C", taxa: 0, valor_signed: 18680 }
+  ],
+  resumo: {
+    r: {
+      venda_disp: "0,00",
+      compra_disp: "0,00",
+      venda_opc: "0,00",
+      compra_opc: "0,00",
+      valor_negocios: "16,00",
+      irrf: "",
+      irrf_dt: "0,00",
+      taxa_operacional: "0,00",
+      taxa_registro: "1,78",
+      taxas_bmf: "0,98",
+      outros_custos: "0,00",
+      impostos: "0,00",
+      ajuste_posicao: "0,00",
+      ajuste_dt: "16,00",
+      total_custos: "2,76",
+      outros: "0,00",
+      irrf_operacional: "0,00",
+      total_conta_investimento: "",
+      total_conta_normal: "18,76",
+      total_conferencia: "13,50",
+      total_liquido: "18,76"
+    },
+    dc: {
+      valor_negocios_dc: "D",
+      total_conta_normal_dc: "D",
+      total_conferencia_dc: "C",
+      total_liquido_dc: "D"
+    }
+  },
+  total_liquido: -1876,
+  total_conferencia: 1350
+});
+const NOTA_951287_IDS = Object.freeze([
+  "9f0c32f8-6251-5b13-96ad-46a46b4892f5",
+  "06c2a6ad-6780-5be1-8e24-3457de1b74ae",
+  "c0571e1c-dc85-5663-b0be-4430a8d86b79",
+  "a0c9104e-6053-5faf-bfde-b9e03fe12403"
+]);
+
+function linhaCorrespondeOrigem951287(linha, origem) {
+  if (!linha || !origem) return false;
+  const campos = ["lado", "mercadoria", "vencimento", "qtd", "preco", "tipo", "valor", "dc", "taxa", "valor_signed"];
+  for (const campo of campos) {
+    if (linha[campo] !== origem[campo]) return false;
+  }
+  return linha.modalidade === undefined || linha.modalidade === "";
+}
+
+function mesmasChaves(obj, origem) {
+  const atuais = Object.keys(obj).sort();
+  const esperadas = Object.keys(origem).sort();
+  if (atuais.length !== esperadas.length) return false;
+  for (let i = 0; i < esperadas.length; i++) {
+    if (atuais[i] !== esperadas[i]) return false;
+  }
+  return true;
+}
+
+function resumoCorrespondeOrigem951287(resumo) {
+  if (!ehObjetoSimples(resumo) || !ehObjetoSimples(resumo.r) || !ehObjetoSimples(resumo.dc)) {
     return false;
   }
-  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); return true; }
-  catch (e) { alert("Não foi possível gravar no navegador: " + e.message); return false; }
+  const origem = NOTA_951287_ORIGEM.resumo;
+  if (!mesmasChaves(resumo.r, origem.r) || !mesmasChaves(resumo.dc, origem.dc)) {
+    return false;
+  }
+  for (const chave of Object.keys(origem.r)) {
+    if (resumo.r[chave] !== origem.r[chave]) return false;
+  }
+  for (const chave of Object.keys(origem.dc)) {
+    if (resumo.dc[chave] !== origem.dc[chave]) return false;
+  }
+  return true;
 }
+
+function podeRecuperarIds951287(nota) {
+  if (!nota || !Array.isArray(nota.linhas) || nota.linhas.length !== 4) return false;
+  if (nota.id !== NOTA_951287_ORIGEM.id ||
+      nota.modo !== NOTA_951287_ORIGEM.modo ||
+      nota.nr_nota !== NOTA_951287_ORIGEM.nr_nota ||
+      nota.folha !== NOTA_951287_ORIGEM.folha ||
+      nota.data_pregao !== NOTA_951287_ORIGEM.data_pregao ||
+      nota.corretora !== NOTA_951287_ORIGEM.corretora ||
+      nota.nr_corretora !== NOTA_951287_ORIGEM.nr_corretora ||
+      nota.total_liquido !== NOTA_951287_ORIGEM.total_liquido ||
+      nota.total_conferencia !== NOTA_951287_ORIGEM.total_conferencia ||
+      !resumoCorrespondeOrigem951287(nota.resumo)) {
+    return false;
+  }
+  for (let i = 0; i < 4; i++) {
+    const linha = nota.linhas[i];
+    if (!linhaCorrespondeOrigem951287(linha, NOTA_951287_ORIGEM.linhas[i])) return false;
+    if (typeof linha.id !== "string" || !MIGRACAO_ID_ANTIGO_RE.test(linha.id)) return false;
+  }
+  return true;
+}
+
+function migrarLinhasFiscais() {
+  if (!fiscalOwnerConfirmado()) return;
+  const snapshot = JSON.parse(JSON.stringify(state));
+  const adaptador = window.FiscalNotaV2;
+  const derivarUuid = adaptador && typeof adaptador.uuidV5 === "function"
+    ? adaptador.uuidV5
+    : null;
+  let alterou = false;
+  let recuperou951287 = false;
+  (state.notas || []).forEach(function (nota) {
+    if (!nota || !Array.isArray(nota.linhas)) return;
+    const notaUuid = typeof nota.id === "string"
+      ? (MIGRACAO_UUID_RE.test(nota.id)
+        ? nota.id
+        : (derivarUuid ? derivarUuid("fiscal-trader:note:" + nota.id) : null))
+      : null;
+    let recuperar = false;
+    try {
+      recuperar = podeRecuperarIds951287(nota);
+    } catch (_) {
+      recuperar = false;
+    }
+    if (recuperar) {
+      nota.linhas.forEach(function (linha, indice) {
+        const esperado = NOTA_951287_IDS[indice];
+        if (linha.id !== esperado) {
+          linha.id = esperado;
+          alterou = true;
+          recuperou951287 = true;
+        }
+      });
+    }
+    nota.linhas.forEach(function (linha, indice) {
+      if (!linha.id) {
+        if (!notaUuid || !derivarUuid) return;
+        linha.id = derivarUuid(
+          "fiscal-trader:note:" + notaUuid + ":line-number:" + (indice + 1)
+        );
+        alterou = true;
+      }
+      if (linha.modalidade === undefined) {
+        linha.modalidade = "";
+        alterou = true;
+      }
+    });
+  });
+  if (alterou) {
+    audit(recuperou951287
+      ? "Migração: IDs determinísticos restaurados na nota 951.287"
+      : "Migração: IDs determinísticos de linhas fiscais derivados para notas antigas");
+    if (!save()) {
+      state = snapshot;
+      dadosLocaisInvalidos = false;
+      limparPendenciaPersistencia();
+    }
+  }
+}
+
 function load(){
+  const key = fiscalStorageKey();
+  if (!key || !fiscalOwnerConfirmado()) return;
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = localStorage.getItem(key);
     if (raw) {
       let s;
       try { s = JSON.parse(raw); }
@@ -885,6 +1262,7 @@ function load(){
       try {
         state = validarBackup(s);
         dadosLocaisInvalidos = false;
+        migrarLinhasFiscais();
       } catch (e) {
         dadosLocaisInvalidos = true;
         state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
@@ -914,13 +1292,19 @@ function addLinha(vals){
   const tb = document.querySelector("#tLinhas tbody");
   const tr = document.createElement("tr");
   const v = vals || {};
+  const modalidade = v.modalidade === "common" || v.modalidade === "day_trade" ? v.modalidade : "";
   tr.innerHTML =
-    '<td><select data-c="lado"><option value="C"' + (v.lado==="C"?" selected":"") + '>C</option><option value="V"' + (v.lado==="V"?" selected":"") + '>V</option></select></td>' +
+    '<td><input type="hidden" data-c="id" value="' + esc(v.id || "") + '"><select data-c="lado"><option value="C"' + (v.lado==="C"?" selected":"") + '>C</option><option value="V"' + (v.lado==="V"?" selected":"") + '>V</option></select></td>' +
     '<td><input data-c="mercadoria" value="' + esc(v.mercadoria||"") + '" placeholder="WDO F27"></td>' +
     '<td><input data-c="vencimento" value="' + esc(v.vencimento||"") + '" placeholder="04/01/2027"></td>' +
     '<td><input data-c="qtd" value="' + esc(v.qtd||"") + '" placeholder="1"></td>' +
     '<td><input data-c="preco" value="' + esc(v.preco||"") + '" placeholder="1.000,00"></td>' +
     '<td><input data-c="tipo" value="' + esc(v.tipo === undefined ? "DAY TRADE" : v.tipo) + '"></td>' +
+    '<td><select data-c="modalidade">' +
+      '<option value=""' + (modalidade === "" ? " selected" : "") + '>Selecione a modalidade</option>' +
+      '<option value="common"' + (modalidade === "common" ? " selected" : "") + '>Comum</option>' +
+      '<option value="day_trade"' + (modalidade === "day_trade" ? " selected" : "") + '>Day Trade</option>' +
+    '</select></td>' +
     '<td><input data-c="valor" value="' + esc(v.valor||"") + '" placeholder="100,00"></td>' +
     '<td><select data-c="dc"><option value="D"' + (v.dc==="D"?" selected":"") + '>D</option><option value="C"' + (v.dc==="C"?" selected":"") + '>C</option><option value=""' + (v.dc===""?" selected":"") + '>—</option></select></td>' +
     '<td><input data-c="taxa" value="' + esc(v.taxa||"") + '" placeholder="0,00"></td>' +
@@ -936,6 +1320,8 @@ function lerLinhas(){
   document.querySelectorAll("#tLinhas tbody tr").forEach((tr, i) => {
     const g = c => { const el = tr.querySelector('[data-c="' + c + '"]'); return el ? el.value.trim() : ""; };
     const lado = g("lado"), dc = g("dc");
+    const modalidade = g("modalidade");
+    const idExistente = g("id");
     const valor = parseBR(g("valor"));
     const qtd = Number(g("qtd"));
     const taxa = g("taxa") === "" ? 0 : parseBR(g("taxa"));
@@ -944,12 +1330,17 @@ function lerLinhas(){
     if (!isFinite(valor)) erros.push("Linha " + (i+1) + ": valor da operação inválido.");
     if (!dcValido(dc)) erros.push("Linha " + (i+1) + ": indicador D/C não informado.");
     if (!isFinite(taxa) || taxa < 0) erros.push("Linha " + (i+1) + ": taxa inválida.");
+    if (modalidade !== "" && modalidade !== "common" && modalidade !== "day_trade") {
+      erros.push("Linha " + (i+1) + ": modalidade inválida.");
+    }
     linhas.push({
+      id: uid(),
       lado, mercadoria: g("mercadoria"), vencimento: g("vencimento"),
-      qtd: qtd, preco: g("preco"), tipo: g("tipo"),
+      qtd: qtd, preco: g("preco"), tipo: g("tipo"), modalidade: modalidade,
       valor: valor, dc: dc, taxa: taxa,
       valor_signed: isFinite(valor) ? signedFrom(valor, dc) : NaN
     });
+    if (idExistente) linhas[linhas.length - 1].id = idExistente;
   });
   if (!linhas.length) erros.push("Nenhuma linha de negociação.");
   return { linhas, erros };
@@ -1010,6 +1401,9 @@ function salvarNota(){
 
   /* ---- validações de conferência (alertas, nunca bloqueiam) ---- */
   const alertas = [];
+  if (linhas.some(l => !l.modalidade)) {
+    alertas.push("Linha(s) sem modalidade: pendência de classificação para transmissão remota.");
+  }
   const somaLinhas = linhas.reduce((s, l) => s + (isFinite(l.valor_signed) ? l.valor_signed : 0), 0);
   if (isFinite(valor_negocios)) {
     const vn = signedFrom(valor_negocios, dc.valor_negocios_dc);
@@ -1043,8 +1437,17 @@ function salvarNota(){
   state.notas.push(nota);
   reabrirCompetenciasAPartirDe(nota.data_pregao.slice(0,7));
   audit("Nota " + (nota.nr_nota || "(sem nr.)") + " de " + nota.data_pregao + " lançada — total líquido " + fmtSigned(nota.total_liquido));
-  save();
+  const salvo = save();
   renderNotas(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
+
+  if (!salvo) {
+    status.innerHTML = '<span class="err">Nota mantida apenas na memória; não foi salva no navegador.</span>';
+    const li = document.createElement("li");
+    li.className = "err";
+    li.textContent = "Recarregar ou fechar a página pode descartar esta nota. Use “Tentar salvar novamente” antes de sair.";
+    al.appendChild(li);
+    return;
+  }
 
   status.innerHTML = '<span class="ok">Nota salva.</span>';
   if (alertas.length) {
@@ -1058,6 +1461,7 @@ function salvarNota(){
 
 function renderNotas(){
   const tb = document.querySelector("#tNotas tbody");
+  preparoAtualizarNotas();
   if (!state.notas.length) {
     tb.innerHTML = '<tr><td colspan="6" class="muted">nenhuma nota lançada</td></tr>';
     return;
@@ -1783,9 +2187,14 @@ function addLote(){
     kind: "prejuizo", modality: "day_trade", source_kind: "relato_operador",
     created_at: agora()
   });
-  audit("Lote de prejuízo " + ano + " incluído (original " + fmt(orig) + ", já compensado " + fmt(comp) + ") — status pendente");
-  save(); renderLotes(); atualizarPainelApuracao();
-  st.innerHTML = '<span class="ok">Lote adicionado como pendente. Confirme (homologue) para aplicar — a homologação pedirá a evidência auditada.</span>';
+  audit("Lote de prejuízo " + ano + " incluído (original " + fmt(orig) + ", já compensado " + fmt(comp) + ") - status pendente");
+  const salvo = save();
+  renderLotes(); atualizarPainelApuracao();
+  if (!salvo) {
+    st.innerHTML = '<span class="err">Lote mantido apenas na memória; não foi salvo no navegador. Use “Tentar salvar novamente”.</span>';
+    return;
+  }
+  st.innerHTML = '<span class="ok">Lote adicionado como pendente. Confirme (homologue) para aplicar - a homologação pedirá a evidência auditada.</span>';
   ["l_ano","l_orig","l_comp","l_evid"].forEach(id => document.getElementById(id).value = "");
 }
 
@@ -1858,7 +2267,12 @@ function cadastrarAbertura(){
     created_at: agora()
   };
   audit("Saldo de abertura de Day Trade confirmado por " + responsavel + ": " + fmt(valor) + " (base 31/12/2025)", responsavel);
-  save(); renderAbertura(); renderEvolucao(); atualizarPainelApuracao();
+  const salvo = save();
+  renderAbertura(); renderEvolucao(); atualizarPainelApuracao();
+  if (!salvo) {
+    st.innerHTML = '<span class="err">Saldo mantido apenas na memória; não foi salvo no navegador. Use “Tentar salvar novamente”.</span>';
+    return;
+  }
   st.innerHTML = '<span class="ok">Saldo de abertura confirmado e liberado a partir de janeiro de 2026.</span>';
   document.getElementById("ab_valor").value = "";
   document.getElementById("ab_confirmacao").checked = false;
@@ -1971,11 +2385,11 @@ function exportar(){
   save(); renderAudit();
 }
 function exportarCsv(){
-  const head = ["data_pregao","modo","nr_nota","lado","mercadoria","vencimento","qtd","preco","tipo","valor","dc","taxa"];
+  const head = ["data_pregao","modo","nr_nota","lado","mercadoria","vencimento","qtd","preco","tipo","modalidade","valor","dc","taxa"];
   const rows = [head.join(";")];
   for (const n of state.notas) for (const l of n.linhas)
     rows.push([n.data_pregao, n.modo, n.nr_nota, l.lado, l.mercadoria, l.vencimento,
-      l.qtd, l.preco, l.tipo, (Math.abs(l.valor)/100).toFixed(2).replace(".",","), l.dc,
+      l.qtd, l.preco, l.tipo, l.modalidade || "", (Math.abs(l.valor)/100).toFixed(2).replace(".",","), l.dc,
       (l.taxa/100).toFixed(2).replace(".",",")].join(";"));
   const blob = new Blob(["﻿" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
@@ -1990,7 +2404,9 @@ function importar(file){
     return;
   }
   const fr = new FileReader();
+  const geracaoImportacao = fiscalGeracao;
   fr.onload = () => {
+    if (geracaoImportacao !== fiscalGeracao) return;
     let s;
     try { s = JSON.parse(fr.result); }
     catch (e) { alert("Arquivo JSON inválido."); return; }
@@ -2005,22 +2421,896 @@ function importar(file){
     }
     const estadoAnterior = state;
     state = novoEstado;
+    migrarLinhasFiscais();
     audit("Backup importado de arquivo (" + (s.exported_at || "sem data") + ")");
     if (!save()) {
       state = estadoAnterior;
       dadosLocaisInvalidos = bloqueioAnterior;
+      limparPendenciaPersistencia();
       alert("Não foi possível persistir o backup. Os dados anteriores foram mantidos.");
       return;
     }
+    preparoLimparResultado(true);
     renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
     alert("Importado: " + state.notas.length + " nota(s), " + state.lotes.length + " lote(s).");
   };
   fr.readAsText(file);
 }
 
+/* ---------- backup integrado e dry-run (A2.57.3) ---------- */
+function ownerPaginaAtual() {
+  try {
+    if (!window.FiscalAuth || typeof window.FiscalAuth.getUserId !== "function") return null;
+    const id = window.FiscalAuth.getUserId();
+    return typeof id === "string" && id !== "" ? id : null;
+  } catch (_) { return null; }
+}
+
+function riscoStorageKeyPagina(owner) {
+  if (!owner) return null;
+  return "fiscal-risco-v1:" + owner;
+}
+
+function lerRiscoPagina(owner) {
+  const key = riscoStorageKeyPagina(owner);
+  if (!key) return null;
+  let raw;
+  try { raw = localStorage.getItem(key); } catch (_) { throw new Error("localStorage indisponível para ler o Risco."); }
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (_) { throw new Error("Os dados de Risco estão corrompidos."); }
+}
+
+let sidecarRemotoPagina = null;
+function obterSidecarRemoto(owner) {
+  if (!window.FiscalRemoto || typeof window.FiscalRemoto.criarSidecar !== "function") {
+    throw new Error("Módulo do sidecar remoto indisponível.");
+  }
+  if (!sidecarRemotoPagina || sidecarRemotoPagina.owner !== owner) {
+    sidecarRemotoPagina = window.FiscalRemoto.criarSidecar({ owner: owner });
+  }
+  return sidecarRemotoPagina;
+}
+
+async function exportarIntegrado() {
+  const owner = ownerPaginaAtual();
+  if (!owner) { alert("Entre com sua conta para exportar o backup integrado."); return; }
+  try {
+    const risco = lerRiscoPagina(owner);
+    if (!risco) {
+      alert("Risco ausente para este owner. Abra a página de Risco e salve um estado antes de gerar o backup integrado.");
+      return;
+    }
+    movimentosExport();
+    validarBackup(state);
+    const sidecar = obterSidecarRemoto(owner);
+    const remoto = await sidecar.exportar();
+    const backup = await window.FiscalBackupIntegrado.montarBackup({
+      owner: owner,
+      fiscal: state,
+      risco: risco,
+      remoto: remoto,
+      exportedAt: agora(),
+      validarSidecar: window.FiscalRemoto.validarSnapshot
+    });
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "fiscal-trader-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    audit("Backup integrado exportado (Fiscal + Risco + Remoto)");
+    save();
+    renderAudit();
+  } catch (e) {
+    alert("Não foi possível exportar o backup integrado: " + (e && e.message ? e.message : "erro desconhecido"));
+  }
+}
+
+function portasRestauracaoIntegrada(owner) {
+  const riscoKey = riscoStorageKeyPagina(owner);
+  const sidecar = obterSidecarRemoto(owner);
+  return {
+    capturar: async function () {
+      return {
+        fiscal: JSON.parse(JSON.stringify(state)),
+        risco: lerRiscoPagina(owner),
+        remoto: await sidecar.lerSnapshotBruto()
+      };
+    },
+    gravarFiscal: async function (novo) {
+      state = novo;
+      migrarLinhasFiscais();
+      if (!save()) throw new Error("Não foi possível persistir o Fiscal.");
+    },
+    gravarRisco: async function (novo) {
+      try {
+        localStorage.setItem(riscoKey, JSON.stringify(novo));
+      } catch (e) {
+        throw new Error("Não foi possível persistir o Risco: " + (e && e.message ? e.message : "quota"));
+      }
+    },
+    gravarRemoto: async function (snapshot, opcoes) {
+      return sidecar.substituirSnapshot(snapshot, {
+        estrategia: opcoes && opcoes.estrategia === "merge" ? "merge" : "substituir",
+        decisaoHumana: true,
+        falharEmConflito: !opcoes || opcoes.estrategia !== "merge"
+      });
+    },
+    restaurar: async function (anterior) {
+      state = anterior.fiscal;
+      migrarLinhasFiscais();
+      if (!save()) throw new Error("Não foi possível restaurar o Fiscal.");
+      if (anterior.risco === null) {
+        localStorage.removeItem(riscoKey);
+      } else {
+        localStorage.setItem(riscoKey, JSON.stringify(anterior.risco));
+      }
+      try {
+        await sidecar.substituirSnapshot(anterior.remoto, {
+          estrategia: "substituir", decisaoHumana: true, forcar: true
+        });
+      } catch (e) {
+        if (e && (e.codigo === "ENVELOPE_ADULTERADO" || e.codigo === "HASH_INVALIDO")) {
+          // O snapshot anterior ja estava corrompido. A gravacao do novo
+          // snapshot falhou antes de alterar o IndexedDB; o sidecar permanece
+          // como estava. Fiscal e Risco ja foram restaurados acima.
+          return;
+        }
+        throw e;
+      }
+    }
+  };
+}
+
+function importarIntegrado(file) {
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) {
+    alert("O backup integrado excede 25 MB e não foi importado.");
+    return;
+  }
+  const geracao = fiscalGeracao;
+  const owner = ownerPaginaAtual();
+  const fr = new FileReader();
+  fr.onload = async () => {
+    if (geracao !== fiscalGeracao || owner !== ownerPaginaAtual()) return;
+    let obj;
+    try { obj = JSON.parse(fr.result); }
+    catch (_) { alert("Arquivo JSON inválido."); return; }
+    const tipo = window.FiscalBackupIntegrado.classificarBackup(obj);
+    if (tipo === "fiscal-legado" || tipo === "risco-legado") {
+      if (tipo === "fiscal-legado") {
+        try {
+          const validacao = await window.FiscalBackupIntegrado.validarQualquerBackup(obj, {
+            validarFiscal: validarBackup
+          });
+          if (!confirm("Importar o Fiscal legado substitui o Fiscal atual e preserva Risco e sidecar. Continuar?")) return;
+          const plano = window.FiscalBackupIntegrado.planejarRestauracao(validacao, {}, {});
+          if (geracao !== fiscalGeracao || owner !== ownerPaginaAtual()) {
+            alert("A sessão mudou durante a validação. O backup não foi aplicado.");
+            return;
+          }
+          await window.FiscalBackupIntegrado.aplicarRestauracao(
+            plano, portasRestauracaoIntegrada(owner)
+          );
+          preparoLimparResultado(true);
+          renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
+          alert("Fiscal importado. O Risco e o sidecar foram preservados.");
+        } catch (e) {
+          alert("Backup Fiscal legado inválido: " + (e && e.message ? e.message : "erro"));
+        }
+        return;
+      }
+      try {
+        const validacao = await window.FiscalBackupIntegrado.validarQualquerBackup(obj, {
+          validarRisco: (x) => window.FiscalBackupIntegrado.validarRiscoBasico(x)
+        });
+        if (!confirm("Importar o Risco substitui o estado atual deste owner. Continuar?")) return;
+        const plano = window.FiscalBackupIntegrado.planejarRestauracao(validacao, {}, {});
+        if (geracao !== fiscalGeracao || owner !== ownerPaginaAtual()) {
+          alert("A sessão mudou durante a validação. O backup não foi aplicado.");
+          return;
+        }
+        await window.FiscalBackupIntegrado.aplicarRestauracao(plano, portasRestauracaoIntegrada(owner));
+        alert("Risco importado. O Fiscal e o sidecar foram preservados.");
+      } catch (e) {
+        alert("Backup de Risco inválido: " + (e && e.message ? e.message : "erro"));
+      }
+      return;
+    }
+    if (tipo !== "integrado") {
+      alert("Backup não reconhecido.");
+      return;
+    }
+    try {
+      const validacao = await window.FiscalBackupIntegrado.validarQualquerBackup(obj, {
+        owner: owner,
+        validarFiscal: validarBackup,
+        validarRisco: (x) => window.FiscalBackupIntegrado.validarRiscoBasico(x),
+        validarSidecar: window.FiscalRemoto.validarSnapshot
+      });
+      const substituir = confirm(
+        "Backup integrado válido.\n\nOK = SUBSTITUIR Fiscal e Risco e aplicar o snapshot do sidecar,\n" +
+        "preservando registros pending/indeterminate/conflict do sidecar atual.\n" +
+        "Cancelar = escolher MERGE (preserva também o estado atual em conflito)."
+      );
+      let estrategia = "substituir";
+      if (!substituir) {
+        if (!confirm("Aplicar MERGE: mantém o estado atual quando houver conflito e preserva o sidecar protegido. Continuar?")) return;
+        estrategia = "merge";
+      } else {
+        if (!confirm("Confirma substituir Fiscal e Risco e aplicar o snapshot do sidecar, preservando os registros protegidos? Esta ação não pode ser desfeita sem outro backup.")) return;
+      }
+      const plano = window.FiscalBackupIntegrado.planejarRestauracao(validacao, {}, {
+        estrategia: estrategia,
+        decisaoHumana: true
+      });
+      if (geracao !== fiscalGeracao || owner !== ownerPaginaAtual()) {
+        alert("A sessão mudou durante a validação. O backup não foi aplicado.");
+        return;
+      }
+      const resultado = await window.FiscalBackupIntegrado.aplicarRestauracao(
+        plano, portasRestauracaoIntegrada(owner)
+      );
+      preparoLimparResultado(true);
+      renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
+      const remotoResultado = resultado.remoto || {};
+      const registrosRemoto = Array.isArray(remotoResultado.registros)
+        ? remotoResultado.registros.length
+        : (resultado.plano.remoto && Array.isArray(resultado.plano.remoto.registros)
+          ? resultado.plano.remoto.registros.length : 0);
+      const avisosRestauracao = Array.isArray(resultado.avisos) && resultado.avisos.length > 0
+        ? "\n\n" + resultado.avisos.join("\n") : "";
+      alert("Backup integrado importado (" + estrategia + "): " +
+        resultado.plano.fiscal.notas.length + " nota(s), " +
+        resultado.plano.risco.posicoes.length + " posição(ões), sidecar com " +
+        registrosRemoto + " registro(s)." + avisosRestauracao);
+    } catch (e) {
+      alert("Backup integrado inválido ou não aplicado: " + (e && e.message ? e.message : "erro"));
+    }
+  };
+  fr.readAsText(file);
+}
+
+async function executarDryRunUI() {
+  const owner = ownerPaginaAtual();
+  if (!owner) { alert("Entre com sua conta para executar o dry-run."); return; }
+  if (!preparoCatalogosResolvidos) {
+    alert("Resolva os catálogos na seção de preparação antes do dry-run.");
+    return;
+  }
+  try {
+    const sidecar = obterSidecarRemoto(owner);
+    const snapshot = await sidecar.lerSnapshot();
+    const broker = preparoCatalogosResolvidos.broker;
+    const conta = preparoCatalogosResolvidos.conta;
+    const instrumentos = preparoCatalogosResolvidos.instrumentos;
+    const costSource = document.getElementById("dryCostSource").value === "line" ? "line" : "summary";
+    const resultado = window.FiscalDryRun.executarDryRun({
+      owner: owner,
+      agora: agora(),
+      notas: state.notas,
+      instrumentos: instrumentos,
+      catalogos: {
+        brokers: [{ id: broker.id, label: broker.name }],
+        accounts: [{ id: conta.id, broker_id: conta.broker_id, label: conta.label }]
+      },
+      sidecar: snapshot,
+      prepararEnvelope: function (nota) {
+        return window.FiscalNotaV3.adaptarNota(nota, {
+          ownerId: owner,
+          source: "manual",
+          version: 1,
+          broker: broker,
+          conta: conta,
+          instrumentos: instrumentos,
+          costSource: costSource,
+          irrfStatus: nota.irrf_section_status || "nao_verificada",
+          irrfNetTreatment: "separado",
+          lineMap: []
+        });
+      }
+    });
+    const resumo = Object.keys(resultado.resumo).map(function (chave) {
+      return "<span class='badge'>" + esc(chave) + ": " + esc(resultado.resumo[chave]) + "</span>";
+    }).join(" ");
+    const box = document.getElementById("dryRunResumo");
+    if (box) {
+      box.innerHTML = "<p>Total de notas: <b>" + esc(resultado.total_notas) +
+        "</b>. Nenhuma chamada remota foi executada.</p><p>" + resumo + "</p>";
+    }
+    const tabela = document.getElementById("dryRunTabela");
+    if (tabela) {
+      const linhas = resultado.notas.map(function (n) {
+        const motivos = (n.motivos || []).map(function (m) {
+          return esc(m.codigo + (m.campo ? " (" + m.campo + ")" : "") + ": " + m.mensagem);
+        }).join("<br>");
+        return "<tr><td>" + esc(n.numero_nota || "—") + "</td><td>" +
+          esc(n.data_pregao || "—") + "</td><td>" + esc(n.estado) +
+          "</td><td>" + esc(n.destino) + "</td><td>" +
+          esc(n.total_componentes) + "</td><td>" + (motivos || "—") + "</td></tr>";
+      }).join("");
+      tabela.innerHTML = '<table><thead><tr><th>Nota</th><th>Data</th><th>Estado</th>' +
+        '<th>Destino</th><th>Componentes</th><th>Motivos</th></tr></thead><tbody>' +
+        linhas + "</tbody></table>";
+    }
+  } catch (e) {
+    alert("Dry-run não executado: " + (e && e.message ? e.message : "erro"));
+  }
+}
+
+function catalogoOpcoes() {
+  if (!window.FiscalAuth || typeof window.FiscalAuth.isAuthenticated !== "function" ||
+      !window.FiscalAuth.isAuthenticated() || typeof window.FiscalAuth.getUserId !== "function") {
+    throw new Error("Entre com sua conta para preparar os catálogos.");
+  }
+  return { expectedUserId: window.FiscalAuth.getUserId() };
+}
+
+function catalogoStatus(mensagem, classe) {
+  const el = document.getElementById("catStatus");
+  if (!el) return;
+  el.textContent = mensagem || "";
+  el.className = "muted " + (classe || "");
+}
+
+function catalogoResultado(mensagem) {
+  const el = document.getElementById("catResultado");
+  if (!el) return;
+  el.textContent = mensagem || "";
+  el.hidden = !mensagem;
+}
+
+function catalogoExigirModulo() {
+  if (!catalogoFiscal) throw new Error("Módulo de catálogos indisponível.");
+  return catalogoFiscal;
+}
+
+async function catalogoLocalizarCorretora() {
+  try {
+    const nome = document.getElementById("cat_nome").value;
+    const resultado = await catalogoExigirModulo().localizarCorretora(nome, catalogoOpcoes());
+    if (resultado) {
+      catalogoBrokerId = resultado.id;
+      catalogoAccountId = null;
+      catalogoStatus("Corretora encontrada.", "ok");
+      catalogoResultado("Corretora " + resultado.name + ": " + resultado.id);
+    } else {
+      catalogoBrokerId = null;
+      catalogoAccountId = null;
+      catalogoStatus("Corretora não encontrada; use “Cadastrar corretora” após conferir o nome.", "warn");
+      catalogoResultado("");
+    }
+  } catch (e) {
+    catalogoStatus(e.message || "Não foi possível localizar a corretora.", "err");
+  }
+}
+
+async function catalogoCriarCorretora() {
+  try {
+    const nome = document.getElementById("cat_nome").value;
+    const resultado = await catalogoExigirModulo().criarCorretora(nome, catalogoOpcoes());
+    catalogoBrokerId = resultado.registro.id;
+    catalogoAccountId = null;
+    catalogoStatus(resultado.criado ? "Corretora cadastrada." : "Corretora já existente; registro reutilizado.", "ok");
+    catalogoResultado("Corretora " + resultado.registro.name + ": " + resultado.registro.id);
+  } catch (e) {
+    catalogoStatus(e.message || "Não foi possível cadastrar a corretora.", "err");
+  }
+}
+
+async function catalogoLocalizarConta() {
+  try {
+    if (!catalogoBrokerId) {
+      catalogoStatus("Localize ou cadastre a corretora antes da conta.", "warn");
+      return;
+    }
+    const label = document.getElementById("cat_conta").value;
+    const resultado = await catalogoExigirModulo().localizarConta(catalogoBrokerId, label, catalogoOpcoes());
+    if (resultado) {
+      catalogoAccountId = resultado.id;
+      catalogoStatus("Conta encontrada.", "ok");
+      catalogoResultado("Conta " + resultado.label + ": " + resultado.id);
+    } else {
+      catalogoAccountId = null;
+      catalogoStatus("Conta não encontrada; use “Cadastrar conta” após conferir o rótulo.", "warn");
+      catalogoResultado("");
+    }
+  } catch (e) {
+    catalogoStatus(e.message || "Não foi possível localizar a conta.", "err");
+  }
+}
+
+async function catalogoCriarConta() {
+  try {
+    if (!catalogoBrokerId) {
+      catalogoStatus("Localize ou cadastre a corretora antes da conta.", "warn");
+      return;
+    }
+    const label = document.getElementById("cat_conta").value;
+    const resultado = await catalogoExigirModulo().criarConta(catalogoBrokerId, label, catalogoOpcoes());
+    catalogoAccountId = resultado.registro.id;
+    catalogoStatus(resultado.criado ? "Conta cadastrada." : "Conta já existente; registro reutilizado.", "ok");
+    catalogoResultado("Conta " + resultado.registro.label + ": " + resultado.registro.id);
+  } catch (e) {
+    catalogoStatus(e.message || "Não foi possível cadastrar a conta.", "err");
+  }
+}
+
+async function catalogoListarInstrumentos() {
+  try {
+    const rows = await catalogoExigirModulo().listarInstrumentos(catalogoOpcoes());
+    const ul = document.getElementById("catInstrumentos");
+    if (ul) {
+      ul.innerHTML = rows.map(function (row) {
+        return "<li>" + esc(row.ticker) + " — " + esc(row.asset_category) +
+          (row.expiry_date ? " — " + esc(row.expiry_date) : "") + "</li>";
+      }).join("") || "<li class='muted'>nenhum instrumento cadastrado</li>";
+    }
+    const tickers = new Set(rows.map(function (row) { return row.ticker; }));
+    const faltantes = ["WDO F27", "WIN Z26"].filter(function (ticker) {
+      return !tickers.has(ticker);
+    });
+    if (faltantes.length) {
+      catalogoStatus("Instrumentos ausentes: " + faltantes.join(", ") +
+        ". A preparação é administrativa e ainda não foi executada.", "warn");
+    } else {
+      catalogoStatus("Instrumentos esperados encontrados.", "ok");
+    }
+  } catch (e) {
+    catalogoStatus(e.message || "Não foi possível consultar os instrumentos.", "err");
+  }
+}
+
+function catalogoLimparSelecao() {
+  catalogoBrokerId = null;
+  catalogoAccountId = null;
+  catalogoStatus("");
+  catalogoResultado("");
+  const ul = document.getElementById("catInstrumentos");
+  if (ul) ul.innerHTML = "";
+}
+
+/* ---------- preparação remota (prévia, sem envio) ---------- */
+function preparoModulo() {
+  if (!window.FiscalNotaPreparacao ||
+      typeof window.FiscalNotaPreparacao.resolverCatalogos !== "function" ||
+      typeof window.FiscalNotaPreparacao.prepararPrevia !== "function") {
+    throw new Error("Módulo de preparação da nota indisponível.");
+  }
+  return window.FiscalNotaPreparacao;
+}
+
+function preparoStatus(mensagem, classe) {
+  const el = document.getElementById("prepStatus");
+  if (!el) return;
+  el.textContent = mensagem || "";
+  el.className = "muted " + (classe || "");
+}
+
+function preparoNotaSelecionada() {
+  const select = document.getElementById("prepNota");
+  const id = select ? select.value : "";
+  const nota = (state.notas || []).find(function (n) { return n.id === id; });
+  if (!nota) throw new Error("Selecione uma nota local para preparar.");
+  return nota;
+}
+
+function preparoTickersDaNota(nota) {
+  return (nota.linhas || []).map(function (linha) {
+    return linha && linha.mercadoria;
+  }).filter(function (ticker) {
+    return typeof ticker === "string" && ticker.trim() !== "";
+  });
+}
+
+function preparoLimparResultado(limparCatalogos, preservarIrrf) {
+  preparoUltimoResultado = null;
+  preparoResultadoContexto = null;
+  const envelope = document.getElementById("prepEnvelope");
+  if (envelope) { envelope.textContent = ""; envelope.hidden = true; }
+  const conferencia = document.getElementById("prepConferencia");
+  if (conferencia) conferencia.innerHTML = "";
+  const avisos = document.getElementById("prepAvisos");
+  if (avisos) avisos.innerHTML = "";
+  const copiar = document.getElementById("btnPrepCopiar");
+  if (copiar) { copiar.hidden = true; copiar.disabled = true; }
+  if (preservarIrrf !== true) {
+    const irrfWrap = document.getElementById("prepIrrfWrap");
+    if (irrfWrap) irrfWrap.hidden = true;
+    const irrfZero = document.getElementById("prepIrrfZero");
+    if (irrfZero) irrfZero.checked = false;
+  }
+  if (limparCatalogos) {
+    preparoResolucaoGeracao++;
+    preparoCatalogosResolvidos = null;
+    preparoCatalogosContexto = null;
+    const box = document.getElementById("prepCatalogos");
+    if (box) { box.hidden = true; box.textContent = ""; }
+  }
+}
+
+function preparoValorCorretora() {
+  const el = document.getElementById("prepCorretora");
+  return el ? el.value : "";
+}
+
+function preparoValorConta() {
+  const el = document.getElementById("prepConta");
+  return el ? el.value : "";
+}
+
+function preparoContextoAtual(nota) {
+  return {
+    notaId: nota.id,
+    corretora: preparoValorCorretora(),
+    conta: preparoValorConta(),
+    tickers: preparoTickersDaNota(nota)
+  };
+}
+
+function preparoContextoCorresponde(contexto, nota) {
+  if (!contexto || !nota) return false;
+  const atual = preparoContextoAtual(nota);
+  return contexto.notaId === atual.notaId &&
+    contexto.corretora === atual.corretora &&
+    contexto.conta === atual.conta &&
+    JSON.stringify(contexto.tickers) === JSON.stringify(atual.tickers);
+}
+
+function preparoCatalogosCorrespondem(nota) {
+  return !!preparoCatalogosResolvidos &&
+    preparoContextoCorresponde(preparoCatalogosContexto, nota);
+}
+
+function preparoResultadoCorresponde(nota) {
+  if (!preparoUltimoResultado || !preparoResultadoContexto) return false;
+  if (!preparoContextoCorresponde(preparoResultadoContexto, nota)) return false;
+  if (!preparoCatalogosCorrespondem(nota)) return false;
+  const irrfZero = document.getElementById("prepIrrfZero");
+  const confirmado = !!(irrfZero && irrfZero.checked === true);
+  return preparoUltimoResultado.irrfVazio === confirmado;
+}
+
+function preparoCamposCatalogoAlterados() {
+  preparoLimparResultado(true, true);
+  preparoStatus(
+    "Corretora ou conta alterada. Resolva os catálogos e prepare a prévia novamente.",
+    "warn"
+  );
+}
+
+function preparoIrrfAlterado() {
+  const irrfZero = document.getElementById("prepIrrfZero");
+  preparoLimparResultado(false, true);
+  preparoStatus(
+    irrfZero && irrfZero.checked === true
+      ? "Confirmação de IRRF alterada. Prepare a prévia novamente."
+      : "Confirmação de IRRF removida. A prévia anterior foi invalidada; prepare novamente.",
+    "warn"
+  );
+}
+
+function preparoAtualizarNotas() {
+  const select = document.getElementById("prepNota");
+  if (!select) return;
+  const notas = (state.notas || []).slice().sort(function (a, b) {
+    return String(a.data_pregao || "").localeCompare(String(b.data_pregao || "")) ||
+      String(a.nr_nota || "").localeCompare(String(b.nr_nota || ""));
+  });
+  const anterior = select.value || preparoNotaIdAtual || "";
+  if (!notas.length) {
+    select.innerHTML = '<option value="">nenhuma nota local</option>';
+    select.value = "";
+    if (preparoNotaIdAtual !== "") {
+      preparoNotaIdAtual = "";
+      preparoLimparResultado(true);
+    }
+    return;
+  }
+  select.innerHTML = notas.map(function (nota) {
+    return '<option value="' + esc(nota.id) + '">' +
+      esc((nota.nr_nota || "(sem nr.)") + " — " + (nota.data_pregao || "")) +
+      "</option>";
+  }).join("");
+  let alvo = notas.some(function (nota) { return nota.id === anterior; }) ? anterior : null;
+  if (!alvo) {
+    const preferida = notas.find(function (nota) { return nota.nr_nota === "951.287"; });
+    alvo = preferida ? preferida.id : notas[0].id;
+  }
+  select.value = alvo;
+  if (alvo !== preparoNotaIdAtual) {
+    preparoNotaIdAtual = alvo;
+    preparoLimparResultado(true);
+    preparoStatus("", "");
+  }
+}
+
+function preparoMudarNota() {
+  const select = document.getElementById("prepNota");
+  const id = select ? select.value : "";
+  if (id === preparoNotaIdAtual) return;
+  preparoNotaIdAtual = id;
+  preparoLimparResultado(true);
+  preparoStatus("", "");
+}
+
+function preparoExibirIrrf(nota) {
+  const wrap = document.getElementById("prepIrrfWrap");
+  if (!wrap) return false;
+  let vazio = false;
+  try {
+    vazio = preparoModulo().analisarNotaLocal(nota).irrfVazio;
+  } catch (_) {
+    vazio = false;
+  }
+  wrap.hidden = !vazio;
+  if (!vazio) {
+    const check = document.getElementById("prepIrrfZero");
+    if (check) check.checked = false;
+  }
+  return vazio;
+}
+
+async function preparoResolverCatalogosUI() {
+  let contexto;
+  let geracao = null;
+  try {
+    const nota = preparoNotaSelecionada();
+    contexto = preparoContextoAtual(nota);
+    preparoLimparResultado(true, true);
+    geracao = preparoResolucaoGeracao;
+    preparoStatus("Consultando catálogos (somente leitura)...", "warn");
+    const resultado = await preparoModulo().resolverCatalogos(
+      catalogoExigirModulo(),
+      catalogoOpcoes(),
+      {
+        corretora: contexto.corretora,
+        conta: contexto.conta,
+        tickers: contexto.tickers
+      }
+    );
+    if (geracao !== preparoResolucaoGeracao) return;
+    let notaAtual;
+    try {
+      notaAtual = preparoNotaSelecionada();
+    } catch (_) {
+      preparoLimparResultado(true, true);
+      preparoStatus("A nota selecionada mudou durante a consulta. Resolva novamente.", "warn");
+      return;
+    }
+    if (!preparoContextoCorresponde(contexto, notaAtual)) {
+      preparoLimparResultado(true, true);
+      preparoStatus(
+        "Corretora, conta ou nota mudou durante a consulta. Resolva os catálogos novamente.",
+        "warn"
+      );
+      return;
+    }
+    preparoCatalogosResolvidos = resultado;
+    preparoCatalogosContexto = contexto;
+    preparoLimparResultado(false, true);
+    const box = document.getElementById("prepCatalogos");
+    if (box) {
+      box.hidden = false;
+      box.textContent = "Corretora " + resultado.broker.name +
+        " (" + resultado.broker.id + "); conta " +
+        resultado.conta.label +
+        " (" + resultado.conta.id + "); instrumentos: " +
+        resultado.usados.map(function (item) {
+          return item.ticker + " (" + item.id + ")";
+        }).join(", ");
+    }
+    preparoExibirIrrf(notaAtual);
+    preparoStatus("Catálogos resolvidos. Nenhuma nota foi transmitida.", "ok");
+  } catch (e) {
+    if (geracao !== null && geracao !== preparoResolucaoGeracao) return;
+    preparoCatalogosResolvidos = null;
+    preparoCatalogosContexto = null;
+    preparoLimparResultado(true, true);
+    preparoStatus(e.message || "Não foi possível resolver os catálogos.", "err");
+  }
+}
+
+function preparoValorTexto(valor) {
+  if (valor === null) return "null";
+  if (typeof valor === "string") return valor;
+  return JSON.stringify(valor);
+}
+
+function preparoRenderValidacoes(validacoes) {
+  const box = document.getElementById("prepConferencia");
+  if (!box) return;
+  const linhas = (validacoes || []).map(function (item) {
+    return "<tr><td>" + esc(item.campo) + "</td><td>" +
+      esc(preparoValorTexto(item.esperado)) + "</td><td>" +
+      esc(preparoValorTexto(item.obtido)) + "</td><td>" +
+      (item.ok === true ? '<span class="ok">OK</span>' : '<span class="err">DIVERGE</span>') +
+      "</td></tr>";
+  }).join("");
+  box.innerHTML =
+    "<h3>Conferência do envelope</h3>" +
+    '<div class="tabela-roll"><table><thead><tr><th>Campo</th><th>Esperado</th>' +
+    "<th>Envelope</th><th>Resultado</th></tr></thead><tbody>" +
+    linhas + "</tbody></table></div>";
+}
+
+function preparoRenderLinhas(resultado) {
+  const box = document.getElementById("prepConferencia");
+  if (!box || !resultado || !resultado.envelope) return;
+  const linhas = resultado.envelope.p_content.lines.map(function (linha) {
+    const chave = String(linha.ticker || "").trim().toUpperCase();
+    const instrumento = resultado.porTicker ? resultado.porTicker[chave] : null;
+    return "<tr><td>" + esc(linha.line_number) + "</td><td>" +
+      esc(linha.client_line_id) + "</td><td>" + esc(linha.ticker) + "</td><td>" +
+      esc(instrumento ? instrumento.id : "—") + "</td><td>" + esc(linha.modality) +
+      "</td><td>" + esc(linha.side) + "</td><td>" + esc(linha.direction) +
+      "</td><td class='num'>" + esc(preparoValorTexto(linha.gross_value)) +
+      "</td><td class='num'>" + esc(preparoValorTexto(linha.fees)) +
+      "</td><td class='num'>" + esc(preparoValorTexto(linha.irrf)) + "</td></tr>";
+  }).join("");
+  const cards =
+    '<div class="res">' +
+    '<div class="card"><div class="k">Saldo (total_net)</div><div class="v">' +
+      esc(fmt(resultado.totais.total_net)) + '</div></div>' +
+    '<div class="card"><div class="k">Conferência (D/C próprio)</div><div class="v">' +
+      esc(resultado.totais.total_conference === null ? "—" :
+        fmtSigned(resultado.totais.total_conference)) + '</div></div>' +
+    '<div class="card"><div class="k">Valor dos negócios</div><div class="v">' +
+      esc(fmt(resultado.totais.gross_value)) + '</div></div>' +
+    '<div class="card"><div class="k">Custos</div><div class="v">' +
+      esc(fmt(resultado.totais.total_costs)) + '</div></div>' +
+    '<div class="card"><div class="k">IRRF day trade</div><div class="v">' +
+      esc(fmt(resultado.totais.irrf_day_trade)) + '</div></div>' +
+    '</div>';
+  box.innerHTML +=
+    cards +
+    "<h3>Linhas e instrumentos resolvidos</h3>" +
+    '<div class="tabela-roll"><table><thead><tr><th>#</th><th>client_line_id</th>' +
+    "<th>Ticker</th><th>Instrumento</th><th>Modalidade</th><th>Lado</th>" +
+    "<th>D/C</th><th>Bruto</th><th>Taxas</th><th>IRRF</th></tr></thead><tbody>" +
+    linhas + "</tbody></table></div>";
+}
+
+function preparoRenderResultado(resultado) {
+  const envelope = document.getElementById("prepEnvelope");
+  if (envelope) {
+    envelope.textContent = resultado.json;
+    envelope.hidden = false;
+  }
+  const copiar = document.getElementById("btnPrepCopiar");
+  if (copiar) { copiar.hidden = false; copiar.disabled = false; }
+  preparoRenderValidacoes(resultado.validacoes);
+  preparoRenderLinhas(resultado);
+  const avisos = document.getElementById("prepAvisos");
+  if (avisos) {
+    avisos.innerHTML = (resultado.avisos || []).map(function (aviso) {
+      return '<li class="warn">' + esc(aviso) + "</li>";
+    }).join("");
+  }
+  const irrfWrap = document.getElementById("prepIrrfWrap");
+  if (irrfWrap) irrfWrap.hidden = !resultado.irrfVazio;
+  const irrfZero = document.getElementById("prepIrrfZero");
+  if (irrfZero) irrfZero.checked = resultado.irrfVazioComoZero === true;
+}
+
+function preparoPrepararUI() {
+  let nota;
+  try {
+    nota = preparoNotaSelecionada();
+  } catch (e) {
+    preparoLimparResultado(true, true);
+    preparoStatus(e.message, "err");
+    return;
+  }
+  /* Uma nova tentativa nunca pode reaproveitar o envelope anterior. */
+  preparoLimparResultado(false, true);
+  const irrfVazio = preparoExibirIrrf(nota);
+  const irrfZero = document.getElementById("prepIrrfZero");
+  const confirmado = irrfVazio && !!(irrfZero && irrfZero.checked === true);
+  if (irrfVazio && !confirmado) {
+    preparoStatus(
+      "IRRF vazio: marque a confirmação explícita para enviar 0,00.", "warn"
+    );
+    return;
+  }
+  if (!preparoCatalogosCorrespondem(nota)) {
+    preparoLimparResultado(true, true);
+    preparoStatus(
+      "Catálogos ausentes ou desatualizados para a corretora, a conta ou a nota selecionada. Resolva novamente.",
+      "warn"
+    );
+    return;
+  }
+  try {
+    const resultado = preparoModulo().prepararPrevia({
+      nota: nota,
+      broker: preparoCatalogosResolvidos.broker,
+      conta: preparoCatalogosResolvidos.conta,
+      instrumentos: preparoCatalogosResolvidos.instrumentos,
+      irrfVazioComoZero: confirmado
+    });
+    preparoUltimoResultado = resultado;
+    preparoResultadoContexto = preparoContextoAtual(nota);
+    preparoRenderResultado(resultado);
+    preparoStatus("Pré-visualização pronta. Nada foi enviado.", "ok");
+  } catch (e) {
+    preparoLimparResultado(false, true);
+    preparoStatus(e.message || "Não foi possível preparar a pré-visualização.", "err");
+    if (e.validacoes) {
+      preparoRenderValidacoes(e.validacoes);
+      const box = document.getElementById("prepConferencia");
+      if (box) box.hidden = false;
+    }
+    if (e.codigo === "IRRF_VAZIO_CONFIRMACAO") {
+      const wrap = document.getElementById("prepIrrfWrap");
+      if (wrap) wrap.hidden = false;
+    }
+  }
+}
+
+async function preparoCopiarUI() {
+  if (!preparoUltimoResultado) return;
+  let nota;
+  try {
+    nota = preparoNotaSelecionada();
+  } catch (_) {
+    preparoLimparResultado(true, true);
+    preparoStatus("A nota selecionada não está mais disponível. Prepare novamente.", "warn");
+    return;
+  }
+  if (!preparoResultadoCorresponde(nota)) {
+    const catalogosOk = preparoCatalogosCorrespondem(nota);
+    preparoLimparResultado(!catalogosOk, true);
+    preparoStatus(
+      "A prévia foi invalidada porque a nota, a corretora, a conta ou a confirmação de IRRF mudou. Prepare novamente.",
+      "warn"
+    );
+    return;
+  }
+  try {
+    if (!navigator || !navigator.clipboard ||
+        typeof navigator.clipboard.writeText !== "function") {
+      throw new Error("Área de transferência indisponível.");
+    }
+    await navigator.clipboard.writeText(preparoUltimoResultado.json);
+    preparoStatus("Envelope copiado.", "ok");
+  } catch (e) {
+    preparoStatus(e.message || "Não foi possível copiar o envelope.", "err");
+  }
+}
+
+function preparoLimparSelecao() {
+  preparoNotaIdAtual = null;
+  preparoLimparResultado(true);
+  preparoStatus("", "");
+  preparoAtualizarNotas();
+}
+
 /* ---------- init ---------- */
+function fiscalAplicarMudancaAuth() {
+  const novoOwner = (window.FiscalAuth && typeof window.FiscalAuth.getUserId === "function") ? window.FiscalAuth.getUserId() : null;
+  if (novoOwner === fiscalOwnerAtual) return;
+  fiscalGeracao++;
+  fiscalOwnerAtual = novoOwner;
+  state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
+  dadosLocaisInvalidos = false;
+  limparPendenciaPersistencia();
+  preparoLimparResultado(true);
+  if (novoOwner) load();
+  renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
+}
+
+async function fiscalInicializar() {
+  if (window.FiscalAuth && typeof window.FiscalAuth.whenReady === "function") {
+    await window.FiscalAuth.whenReady();
+  }
+  fiscalAplicarMudancaAuth();
+  if (window.FiscalAuth && typeof window.FiscalAuth.onAuthChange === "function") {
+    window.FiscalAuth.onAuthChange(fiscalAplicarMudancaAuth);
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-  load();
   renderRegras();
   addLinha(); addLinha(); addLinha(); addLinha(); // amostra: 4 negociações
   document.getElementById("btnAddLinha").onclick = () => addLinha();
@@ -2034,6 +3324,19 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnExportCsv").onclick = exportarCsv;
   document.getElementById("btnImport").onclick = () => document.getElementById("fileImport").click();
   document.getElementById("fileImport").onchange = e => { if (e.target.files[0]) importar(e.target.files[0]); e.target.value = ""; };
+  const btnExportIntegrado = document.getElementById("btnExportIntegrado");
+  if (btnExportIntegrado) btnExportIntegrado.onclick = exportarIntegrado;
+  const btnImportIntegrado = document.getElementById("btnImportIntegrado");
+  const fileImportIntegrado = document.getElementById("fileImportIntegrado");
+  if (btnImportIntegrado && fileImportIntegrado) {
+    btnImportIntegrado.onclick = () => fileImportIntegrado.click();
+    fileImportIntegrado.onchange = e => {
+      if (e.target.files[0]) importarIntegrado(e.target.files[0]);
+      e.target.value = "";
+    };
+  }
+  const btnDryRun = document.getElementById("btnDryRun");
+  if (btnDryRun) btnDryRun.onclick = executarDryRunUI;
   document.getElementById("btnImportPdf").onclick = () => document.getElementById("fileImportPdf").click();
   document.getElementById("fileImportPdf").onchange = e => {
     if (e.target.files[0]) importarPdf(e.target.files[0]);
@@ -2045,9 +3348,50 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.key === "Escape") { e.preventDefault(); cancelarSenhaPdf(); }
   });
   document.getElementById("btnExportPdfDiagnostico").onclick = exportarDiagnosticoPdf;
+  const botoesCatalogo = {
+    btnCatLocalizarCorretora: catalogoLocalizarCorretora,
+    btnCatCriarCorretora: catalogoCriarCorretora,
+    btnCatLocalizarConta: catalogoLocalizarConta,
+    btnCatCriarConta: catalogoCriarConta,
+    btnCatInstrumentos: catalogoListarInstrumentos
+  };
+  Object.keys(botoesCatalogo).forEach(function (id) {
+    const botao = document.getElementById(id);
+    if (botao) botao.onclick = botoesCatalogo[id];
+  });
+  const botoesPreparo = {
+    btnPrepResolver: preparoResolverCatalogosUI,
+    btnPrepPreview: preparoPrepararUI,
+    btnPrepCopiar: preparoCopiarUI
+  };
+  Object.keys(botoesPreparo).forEach(function (id) {
+    const botao = document.getElementById(id);
+    if (botao) botao.onclick = botoesPreparo[id];
+  });
+  const prepNota = document.getElementById("prepNota");
+  if (prepNota) prepNota.onchange = preparoMudarNota;
+  const prepCorretora = document.getElementById("prepCorretora");
+  if (prepCorretora) {
+    prepCorretora.oninput = preparoCamposCatalogoAlterados;
+    prepCorretora.onchange = preparoCamposCatalogoAlterados;
+  }
+  const prepConta = document.getElementById("prepConta");
+  if (prepConta) {
+    prepConta.oninput = preparoCamposCatalogoAlterados;
+    prepConta.onchange = preparoCamposCatalogoAlterados;
+  }
+  const prepIrrfZero = document.getElementById("prepIrrfZero");
+  if (prepIrrfZero) prepIrrfZero.onchange = preparoIrrfAlterado;
+  if (window.FiscalAuth && typeof window.FiscalAuth.onAuthChange === "function") {
+    window.FiscalAuth.onAuthChange(catalogoLimparSelecao);
+    window.FiscalAuth.onAuthChange(preparoLimparSelecao);
+  }
+  const btnTentarSalvar = document.getElementById("btnTentarSalvar");
+  if (btnTentarSalvar) btnTentarSalvar.onclick = () => tentarSalvarPendente();
   document.getElementById("btnLimpar").onclick = () => {
     if (!confirm("APAGAR todos os dados fiscais deste navegador? Exporte um backup antes.")) return;
     state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
+    preparoLimparResultado(true);
     audit("Dados locais apagados");
     save(); renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao();
   };
@@ -2056,6 +3400,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const hoje = new Date();
   document.getElementById("f_mes").value = hoje.getFullYear() + "-" + String(hoje.getMonth()+1).padStart(2,"0");
   renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
+  fiscalInicializar();
 });
 </script>
 </body>

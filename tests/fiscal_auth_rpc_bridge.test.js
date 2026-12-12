@@ -1,0 +1,968 @@
+"use strict";
+
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const rpc = require("../site-fiscal/fiscal-nota-rpc.js");
+
+const RAIZ = path.resolve(__dirname, "..");
+const AUTH = path.join(RAIZ, "site-fiscal", "auth.js");
+const AUTH_SOURCE = fs.readFileSync(AUTH, "utf8");
+
+const USER_A = "11111111-1111-4111-8111-111111111111";
+const USER_B = "22222222-2222-4222-8222-222222222222";
+const CLIENT_ID = "33333333-3333-4333-8333-333333333333";
+const LINE_ID = "44444444-4444-4444-8444-444444444444";
+const BROKER_ID = "55555555-5555-4555-8555-555555555555";
+const ACCOUNT_ID = "66666666-6666-4666-8666-666666666666";
+const TRADE_ID = "77777777-7777-4777-8777-777777777777";
+const REMOTE_ID = "88888888-8888-4888-8888-888888888888";
+
+let fetchOriginal = null;
+let fetchCalls = 0;
+
+function fetchProibido() {
+  fetchCalls += 1;
+  throw new Error("fetch real nao permitido nos testes");
+}
+
+before(function () {
+  fetchOriginal = globalThis.fetch;
+  globalThis.fetch = fetchProibido;
+});
+
+after(function () {
+  globalThis.fetch = fetchOriginal;
+});
+
+function usuario(id, email) {
+  return { id: id, email: email };
+}
+
+function conteudoValido() {
+  return {
+    schema: "fiscal-nota-v2",
+    header: {
+      account_id: ACCOUNT_ID,
+      broker_id: BROKER_ID,
+      mode: "day_trade_futuros",
+      note_number: "1",
+      note_sheet: 1,
+      trade_date: "2026-12-03"
+    },
+    lines: [{
+      client_line_id: LINE_ID,
+      direction: "D",
+      fees: 0,
+      gross_value: 100,
+      irrf: 0,
+      line_number: 1,
+      modality: "day_trade",
+      price: 100,
+      quantity: 1,
+      side: "compra",
+      ticker: "WDO F27"
+    }],
+    summary: {
+      gross_value: 100,
+      irrf: 0,
+      irrf_day_trade: 0,
+      total_conference: null,
+      total_costs: 0,
+      total_net: 100
+    }
+  };
+}
+
+function argumentosValidos() {
+  return {
+    p_client_id: CLIENT_ID,
+    p_content: conteudoValido(),
+    p_supersedes_id: null
+  };
+}
+
+function respostaCriada(args) {
+  return {
+    status: "created",
+    replayed: false,
+    id: REMOTE_ID,
+    client_id: args.p_client_id,
+    version: 1,
+    note_status: "lancada",
+    supersedes_id: args.p_supersedes_id,
+    line_count: args.p_content.lines.length,
+    content_sha256: "a".repeat(64),
+    line_ids: args.p_content.lines.map(function (linha) {
+      return {
+        line_number: linha.line_number,
+        client_line_id: linha.client_line_id,
+        trade_id: TRADE_ID
+      };
+    }),
+    created_at: "2026-12-08T12:00:00.000Z"
+  };
+}
+
+function criarElemento(id) {
+  return {
+    id: id || "",
+    value: "",
+    textContent: "",
+    innerHTML: "",
+    hidden: false,
+    disabled: false,
+    className: "",
+    filhos: [],
+    listeners: Object.create(null),
+    atributos: Object.create(null),
+    addEventListener: function (tipo, callback) {
+      this.listeners[tipo] = callback;
+    },
+    setAttribute: function (nome, valor) {
+      this.atributos[nome] = valor;
+    },
+    appendChild: function (filho) {
+      this.filhos.push(filho);
+      return filho;
+    },
+    click: function (evento) {
+      if (this.listeners.click) {
+        return this.listeners.click(evento || { preventDefault: function () {} });
+      }
+    },
+    focus: function () {},
+    remove: function () {},
+    querySelector: function () { return null; }
+  };
+}
+
+function criarDocumento() {
+  const elementos = new Map();
+  const documento = {
+    domReady: null,
+    getElementById: function (id) {
+      if (!elementos.has(id)) elementos.set(id, criarElemento(id));
+      return elementos.get(id);
+    },
+    createElement: function (tag) {
+      return criarElemento(tag);
+    },
+    addEventListener: function (tipo, callback) {
+      if (tipo === "DOMContentLoaded") this.domReady = callback;
+    },
+    dispararDomReady: function () {
+      if (typeof this.domReady !== "function") {
+        throw new Error("DOMContentLoaded nao registrado");
+      }
+      return this.domReady();
+    }
+  };
+  return documento;
+}
+
+function criarSdk(opcoes) {
+  const estado = {
+    session: opcoes && opcoes.session !== undefined ? opcoes.session : null,
+    user: opcoes && opcoes.user !== undefined ? opcoes.user : null,
+    loginUser: opcoes && opcoes.loginUser ? opcoes.loginUser : null,
+    loginSession: opcoes && opcoes.loginSession ? opcoes.loginSession : null,
+    rpcHandler: opcoes && opcoes.rpcHandler ? opcoes.rpcHandler : null,
+    catalogHandler: opcoes && opcoes.catalogHandler ? opcoes.catalogHandler : null,
+    schemaCalls: [],
+    rpcCalls: [],
+    catalogCalls: [],
+    signInCalls: [],
+    signOutCalls: [],
+    authCallbacks: [],
+    createClientConfig: null
+  };
+
+  function criarQuery(schema, tabela) {
+    const info = {
+      schema: schema,
+      tabela: tabela,
+      operacao: null,
+      colunas: null,
+      payload: null,
+      filtros: [],
+      ordem: null
+    };
+    const query = {
+      select: function (colunas) {
+        if (info.operacao !== "insert") info.operacao = "select";
+        info.colunas = colunas;
+        return query;
+      },
+      insert: function (payload) {
+        info.operacao = "insert";
+        info.payload = payload;
+        return query;
+      },
+      eq: function (coluna, valor) {
+        info.filtros.push([coluna, valor]);
+        return query;
+      },
+      order: function (coluna, opcoesOrdem) {
+        info.ordem = { coluna: coluna, opcoes: opcoesOrdem };
+        return query;
+      },
+      single: function () { return executar(true); },
+      maybeSingle: function () { return executar(true); },
+      then: function (resolve, reject) { return executar(false).then(resolve, reject); }
+    };
+
+    function executar(unico) {
+      estado.catalogCalls.push({
+        schema: info.schema,
+        tabela: info.tabela,
+        operacao: info.operacao,
+        colunas: info.colunas,
+        payload: info.payload,
+        filtros: info.filtros.slice(),
+        ordem: info.ordem,
+        unico: unico
+      });
+      if (estado.catalogHandler) {
+        return Promise.resolve(estado.catalogHandler(
+          info.tabela,
+          info.operacao,
+          info.payload,
+          {
+            schema: info.schema,
+            colunas: info.colunas,
+            filtros: info.filtros.slice(),
+            ordem: info.ordem,
+            unico: unico
+          }
+        ));
+      }
+      if (info.operacao === "select") {
+        return Promise.resolve({ data: [], error: null, status: 200 });
+      }
+      return Promise.resolve({ data: null, error: null, status: 200 });
+    }
+
+    return query;
+  }
+
+  const cliente = {
+    auth: {
+      getSession: function () {
+        return Promise.resolve({ data: { session: estado.session }, error: null });
+      },
+      getUser: function () {
+        return Promise.resolve({ data: { user: estado.user }, error: null });
+      },
+      signInWithPassword: function (credenciais) {
+        estado.signInCalls.push({
+          email: credenciais.email,
+          password: credenciais.password
+        });
+        const novoUsuario = estado.loginUser || estado.user;
+        const novaSessao = estado.loginSession || (novoUsuario ? { user: novoUsuario } : null);
+        estado.user = novoUsuario;
+        estado.session = novaSessao;
+        return Promise.resolve({
+          data: { user: novoUsuario, session: novaSessao },
+          error: null
+        });
+      },
+      signOut: function (opcoesSaida) {
+        estado.signOutCalls.push(opcoesSaida);
+        estado.session = null;
+        estado.user = null;
+        return Promise.resolve({ error: null });
+      },
+      onAuthStateChange: function (callback) {
+        estado.authCallbacks.push(callback);
+        return { data: { subscription: { unsubscribe: function () {} } } };
+      }
+    },
+    schema: function (nome) {
+      estado.schemaCalls.push(nome);
+      return {
+        rpc: function (funcao, args) {
+          estado.rpcCalls.push({ schema: nome, funcao: funcao, args: args });
+          if (estado.rpcHandler) return estado.rpcHandler(funcao, args, estado);
+          return Promise.resolve({ data: null, error: null, status: 200 });
+        },
+        from: function (tabela) {
+          return criarQuery(nome, tabela);
+        }
+      };
+    }
+  };
+
+  const sdk = {
+    createClient: function (url, chave, configuracao) {
+      estado.createClientConfig = {
+        url: url,
+        chave: chave,
+        configuracao: configuracao
+      };
+      return cliente;
+    }
+  };
+
+  return { sdk: sdk, estado: estado };
+}
+
+function criarHarness(opcoes) {
+  const fake = criarSdk(opcoes || {});
+  const documento = criarDocumento();
+  const contexto = {
+    console: { log: function () {}, warn: function () {}, error: function () {} },
+    document: documento,
+    setTimeout: setTimeout,
+    clearTimeout: clearTimeout,
+    Promise: Promise,
+    Date: Date,
+    Math: Math,
+    JSON: JSON,
+    Number: Number,
+    String: String,
+    Array: Array,
+    Object: Object,
+    RegExp: RegExp,
+    Error: Error,
+    TypeError: TypeError,
+    Set: Set,
+    Map: Map,
+    isFinite: isFinite,
+    isNaN: isNaN,
+    parseInt: parseInt,
+    parseFloat: parseFloat,
+    alert: function () {},
+    confirm: function () { return true; },
+    fetch: fetchProibido,
+    location: { reload: function () {} }
+  };
+  contexto.window = contexto;
+  contexto.globalThis = contexto;
+  contexto.self = contexto;
+  contexto.FISCAL_CONFIG = {
+    supabaseUrl: "https://example.supabase.co",
+    supabasePublishableKey: "sb_publishable_teste_local"
+  };
+  contexto.supabase = fake.sdk;
+  vm.createContext(contexto);
+  vm.runInContext(AUTH_SOURCE, contexto, { filename: AUTH });
+
+  const harness = {
+    contexto: contexto,
+    documento: documento,
+    estado: fake.estado,
+    FiscalAuth: contexto.FiscalAuth,
+    elemento: function (id) { return documento.getElementById(id); },
+    iniciar: async function () {
+      await documento.dispararDomReady();
+      await contexto.FiscalAuth.whenReady();
+    },
+    entrar: async function (email, senha) {
+      const form = documento.getElementById("loginForm");
+      documento.getElementById("authEmail").value = email;
+      documento.getElementById("authPassword").value = senha;
+      assert.equal(typeof form.listeners.submit, "function");
+      await form.listeners.submit({ preventDefault: function () {} });
+    },
+    sair: async function () {
+      const botao = documento.getElementById("btnLogout");
+      assert.equal(typeof botao.listeners.click, "function");
+      await botao.listeners.click();
+    },
+    emitirAuth: function (evento, sessao) {
+      fake.estado.authCallbacks.forEach(function (callback) {
+        callback(evento, sessao);
+      });
+    }
+  };
+  return harness;
+}
+
+async function harnessAutenticado(opcoes) {
+  const harness = criarHarness(Object.assign({
+    session: { user: usuario(USER_A, "a@example.com") },
+    user: usuario(USER_A, "a@example.com"),
+    loginUser: usuario(USER_B, "b@example.com"),
+    loginSession: { user: usuario(USER_B, "b@example.com") }
+  }, opcoes || {}));
+  await harness.iniciar();
+  return harness;
+}
+
+function assertBloqueado(resultado, harness, codigo) {
+  assert.equal(resultado.data, null);
+  assert.ok(resultado.error);
+  assert.equal(resultado.error.code, codigo);
+  assert.equal(harness.estado.schemaCalls.length, 0);
+  assert.equal(harness.estado.rpcCalls.length, 0);
+}
+
+test("inicializacao ainda nao concluida bloqueia createNote", async function () {
+  const harness = criarHarness({
+    session: { user: usuario(USER_A, "a@example.com") },
+    user: usuario(USER_A, "a@example.com")
+  });
+  assert.equal(harness.FiscalAuth.isReady(), false);
+  const resultado = await harness.FiscalAuth.createNote(
+    argumentosValidos(),
+    { expectedUserId: USER_A }
+  );
+  assertBloqueado(resultado, harness, "PGRST301");
+});
+
+test("usuario nao autenticado bloqueia createNote", async function () {
+  const harness = criarHarness({ session: null, user: null });
+  await harness.iniciar();
+  assert.equal(harness.FiscalAuth.isReady(), true);
+  assert.equal(harness.FiscalAuth.isAuthenticated(), false);
+  const resultado = await harness.FiscalAuth.createNote(
+    argumentosValidos(),
+    { expectedUserId: USER_A }
+  );
+  assertBloqueado(resultado, harness, "PGRST301");
+});
+
+test("sessao nao validada bloqueia createNote", async function () {
+  const harness = criarHarness({
+    session: { user: usuario(USER_A, "a@example.com") },
+    user: null
+  });
+  await harness.iniciar();
+  assert.equal(harness.FiscalAuth.isReady(), true);
+  assert.equal(harness.FiscalAuth.isAuthenticated(), false);
+  const resultado = await harness.FiscalAuth.createNote(
+    argumentosValidos(),
+    { expectedUserId: USER_A }
+  );
+  assertBloqueado(resultado, harness, "PGRST301");
+});
+
+test("expectedUserId ausente, invalido ou diferente bloqueia", async function () {
+  const harness = await harnessAutenticado();
+  const casos = [
+    undefined,
+    {},
+    { expectedUserId: "" },
+    { expectedUserId: 123 },
+    { expectedUserId: USER_B },
+    { expectedUserId: USER_A, extra: true }
+  ];
+  for (const opcoes of casos) {
+    const resultado = await harness.FiscalAuth.createNote(argumentosValidos(), opcoes);
+    assertBloqueado(resultado, harness, "42501");
+  }
+});
+
+test("argumentos invalidos ou com chaves inesperadas bloqueiam", async function () {
+  const harness = await harnessAutenticado();
+  const casos = [
+    null,
+    [],
+    {},
+    { p_client_id: CLIENT_ID, p_content: conteudoValido() },
+    { p_client_id: CLIENT_ID, p_content: conteudoValido(), p_supersedes_id: null, extra: true },
+    { p_client_id: "nao-e-uuid", p_content: conteudoValido(), p_supersedes_id: null },
+    { p_client_id: CLIENT_ID, p_content: conteudoValido(), p_supersedes_id: "nao-e-uuid" },
+    { p_client_id: CLIENT_ID, p_content: null, p_supersedes_id: null },
+    { p_client_id: CLIENT_ID, p_content: [], p_supersedes_id: null }
+  ];
+  for (const args of casos) {
+    const resultado = await harness.FiscalAuth.createNote(
+      args,
+      { expectedUserId: USER_A }
+    );
+    assertBloqueado(resultado, harness, "22023");
+  }
+});
+
+test("chamada valida usa somente schema fiscal e create_note", async function () {
+  let respostaRegistrada = null;
+  const harness = await harnessAutenticado({
+    rpcHandler: function (_funcao, args) {
+      respostaRegistrada = {
+        data: respostaCriada(args),
+        error: null,
+        status: 201,
+        statusText: "Created"
+      };
+      return Promise.resolve(respostaRegistrada);
+    }
+  });
+  const args = argumentosValidos();
+  const resultado = await harness.FiscalAuth.createNote(
+    args,
+    { expectedUserId: USER_A }
+  );
+
+  assert.equal(resultado, respostaRegistrada);
+  assert.equal(resultado.data.status, "created");
+  assert.deepEqual(harness.estado.schemaCalls, ["fiscal"]);
+  assert.equal(harness.estado.rpcCalls.length, 1);
+  assert.equal(harness.estado.rpcCalls[0].schema, "fiscal");
+  assert.equal(harness.estado.rpcCalls[0].funcao, "create_note");
+  assert.equal(harness.estado.rpcCalls[0].args, args);
+  assert.equal(harness.estado.createClientConfig.configuracao.auth.persistSession, true);
+});
+
+test("API publica permanece congelada e sem cliente ou tokens", async function () {
+  const harness = await harnessAutenticado();
+  const chaves = Array.from(Object.keys(harness.FiscalAuth)).sort();
+  assert.deepEqual(chaves, [
+    "createAccount",
+    "createBroker",
+    "createNote",
+    "getUserId",
+    "isAuthenticated",
+    "isReady",
+    "listAccounts",
+    "listBrokers",
+    "listInstruments",
+    "onAuthChange",
+    "whenReady"
+  ]);
+  assert.equal(Object.isFrozen(harness.FiscalAuth), true);
+  assert.equal(typeof harness.FiscalAuth.createNote, "function");
+  assert.equal(harness.FiscalAuth.rpc, undefined);
+  assert.equal(harness.FiscalAuth.client, undefined);
+  assert.equal(harness.FiscalAuth.session, undefined);
+  assert.equal(harness.FiscalAuth.access_token, undefined);
+  assert.equal(harness.FiscalAuth.refresh_token, undefined);
+  assert.equal(harness.FiscalAuth.isReady(), true);
+  assert.equal(harness.FiscalAuth.isAuthenticated(), true);
+  assert.equal(harness.FiscalAuth.getUserId(), USER_A);
+});
+
+test("catalogo: listBrokers usa schema fiscal e somente id/name", async function () {
+  let chamada = null;
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao, payload, info) {
+      chamada = { tabela: tabela, operacao: operacao, payload: payload, info: info };
+      return { data: [{ id: BROKER_ID, name: "Clear" }], error: null, status: 200 };
+    }
+  });
+  const resultado = await harness.FiscalAuth.listBrokers({ expectedUserId: USER_A });
+  assert.deepEqual(resultado.data, [{ id: BROKER_ID, name: "Clear" }]);
+  assert.equal(resultado.error, null);
+  assert.equal(chamada.tabela, "brokers");
+  assert.equal(chamada.operacao, "select");
+  assert.equal(chamada.info.colunas, "id,name");
+  assert.deepEqual(chamada.info.filtros, []);
+  assert.equal(chamada.info.ordem.coluna, "name");
+  assert.equal(harness.estado.schemaCalls[0], "fiscal");
+  assert.equal(harness.estado.rpcCalls.length, 0);
+});
+
+test("catalogo: createBroker insere somente name e nao aceita owner", async function () {
+  let payload = null;
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao, dados) {
+      if (tabela === "brokers" && operacao === "insert") {
+        payload = dados;
+        return { data: { id: BROKER_ID, name: "Clear" }, error: null, status: 201 };
+      }
+      throw new Error("chamada inesperada: " + tabela + "/" + operacao);
+    }
+  });
+  const resultado = await harness.FiscalAuth.createBroker(
+    { name: "Clear" },
+    { expectedUserId: USER_A }
+  );
+  assert.equal(resultado.error, null);
+  assert.equal(JSON.stringify(payload), JSON.stringify({ name: "Clear" }));
+  assert.equal(Object.prototype.hasOwnProperty.call(payload, "owner_id"), false);
+});
+
+test("catalogo: listAccounts filtra pelo broker_id", async function () {
+  let filtros = null;
+  const harness = await harnessAutenticado({
+    catalogHandler: function () {
+      return { data: [], error: null, status: 200 };
+    }
+  });
+  await harness.FiscalAuth.listAccounts({ broker_id: BROKER_ID }, { expectedUserId: USER_A });
+  const chamada = harness.estado.catalogCalls[0];
+  filtros = chamada.info ? chamada.info.filtros : chamada.filtros;
+  assert.equal(chamada.tabela, "accounts");
+  assert.equal(chamada.operacao, "select");
+  assert.deepEqual(filtros, [["broker_id", BROKER_ID]]);
+});
+
+test("catalogo: createAccount verifica broker e insere somente broker_id/label", async function () {
+  const chamadas = [];
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao, dados, info) {
+      chamadas.push({ tabela: tabela, operacao: operacao, dados: dados, info: info });
+      if (tabela === "brokers" && operacao === "select") {
+        return { data: { id: BROKER_ID }, error: null, status: 200 };
+      }
+      if (tabela === "accounts" && operacao === "insert") {
+        return {
+          data: { id: ACCOUNT_ID, broker_id: BROKER_ID, label: "Clear" },
+          error: null,
+          status: 201
+        };
+      }
+      throw new Error("chamada inesperada");
+    }
+  });
+  const resultado = await harness.FiscalAuth.createAccount(
+    { broker_id: BROKER_ID, label: "Clear" },
+    { expectedUserId: USER_A }
+  );
+  assert.equal(resultado.error, null);
+  assert.equal(chamadas.length, 2);
+  assert.equal(chamadas[0].tabela, "brokers");
+  assert.equal(chamadas[0].info.unico, true);
+  assert.equal(
+    JSON.stringify(chamadas[0].info.filtros),
+    JSON.stringify([["id", BROKER_ID], ["owner_id", USER_A]])
+  );
+  assert.equal(
+    JSON.stringify(chamadas[1].dados),
+    JSON.stringify({ broker_id: BROKER_ID, label: "Clear" })
+  );
+  assert.equal(Object.prototype.hasOwnProperty.call(chamadas[1].dados, "owner_id"), false);
+});
+
+test("catalogo: createAccount rejeita broker de outro usuario", async function () {
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao) {
+      if (tabela === "brokers" && operacao === "select") {
+        return { data: null, error: null, status: 200 };
+      }
+      throw new Error("nao deveria inserir conta");
+    }
+  });
+  const resultado = await harness.FiscalAuth.createAccount(
+    { broker_id: BROKER_ID, label: "Clear" },
+    { expectedUserId: USER_A }
+  );
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "42501");
+  assert.equal(harness.estado.catalogCalls.length, 1);
+});
+
+test("catalogo: listInstruments e somente leitura", async function () {
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao, _dados, info) {
+      assert.equal(tabela, "instruments");
+      assert.equal(operacao, "select");
+      assert.equal(info.colunas, "id,ticker,asset_category,expiry_date");
+      return {
+        data: [{ id: BROKER_ID, ticker: "WDO F27", asset_category: "futuro_dolar", expiry_date: "2027-01-04" }],
+        error: null,
+        status: 200
+      };
+    }
+  });
+  const resultado = await harness.FiscalAuth.listInstruments({ expectedUserId: USER_A });
+  assert.equal(resultado.error, null);
+  assert.equal(resultado.data[0].ticker, "WDO F27");
+  assert.equal(harness.FiscalAuth.createInstrument, undefined);
+  assert.equal(harness.FiscalAuth.updateInstrument, undefined);
+});
+
+test("catalogo: expectedUserId errado bloqueia sem chamar schema", async function () {
+  const harness = await harnessAutenticado();
+  const resultado = await harness.FiscalAuth.listBrokers({ expectedUserId: USER_B });
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "42501");
+  assert.equal(harness.estado.schemaCalls.length, 0);
+  assert.equal(harness.estado.catalogCalls.length, 0);
+});
+
+test("catalogo: logout durante operacao vira contexto alterado", async function () {
+  let resolver = null;
+  const pendente = new Promise(function (resolve) { resolver = resolve; });
+  const harness = await harnessAutenticado({
+    catalogHandler: function () { return pendente; }
+  });
+  const chamada = harness.FiscalAuth.listBrokers({ expectedUserId: USER_A });
+  await Promise.resolve();
+  await harness.sair();
+  resolver({ data: [], error: null, status: 200 });
+  const resultado = await chamada;
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "AUTH_CONTEXT_CHANGED");
+  assert.equal(resultado.error.status, 503);
+});
+
+test("catalogo: troca de usuario durante operacao vira contexto alterado", async function () {
+  let resolver = null;
+  const pendente = new Promise(function (resolve) { resolver = resolve; });
+  const harness = await harnessAutenticado({
+    catalogHandler: function () { return pendente; }
+  });
+  const chamada = harness.FiscalAuth.listInstruments({ expectedUserId: USER_A });
+  await Promise.resolve();
+  await harness.sair();
+  await harness.entrar("b@example.com", "senha-teste");
+  resolver({ data: [], error: null, status: 200 });
+  const resultado = await chamada;
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "AUTH_CONTEXT_CHANGED");
+  assert.equal(resultado.error.status, 503);
+});
+
+test("catalogo: sessao expirada bloqueia sem chamar schema", async function () {
+  const harness = criarHarness({ session: null, user: null });
+  await harness.iniciar();
+  const resultado = await harness.FiscalAuth.listBrokers({ expectedUserId: USER_A });
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "PGRST301");
+  assert.equal(harness.estado.schemaCalls.length, 0);
+  assert.equal(harness.estado.catalogCalls.length, 0);
+});
+
+test("catalogo: erro de rede ou timeout e propagado", async function () {
+  const harness = await harnessAutenticado({
+    catalogHandler: function () {
+      const erro = new Error("network timeout");
+      erro.name = "TimeoutError";
+      return Promise.reject(erro);
+    }
+  });
+  await assert.rejects(
+    () => harness.FiscalAuth.listBrokers({ expectedUserId: USER_A }),
+    /network timeout/
+  );
+});
+
+test("catalogo: owner_id e numero de conta no payload sao rejeitados", async function () {
+  const harness = await harnessAutenticado();
+  const broker = await harness.FiscalAuth.createBroker(
+    { name: "Clear", owner_id: USER_A },
+    { expectedUserId: USER_A }
+  );
+  assert.equal(broker.data, null);
+  assert.equal(broker.error.code, "22023");
+  const conta = await harness.FiscalAuth.createAccount(
+    { broker_id: BROKER_ID, label: "Clear", numero_conta: "123" },
+    { expectedUserId: USER_A }
+  );
+  assert.equal(conta.data, null);
+  assert.equal(conta.error.code, "22023");
+  assert.equal(harness.estado.catalogCalls.length, 0);
+});
+
+test("logout antes da chamada bloqueia", async function () {
+  const harness = await harnessAutenticado();
+  await harness.sair();
+  assert.equal(harness.FiscalAuth.isAuthenticated(), false);
+  const resultado = await harness.FiscalAuth.createNote(
+    argumentosValidos(),
+    { expectedUserId: USER_A }
+  );
+  assertBloqueado(resultado, harness, "PGRST301");
+});
+
+test("troca de usuario antes da chamada bloqueia identidade antiga", async function () {
+  const harness = await harnessAutenticado();
+  await harness.sair();
+  await harness.entrar("b@example.com", "senha-teste");
+  assert.equal(harness.FiscalAuth.getUserId(), USER_B);
+  const resultado = await harness.FiscalAuth.createNote(
+    argumentosValidos(),
+    { expectedUserId: USER_A }
+  );
+  assertBloqueado(resultado, harness, "42501");
+});
+
+test("evento SIGNED_IN com outro usuario invalida o contexto", async function () {
+  const harness = await harnessAutenticado();
+  harness.emitirAuth("SIGNED_IN", {
+    user: usuario(USER_B, "b@example.com")
+  });
+  assert.equal(harness.FiscalAuth.isAuthenticated(), false);
+  const resultado = await harness.FiscalAuth.createNote(
+    argumentosValidos(),
+    { expectedUserId: USER_A }
+  );
+  assertBloqueado(resultado, harness, "PGRST301");
+});
+
+test("logout durante a RPC retorna contexto alterado, nunca sucesso", async function () {
+  let resolver = null;
+  const pendente = new Promise(function (resolve) { resolver = resolve; });
+  const harness = await harnessAutenticado({
+    rpcHandler: function () { return pendente; }
+  });
+  const chamada = harness.FiscalAuth.createNote(
+    argumentosValidos(),
+    { expectedUserId: USER_A }
+  );
+  await Promise.resolve();
+  await harness.sair();
+  resolver({
+    data: respostaCriada(argumentosValidos()),
+    error: null,
+    status: 201
+  });
+  const resultado = await chamada;
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "AUTH_CONTEXT_CHANGED");
+  assert.equal(resultado.error.status, 503);
+  assert.equal(harness.estado.rpcCalls.length, 1);
+  assert.equal(harness.estado.rpcCalls[0].schema, "fiscal");
+  assert.equal(harness.estado.rpcCalls[0].funcao, "create_note");
+});
+
+test("troca de usuario durante a RPC retorna contexto alterado", async function () {
+  let resolver = null;
+  const pendente = new Promise(function (resolve) { resolver = resolve; });
+  const harness = await harnessAutenticado({
+    rpcHandler: function () { return pendente; }
+  });
+  const chamada = harness.FiscalAuth.createNote(
+    argumentosValidos(),
+    { expectedUserId: USER_A }
+  );
+  await Promise.resolve();
+  await harness.sair();
+  await harness.entrar("b@example.com", "senha-teste");
+  resolver({
+    data: respostaCriada(argumentosValidos()),
+    error: null,
+    status: 201
+  });
+  const resultado = await chamada;
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "AUTH_CONTEXT_CHANGED");
+  assert.equal(resultado.error.status, 503);
+  assert.equal(harness.FiscalAuth.getUserId(), USER_B);
+});
+
+test("renovacao de token do mesmo usuario nao invalida a RPC", async function () {
+  let resolver = null;
+  const pendente = new Promise(function (resolve) { resolver = resolve; });
+  const harness = await harnessAutenticado({
+    rpcHandler: function () { return pendente; }
+  });
+  const args = argumentosValidos();
+  const chamada = harness.FiscalAuth.createNote(
+    args,
+    { expectedUserId: USER_A }
+  );
+  await Promise.resolve();
+  harness.emitirAuth("TOKEN_REFRESHED", {
+    user: usuario(USER_A, "a@example.com"),
+    access_token: "token-renovado-simulado"
+  });
+  resolver({
+    data: respostaCriada(args),
+    error: null,
+    status: 201
+  });
+  const resultado = await chamada;
+  assert.equal(resultado.data.status, "created");
+  assert.equal(resultado.error, null);
+  assert.equal(resultado.status, 201);
+});
+
+test("erro da RPC e propagado sem virar sucesso", async function () {
+  const harness = await harnessAutenticado({
+    rpcHandler: function () {
+      return Promise.resolve({
+        data: null,
+        error: { code: "P0001", message: "Conflito: client_id ja existe." },
+        status: 400
+      });
+    }
+  });
+  const resultado = await harness.FiscalAuth.createNote(
+    argumentosValidos(),
+    { expectedUserId: USER_A }
+  );
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "P0001");
+  assert.match(resultado.error.message, /Conflito/);
+});
+
+test("resposta da ponte preserva o formato consumido pela A2.2", async function () {
+  const harness = await harnessAutenticado({
+    rpcHandler: function (_funcao, args) {
+      return Promise.resolve({
+        data: respostaCriada(args),
+        error: null,
+        status: 201
+      });
+    }
+  });
+  const envelope = argumentosValidos();
+  const adaptador = {
+    rpc: function (funcao, args) {
+      assert.equal(funcao, "create_note");
+      return harness.FiscalAuth.createNote(args, { expectedUserId: USER_A });
+    }
+  };
+  const resultado = await rpc.transmitirNotaFiscal({
+    envelope: envelope,
+    client: adaptador,
+    timeoutMs: 1000
+  });
+  assert.equal(resultado.status, "created");
+  assert.equal(resultado.ok, true);
+  assert.equal(resultado.line_count, 1);
+  assert.equal(resultado.note_status, "lancada");
+  assert.equal(resultado.supersedes_id, null);
+  assert.equal(resultado.line_ids[0].trade_id, TRADE_ID);
+  assert.equal(harness.estado.schemaCalls[0], "fiscal");
+  assert.equal(harness.estado.rpcCalls[0].funcao, "create_note");
+});
+
+test("contexto alterado durante a RPC vira indeterminado na A2.2", async function () {
+  let resolver = null;
+  const pendente = new Promise(function (resolve) { resolver = resolve; });
+  const harness = await harnessAutenticado({
+    rpcHandler: function () { return pendente; }
+  });
+  const adaptador = {
+    rpc: function (_funcao, args) {
+      return harness.FiscalAuth.createNote(args, { expectedUserId: USER_A });
+    }
+  };
+  const envelope = argumentosValidos();
+  const chamada = rpc.transmitirNotaFiscal({
+    envelope: envelope,
+    client: adaptador,
+    timeoutMs: 1000
+  });
+  await Promise.resolve();
+  await harness.sair();
+  resolver({
+    data: respostaCriada(envelope),
+    error: null,
+    status: 201
+  });
+  const resultado = await chamada;
+  assert.equal(resultado.status, "indeterminate");
+  assert.equal(resultado.ok, false);
+  assert.equal(resultado.retryable, true);
+  assert.equal(resultado.error.kind, "transitorio");
+  assert.equal(resultado.error.code, "AUTH_CONTEXT_CHANGED");
+  assert.ok(resultado.envelope);
+});
+
+test("metodos publicos anteriores continuam funcionando", async function () {
+  const harness = criarHarness({ session: null, user: null });
+  assert.equal(harness.FiscalAuth.isReady(), false);
+  let notificacoes = 0;
+  const cancelar = harness.FiscalAuth.onAuthChange(function () {
+    notificacoes += 1;
+  });
+  await harness.iniciar();
+  assert.equal(harness.FiscalAuth.isReady(), true);
+  assert.equal(harness.FiscalAuth.isAuthenticated(), false);
+  assert.equal(harness.FiscalAuth.getUserId(), null);
+  await harness.FiscalAuth.whenReady();
+  assert.ok(notificacoes > 0);
+  cancelar();
+});
+
+test("nenhuma chamada a fetch foi realizada", function () {
+  assert.equal(fetchCalls, 0);
+});
