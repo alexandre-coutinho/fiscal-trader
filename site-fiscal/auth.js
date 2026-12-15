@@ -743,6 +743,99 @@
     });
   }
 
+  function validarArgumentosCreateDayTradeNote(args) {
+    validarArgumentosCreateNote(args);
+    if (args.p_supersedes_id !== null) {
+      throw falhaPonte("22023", "O RPC Day Trade nao aceita substituicao nesta etapa.", 400);
+    }
+    if (args.p_content.schema !== "fiscal-nota-v2" ||
+        !ehObjetoSimples(args.p_content.header) ||
+        args.p_content.header.mode !== "day_trade_futuros") {
+      throw falhaPonte(
+        "22023",
+        "O RPC dedicado aceita somente fiscal-nota-v2 / day_trade_futuros.",
+        400
+      );
+    }
+    if (!Array.isArray(args.p_content.lines) || args.p_content.lines.length < 1) {
+      throw falhaPonte("22023", "A nota Day Trade precisa conter ao menos uma linha.", 400);
+    }
+    const validador = (typeof window !== "undefined" && window.FiscalNotaRpc)
+      || (typeof globalThis !== "undefined" && globalThis.FiscalNotaRpc);
+    if (!validador || typeof validador.validarEnvelope !== "function") {
+      throw falhaPonte("PGRST106", "Validador FiscalNotaRpc indisponivel.", 500);
+    }
+    try {
+      validador.validarEnvelope(args);
+    } catch (e) {
+      throw falhaPonte("22023", "Envelope Day Trade invalido: " + (e.message || "erro"), 400);
+    }
+  }
+
+  async function fiscalAuthCreateDayTradeNote(args, opcoes) {
+    if (state.ready !== true) {
+      return respostaErroPonte("PGRST301", "Autenticacao ainda nao inicializada.", 401);
+    }
+    if (state.configured !== true || !state.client) {
+      return respostaErroPonte("PGRST106", "Cliente Supabase indisponivel.", 500);
+    }
+    if (state.busy === true) {
+      return respostaErroPonte("PGRST301", "Operacao de autenticacao em andamento.", 401);
+    }
+    if (state.validated !== true || !state.session || !state.user || !state.user.id) {
+      return respostaErroPonte("PGRST301", "Sessao nao autenticada ou nao validada.", 401);
+    }
+
+    const usuario = state.user;
+    try {
+      validarOpcoesCreateNote(opcoes, usuario.id);
+      validarArgumentosCreateDayTradeNote(args);
+    } catch (e) {
+      return respostaErroPonte(e.codigo || "22023", e.message, e.status || 400);
+    }
+
+    const geracao = state.generation;
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("PGRST301", "Contexto de autenticacao alterado antes da RPC Day Trade.", 401);
+    }
+    if (typeof state.client.schema !== "function") {
+      return respostaErroPonte("PGRST106", "Cliente Supabase nao oferece schema().", 500);
+    }
+
+    let clienteFiscal;
+    try {
+      clienteFiscal = state.client.schema("fiscal");
+    } catch (_) {
+      return respostaErroPonte("PGRST106", "Nao foi possivel selecionar o schema fiscal.", 500);
+    }
+    if (!clienteFiscal || typeof clienteFiscal.rpc !== "function") {
+      return respostaErroPonte("PGRST106", "Schema fiscal indisponivel para RPC Day Trade.", 500);
+    }
+
+    let resposta;
+    try {
+      resposta = await clienteFiscal.rpc("create_daytrade_note", args);
+    } catch (e) {
+      if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+        return respostaErroPonte(
+          "AUTH_CONTEXT_CHANGED",
+          "Contexto de autenticacao alterado durante a RPC Day Trade; resultado indeterminado.",
+          503
+        );
+      }
+      throw e;
+    }
+
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte(
+        "AUTH_CONTEXT_CHANGED",
+        "Contexto de autenticacao alterado durante a RPC Day Trade; resultado indeterminado.",
+        503
+      );
+    }
+    return resposta;
+  }
+
   function obterValidadorV3() {
     try {
       const api = (typeof window !== "undefined" && window.FiscalNotaV3)
@@ -1091,6 +1184,10 @@
     createNoteV3: fiscalAuthCreateNoteV3,
     consultarNotaPorClientId: fiscalAuthConsultarNotaPorClientId,
     registrarPdfClear: fiscalAuthRegistrarPdfClear
+  });
+
+  window.FiscalAuthDayTrade = Object.freeze({
+    createDayTradeNote: fiscalAuthCreateDayTradeNote
   });
 
   document.addEventListener("DOMContentLoaded", init);

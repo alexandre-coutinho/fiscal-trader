@@ -349,9 +349,10 @@ footer a{color:var(--accent)}
     <div class="info">
       A pré-visualização e a resolução de catálogos são somente leitura. A gravação
       remota só ocorre após clicar em <b>Enviar nota ao Supabase</b> e confirmar a ação.
-      Nesta etapa, o envio aceita exclusivamente notas manuais de Ações à Vista aprovadas
-      pelo contrato V3. PDFs, notas históricas sem origem manual comprovada e Day Trade/Futuros
-      permanecem bloqueados. O Sidecar V2 continua sendo um registro local independente.
+      Ações à Vista seguem pelo contrato V3 (nota manual ou PDF Clear com proveniência).
+      Day Trade/Futuros manuais usam a RPC dedicada V2, restrita a futuros cadastrados.
+      PDF Day Trade e notas históricas sem origem comprovada permanecem bloqueados.
+      O Sidecar V2 continua sendo um registro local independente.
       O saldo do envelope vem exclusivamente de <code>summary.total_net</code>;
       <code>total_conference</code> é apenas conferência e conserva o próprio marcador D/C.
       A nota <b>951.287</b> é selecionada automaticamente quando existir no backup local.
@@ -1138,6 +1139,9 @@ let preparoResultadoGeracao = 0;
 let preparoUltimoPayloadV3 = null;
 let preparoUltimoPayloadV3Snapshot = null;
 let preparoUltimoPayloadV3Owner = null;
+let preparoUltimoPayloadDayTrade = null;
+let preparoUltimoPayloadDayTradeSnapshot = null;
+let preparoUltimoPayloadDayTradeOwner = null;
 let preparoUltimoPdfFile = null;
 let preparoUltimoPdfContext = null;
 let preparoUltimoPdfRegistro = null;
@@ -3661,6 +3665,9 @@ function preparoLimparResultado(limparCatalogos, preservarIrrf) {
   preparoUltimoPayloadV3 = null;
   preparoUltimoPayloadV3Snapshot = null;
   preparoUltimoPayloadV3Owner = null;
+  preparoUltimoPayloadDayTrade = null;
+  preparoUltimoPayloadDayTradeSnapshot = null;
+  preparoUltimoPayloadDayTradeOwner = null;
   preparoEnvioResultado = null;
   const envelope = document.getElementById("prepEnvelope");
   if (envelope) { envelope.textContent = ""; envelope.hidden = true; }
@@ -3801,6 +3808,12 @@ function preparoMudarNota() {
 function preparoExibirIrrf(nota) {
   const wrap = document.getElementById("prepIrrfWrap");
   if (!wrap) return false;
+  if (nota && nota.modo === "acoes_a_vista") {
+    wrap.hidden = true;
+    const check = document.getElementById("prepIrrfZero");
+    if (check) check.checked = false;
+    return false;
+  }
   let vazio = false;
   try {
     vazio = preparoModulo().analisarNotaLocal(nota).irrfVazio;
@@ -3963,14 +3976,21 @@ function preparoEntradaAdaptadorV3(nota, owner) {
   const irrf = resumo.irrf;
   const irrfVazio = irrf === null || irrf === undefined || (typeof irrf === "string" && irrf.trim() === "");
   const confirmadoAusente = !!(preparoUltimoResultado && preparoUltimoResultado.irrfVazio === true && preparoUltimoResultado.irrfVazioComoZero === true);
-  let irrfStatus = notaV3.irrf_section_status || (irrfVazio ? "nao_verificada" : "presente");
+  const resumoClear = notaV3.resumo && notaV3.resumo.pdf_clear;
+  const irrfClear = resumoClear && resumoClear.custos_operacionais &&
+    resumoClear.custos_operacionais.irrf_operacoes;
+  const irrfClearPresente = !!(irrfClear && typeof irrfClear.valor === "string" && irrfClear.valor.trim() !== "");
+  const vistaClear = nota.modo === "acoes_a_vista";
+  let irrfStatus = vistaClear
+    ? (irrfClearPresente ? "presente" : "nao_verificada")
+    : (notaV3.irrf_section_status || (irrfVazio ? "nao_verificada" : "presente"));
   if (irrfVazio && confirmadoAusente) { notaV3.resumo.r.irrf = "0,00"; irrfStatus = "presente"; }
   const origemPdf = nota.origem_dados === "pdf_import";
   const opcoes = {
     ownerId: owner, source: origemPdf ? "pdf_import" : "manual", version: 1,
     broker: preparoCatalogosResolvidos.broker, conta: preparoCatalogosResolvidos.conta,
     instrumentos: preparoCatalogosResolvidos.instrumentos,
-    costSource: origemPdf ? "pdf_clear" : (document.getElementById("dryCostSource").value === "line" ? "line" : "summary"),
+    costSource: origemPdf ? "pdf_clear" : (vistaClear ? "manual_clear" : (document.getElementById("dryCostSource").value === "line" ? "line" : "summary")),
     irrfStatus: irrfStatus, irrfNetTreatment: irrfStatus === "presente" ? "separado" : undefined,
     lineMap: []
   };
@@ -4000,7 +4020,83 @@ function preparoMostrarEnvioBloqueado(nota, mensagem) {
   status.textContent = "Envio bloqueado: " + mensagem;
 }
 
-function preparoAtualizarDisponibilidadeV2(nota) {
+function preparoAtualizarDisponibilidadeDayTrade(nota, resultado) {
+  const registrarV2 = document.getElementById("btnPrepRegistrarV2");
+  if (registrarV2) {
+    registrarV2.hidden = true;
+    registrarV2.disabled = true;
+  }
+  const botao = document.getElementById("btnPrepEnviarSupabase");
+  const status = document.getElementById("prepEnvioStatus");
+  const statusV2 = document.getElementById("prepV2Status");
+  if (!botao || !status) return;
+
+  botao.hidden = false;
+  botao.disabled = true;
+  botao.textContent = "Enviar nota ao Supabase";
+  preparoUltimoPayloadDayTrade = null;
+  preparoUltimoPayloadDayTradeSnapshot = null;
+  preparoUltimoPayloadDayTradeOwner = null;
+
+  function bloquear(mensagem) {
+    status.className = "muted warn";
+    status.textContent = "Envio Day Trade bloqueado: " + mensagem;
+    if (statusV2) statusV2.textContent = mensagem;
+  }
+
+  if (!nota || nota.modo !== "day_trade_futuros") {
+    bloquear("modalidade diferente de Day Trade/Futuros.");
+    return;
+  }
+  if (nota.origem_dados === "pdf_import") {
+    bloquear("a nota veio de PDF. A proveniência documental de Day Trade ainda não foi implementada; o PDF não será classificado como manual.");
+    return;
+  }
+  if (nota.origem_dados !== "manual") {
+    bloquear("a origem da nota não está registrada como manual; nenhuma origem será presumida.");
+    return;
+  }
+
+  const owner = ownerPaginaAtual();
+  if (!owner || !window.FiscalAuth ||
+      typeof window.FiscalAuth.isAuthenticated !== "function" ||
+      !window.FiscalAuth.isAuthenticated() ||
+      window.FiscalAuth.getUserId() !== owner) {
+    bloquear("entre na conta autenticada antes de enviar.");
+    return;
+  }
+  if (!preparoCatalogosCorrespondem(nota) || !preparoResultadoCorresponde(nota)) {
+    bloquear("a prévia ou os catálogos estão desatualizados. Resolva os catálogos e prepare novamente.");
+    return;
+  }
+  if (!resultado || !resultado.envelope ||
+      resultado.envelope.p_content.schema !== "fiscal-nota-v2" ||
+      !resultado.envelope.p_content.header ||
+      resultado.envelope.p_content.header.mode !== "day_trade_futuros" ||
+      resultado.envelope.p_supersedes_id !== null) {
+    bloquear("o envelope V2 não corresponde ao contrato Day Trade/Futuros.");
+    return;
+  }
+  if (!window.FiscalNotaRpc ||
+      typeof window.FiscalNotaRpc.transmitirNotaDayTrade !== "function" ||
+      !window.FiscalAuthDayTrade ||
+      typeof window.FiscalAuthDayTrade.createDayTradeNote !== "function") {
+    bloquear("módulo de transmissão Day Trade indisponível.");
+    return;
+  }
+
+  preparoUltimoPayloadDayTrade = resultado.envelope;
+  preparoUltimoPayloadDayTradeSnapshot = JSON.stringify(nota);
+  preparoUltimoPayloadDayTradeOwner = owner;
+  botao.disabled = false;
+  status.className = "muted";
+  status.textContent = "Nota manual Day Trade/Futuros aprovada pelo preparador V2. O envio exige clique e confirmação adicionais.";
+  if (statusV2) {
+    statusV2.textContent = "A transmissão remota usa a RPC dedicada create_daytrade_note. O Sidecar V2 permanece local e independente.";
+  }
+}
+
+function preparoAtualizarDisponibilidadeV2(nota, adaptadoPreviamente) {
   const botao = document.getElementById("btnPrepRegistrarV2");
   const status = document.getElementById("prepV2Status");
   if (!botao || !status) return;
@@ -4038,8 +4134,11 @@ function preparoAtualizarDisponibilidadeV2(nota) {
     preparoMostrarEnvioBloqueado(nota, mensagem);
     return;
   }
-  const entradaV3 = preparoEntradaAdaptadorV3(nota, owner);
-  const adaptado = window.FiscalNotaV3.adaptarNota(entradaV3.nota, entradaV3.opcoes);
+  let adaptado = adaptadoPreviamente || null;
+  if (!adaptado) {
+    const entradaV3 = preparoEntradaAdaptadorV3(nota, owner);
+    adaptado = window.FiscalNotaV3.adaptarNota(entradaV3.nota, entradaV3.opcoes);
+  }
   if (!adaptado || adaptado.ok !== true || !adaptado.payload) {
     const motivos = adaptado && Array.isArray(adaptado.bloqueios)
       ? adaptado.bloqueios.map(function (item) {
@@ -4072,10 +4171,155 @@ function preparoAtualizarDisponibilidadeV2(nota) {
   }
 }
 
+async function preparoEnviarDayTradeSupabaseUI(botao, status, nota) {
+  let controlesTravados = [];
+  try {
+    const owner = ownerPaginaAtual();
+    if (!nota || nota.modo !== "day_trade_futuros") {
+      throw new Error("A nota selecionada não é Day Trade/Futuros.");
+    }
+    if (nota.origem_dados !== "manual") {
+      throw new Error(nota.origem_dados === "pdf_import"
+        ? "Nota importada de PDF bloqueada: falta implementar e registrar a proveniência documental específica de Day Trade. Nenhum dado foi enviado."
+        : "Origem da nota não registrada como manual. Nenhuma origem será presumida.");
+    }
+    if (!owner || !window.FiscalAuth ||
+        typeof window.FiscalAuth.isAuthenticated !== "function" ||
+        !window.FiscalAuth.isAuthenticated() ||
+        window.FiscalAuth.getUserId() !== owner) {
+      throw new Error("Sessão autenticada ausente ou alterada. Entre novamente e prepare a nota.");
+    }
+    if (!preparoResultadoCorresponde(nota) || !preparoCatalogosCorrespondem(nota)) {
+      throw new Error("Prévia, confirmação de IRRF ou catálogos desatualizados. Prepare novamente.");
+    }
+    if (!preparoUltimoPayloadDayTrade ||
+        preparoUltimoPayloadDayTradeOwner !== owner ||
+        preparoUltimoPayloadDayTradeSnapshot !== JSON.stringify(nota)) {
+      throw new Error("O envelope V2 não corresponde mais à nota/conta selecionada. Prepare novamente.");
+    }
+    if (!window.FiscalNotaRpc ||
+        typeof window.FiscalNotaRpc.transmitirNotaDayTrade !== "function" ||
+        !window.FiscalAuthDayTrade ||
+        typeof window.FiscalAuthDayTrade.createDayTradeNote !== "function") {
+      throw new Error("Módulo autenticado de transmissão Day Trade indisponível.");
+    }
+
+    const irrfConfirmado = !!(preparoUltimoResultado &&
+      preparoUltimoResultado.irrfVazioComoZero === true);
+    const refeito = preparoModulo().prepararPrevia({
+      nota: nota,
+      broker: preparoCatalogosResolvidos.broker,
+      conta: preparoCatalogosResolvidos.conta,
+      instrumentos: preparoCatalogosResolvidos.instrumentos,
+      irrfVazioComoZero: irrfConfirmado
+    });
+    if (!refeito || !refeito.envelope ||
+        JSON.stringify(refeito.envelope) !== JSON.stringify(preparoUltimoPayloadDayTrade)) {
+      throw new Error("O envelope Day Trade mudou desde a pré-visualização. Prepare novamente.");
+    }
+
+    const content = preparoUltimoPayloadDayTrade.p_content;
+    const total = fmt(nota.total_liquido);
+    const numero = nota.nr_nota || "(sem número)";
+    const data = nota.data_pregao || "";
+    const confirmar = window.confirm(
+      "Confirma o envio ao Supabase da nota manual Day Trade/Futuros " +
+      numero + " (" + data + ")?\n\n" +
+      "Linhas: " + content.lines.length + "\n" +
+      "Saldo líquido: " + total + "\n" +
+      "Corretora: " + preparoCatalogosResolvidos.broker.name + "\n" +
+      "Conta: " + preparoCatalogosResolvidos.conta.label + "\n\n" +
+      "A RPC dedicada validará a conta e os instrumentos futuros e gravará a nota e suas operações em uma única transação. " +
+      "O PDF não será enviado e o registro local/Sidecar V2 não será marcado como sincronizado."
+    );
+    if (!confirmar) return;
+
+    const geracao = preparoResultadoGeracao;
+    const idsControles = [
+      "prepNota", "prepCorretora", "prepConta", "prepIrrfZero",
+      "btnPrepResolver", "btnPrepPreview", "btnPrepCopiar", "btnPrepRegistrarV2"
+    ];
+    controlesTravados = idsControles.map(function (id) {
+      const elemento = document.getElementById(id);
+      if (!elemento) return null;
+      const anterior = elemento.disabled;
+      elemento.disabled = true;
+      return { elemento: elemento, disabled: anterior };
+    }).filter(Boolean);
+
+    preparoEnvioEmAndamento = true;
+    botao.disabled = true;
+    botao.textContent = "Enviando Day Trade ao Supabase...";
+    status.className = "muted";
+    status.textContent = "Executando a RPC autenticada create_daytrade_note. Não repita a operação até a resposta.";
+
+    const clienteRpc = {
+      rpc: function (nome, argumentos) {
+        if (nome !== window.FiscalNotaRpc.DAYTRADE_RPC_NAME) {
+          throw new Error("Nome de RPC inesperado no fluxo Day Trade.");
+        }
+        return window.FiscalAuthDayTrade.createDayTradeNote(argumentos, {
+          expectedUserId: owner
+        });
+      }
+    };
+    const resultado = await window.FiscalNotaRpc.transmitirNotaDayTrade({
+      client: clienteRpc,
+      envelope: preparoUltimoPayloadDayTrade
+    });
+
+    if (geracao !== preparoResultadoGeracao) return;
+    preparoEnvioResultado = resultado || null;
+    if (resultado && resultado.ok === true &&
+        (resultado.status === "created" || resultado.status === "replayed")) {
+      botao.textContent = "Day Trade enviado ao Supabase";
+      botao.disabled = true;
+      status.className = "muted ok";
+      status.textContent = (resultado.status === "replayed"
+        ? "O Supabase confirmou o mesmo registro idempotente. "
+        : "Nota e operações gravadas e resposta validada pelo Supabase. ") +
+        "ID remoto: " + resultado.id + "; client_id: " + resultado.client_id +
+        "; linhas: " + resultado.line_count +
+        ". O registro local e o Sidecar V2 continuam independentes.";
+      return;
+    }
+
+    botao.textContent = "Envio Day Trade recusado — preparar novamente";
+    botao.disabled = true;
+    if (resultado && resultado.status === "indeterminate") {
+      status.className = "muted warn";
+      status.textContent = "O Supabase pode ter gravado a nota, mas a confirmação não foi recebida. Não repita o envio; faça uma reconciliação somente leitura. " +
+        ((resultado.error && resultado.error.message) || "");
+      return;
+    }
+    status.className = "muted err";
+    status.textContent = "A RPC recusou a nota e o registro não foi confirmado: " +
+      ((resultado && resultado.error && resultado.error.message) || "erro não classificado") +
+      ". Corrija a causa e gere nova pré-visualização.";
+  } catch (erro) {
+    botao.disabled = true;
+    botao.textContent = "Envio Day Trade bloqueado — preparar novamente";
+    status.className = "muted err";
+    status.textContent = (erro && erro.message ? erro.message : "Não foi possível enviar a nota Day Trade.") +
+      " Nenhuma nova tentativa foi iniciada.";
+  } finally {
+    controlesTravados.forEach(function (item) {
+      item.elemento.disabled = item.disabled;
+    });
+    preparoEnvioEmAndamento = false;
+  }
+}
+
 async function preparoEnviarSupabaseUI() {
   const botao = document.getElementById("btnPrepEnviarSupabase");
   const status = document.getElementById("prepEnvioStatus");
   if (!botao || botao.disabled || preparoEnvioEmAndamento || preparoEnvioResultado) return;
+
+  let notaRotaDayTrade = null;
+  try { notaRotaDayTrade = preparoNotaSelecionada(); } catch (_) {}
+  if (notaRotaDayTrade && notaRotaDayTrade.modo === "day_trade_futuros") {
+    return preparoEnviarDayTradeSupabaseUI(botao, status, notaRotaDayTrade);
+  }
 
   let nota;
   let owner;
@@ -4253,6 +4497,50 @@ async function preparoRegistrarV2UI() {
     botao.disabled = false;
   }
 }
+function preparoRenderResultadoV3(adaptado) {
+  const payload = adaptado.payload;
+  const json = JSON.stringify(payload, null, 2);
+  const envelope = document.getElementById("prepEnvelope");
+  if (envelope) {
+    envelope.textContent = json;
+    envelope.hidden = false;
+  }
+  const copiar = document.getElementById("btnPrepCopiar");
+  if (copiar) { copiar.hidden = false; copiar.disabled = false; }
+
+  const resumo = payload.p_content.summary;
+  const linhas = payload.p_content.lines.map(function (linha) {
+    return "<tr><td>" + esc(linha.line_number) + "</td><td>" + esc(linha.ticker) +
+      "</td><td>" + esc(linha.modality) + "</td><td>" + esc(linha.side) +
+      "</td><td>" + esc(linha.direction) + "</td><td>" +
+      esc(linha.gross_value) + "</td><td>" + esc(linha.fees) + "</td></tr>";
+  }).join("");
+  const conferencia = document.getElementById("prepConferencia");
+  if (conferencia) {
+    conferencia.hidden = false;
+    conferencia.innerHTML =
+      "<h3>Conferência do envelope V3</h3>" +
+      "<p>Bruto: " + esc(resumo.gross_value) + " | Custos: " +
+      esc(resumo.total_costs) + " | Líquido: " + esc(resumo.total_net) +
+      " | IRRF: " + esc(payload.p_irrf.length) + " ocorrência(s)</p>" +
+      "<p>" + esc(payload.p_costs.length) + " componentes de custo. " +
+      "Origem: " + esc(payload.p_content.header.source) + ".</p>" +
+      '<div class="tabela-roll"><table><thead><tr><th>#</th><th>Ticker</th>' +
+      "<th>Modalidade</th><th>Lado</th><th>D/C</th><th>Bruto</th><th>Taxas da linha</th>" +
+      "</tr></thead><tbody>" + linhas + "</tbody></table></div>";
+  }
+  const avisos = document.getElementById("prepAvisos");
+  if (avisos) {
+    avisos.innerHTML = (adaptado.avisos || []).map(function (aviso) {
+      return '<li class="warn">' + esc(aviso) + "</li>";
+    }).join("");
+  }
+  const irrfWrap = document.getElementById("prepIrrfWrap");
+  if (irrfWrap) irrfWrap.hidden = true;
+  const irrfZero = document.getElementById("prepIrrfZero");
+  if (irrfZero) irrfZero.checked = false;
+}
+
 function preparoPrepararUI() {
   let nota;
   try {
@@ -4282,6 +4570,44 @@ function preparoPrepararUI() {
     return;
   }
   try {
+    if (nota.modo === "acoes_a_vista") {
+      if (nota.origem_dados !== "manual" && nota.origem_dados !== "pdf_import") {
+        throw new Error("Origem da nota não registrada. A aplicação não presumirá origem manual nem PDF.");
+      }
+      const owner = ownerPaginaAtual();
+      if (!owner || !window.FiscalAuth ||
+          typeof window.FiscalAuth.isAuthenticated !== "function" ||
+          !window.FiscalAuth.isAuthenticated() ||
+          window.FiscalAuth.getUserId() !== owner) {
+        throw new Error("Entre na conta autenticada antes de preparar a nota Ações à Vista.");
+      }
+      if (!window.FiscalNotaV3 || typeof window.FiscalNotaV3.adaptarNota !== "function") {
+        throw new Error("Adaptador FiscalNotaV3 indisponível.");
+      }
+      const entradaV3 = preparoEntradaAdaptadorV3(nota, owner);
+      const adaptado = window.FiscalNotaV3.adaptarNota(entradaV3.nota, entradaV3.opcoes);
+      if (!adaptado || adaptado.ok !== true || !adaptado.payload) {
+        const motivos = adaptado && Array.isArray(adaptado.bloqueios)
+          ? adaptado.bloqueios.map(function (item) {
+              return item.codigo + (item.campo ? " (" + item.campo + ")" : "") + ": " + item.mensagem;
+            }).join(" | ")
+          : "nota não aprovada pelo contrato V3";
+        const erroV3 = new Error("Prévia V3 bloqueada: " + motivos);
+        erroV3.bloqueiosV3 = adaptado && adaptado.bloqueios;
+        throw erroV3;
+      }
+      preparoUltimoResultado = {
+        json: JSON.stringify(adaptado.payload, null, 2),
+        irrfVazio: false,
+        irrfVazioComoZero: false
+      };
+      preparoResultadoContexto = preparoContextoAtual(nota);
+      preparoRenderResultadoV3(adaptado);
+      preparoAtualizarDisponibilidadeV2(nota, adaptado);
+      preparoStatus("Pré-visualização V3 pronta. Nada foi enviado nem gravado.", "ok");
+      return;
+    }
+
     const resultado = preparoModulo().prepararPrevia({
       nota: nota,
       broker: preparoCatalogosResolvidos.broker,
@@ -4292,7 +4618,7 @@ function preparoPrepararUI() {
     preparoUltimoResultado = resultado;
     preparoResultadoContexto = preparoContextoAtual(nota);
     preparoRenderResultado(resultado);
-    preparoAtualizarDisponibilidadeV2(nota);
+    preparoAtualizarDisponibilidadeDayTrade(nota, resultado);
     preparoStatus("Pré-visualização pronta. Nada foi enviado.", "ok");
   } catch (e) {
     preparoLimparResultado(false, true);
@@ -4301,6 +4627,18 @@ function preparoPrepararUI() {
       preparoRenderValidacoes(e.validacoes);
       const box = document.getElementById("prepConferencia");
       if (box) box.hidden = false;
+    }
+    if (e.bloqueiosV3 && e.bloqueiosV3.length) {
+      const box = document.getElementById("prepConferencia");
+      if (box) {
+        box.hidden = false;
+        box.innerHTML = "<h3>Bloqueios do contrato V3</h3><ul>" +
+          e.bloqueiosV3.map(function (item) {
+            return "<li>" + esc(item.codigo) + " (" + esc(item.campo || "") +
+              "): " + esc(item.mensagem) + "</li>";
+          }).join("") + "</ul>";
+      }
+      preparoMostrarEnvioBloqueado(nota, e.message);
     }
     if (e.codigo === "IRRF_VAZIO_CONFIRMACAO") {
       const wrap = document.getElementById("prepIrrfWrap");

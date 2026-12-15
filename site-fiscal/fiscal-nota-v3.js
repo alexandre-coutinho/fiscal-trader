@@ -541,11 +541,14 @@
     }
   }
 
-  function lerCampoResumoPdfClear(nota, grupo, chave, campo, exigirDebito, exigirDirecao) {
+  function lerCampoResumoPdfClear(nota, grupo, chave, campo, exigirDebito, exigirDirecao, permitirAusente) {
     const pdf = nota && nota.resumo && nota.resumo.pdf_clear;
     const bloco = pdf && pdf[grupo];
     const item = bloco && bloco[chave];
     if (!ehObjeto(item) || typeof item.valor !== "string" || item.valor.trim() === "") {
+      if (permitirAusente === true) {
+        return { amount_cents: 0, direction: null, ausente: true };
+      }
       throw falha("PDF_RESUMO_INCOMPLETO", campo, "campo documental ausente ou sem valor");
     }
     let valorCentavos;
@@ -567,7 +570,7 @@
     if (valorCentavos > 0 && exigirDebito === true && dc !== "D") {
       throw falha("PDF_DC_INVALIDO", campo + ".dc", "taxa positiva exige indicador D");
     }
-    return { amount_cents: valorCentavos, direction: dc };
+    return { amount_cents: valorCentavos, direction: dc, ausente: false };
   }
 
   function valorPdfAssinado(item, campo) {
@@ -581,7 +584,7 @@
     return item.direction === "D" ? -item.amount_cents : item.amount_cents;
   }
 
-  function analisarResumoPdfClear(nota) {
+  function analisarResumoPdfClear(nota, permitirCamposAusentes) {
     const pdf = nota && nota.resumo && nota.resumo.pdf_clear;
     if (!ehObjeto(pdf)) {
       throw falha("PDF_RESUMO_AUSENTE", "nota.resumo.pdf_clear", "resumo original Clear à vista ausente");
@@ -593,7 +596,7 @@
       const lido = lerCampoResumoPdfClear(
         nota, campo.group, campo.key,
         "pdf_clear." + campo.group + "." + campo.key,
-        true, false
+        true, false, permitirCamposAusentes === true
       );
       valores[key] = Object.assign({}, campo, lido);
       totalCustos += lido.amount_cents;
@@ -611,50 +614,33 @@
     );
     const liquidoOperacoes = lerCampoResumoPdfClear(
       nota, "clearing", "valor_liquido_operacoes",
-      "pdf_clear.clearing.valor_liquido_operacoes", false, true
+      "pdf_clear.clearing.valor_liquido_operacoes", false, true, permitirCamposAusentes === true
     );
     const taxaLiquidacao = valores["cost:clearing:taxa_liquidacao"].amount_cents;
     const taxaRegistro = valores["cost:clearing:taxa_registro"].amount_cents;
     const totalCblc = lerCampoResumoPdfClear(
-      nota, "clearing", "total_cblc", "pdf_clear.clearing.total_cblc", false, true
+      nota, "clearing", "total_cblc", "pdf_clear.clearing.total_cblc", false, true,
+      permitirCamposAusentes === true
     );
     const somaBolsa = PDF_CLEAR_COST_FIELDS
       .filter(function (x) { return x.group === "bolsa"; })
       .reduce(function (s, x) { return s + valores["cost:" + x.group + ":" + x.key].amount_cents; }, 0);
     const totalBolsa = lerCampoResumoPdfClear(
-      nota, "bolsa", "total_bovespa_soma", "pdf_clear.bolsa.total_bovespa_soma", false, true
+      nota, "bolsa", "total_bovespa_soma", "pdf_clear.bolsa.total_bovespa_soma", false, true,
+      permitirCamposAusentes === true
     );
     const somaOperacional = PDF_CLEAR_COST_FIELDS
       .filter(function (x) { return x.group === "custos_operacionais"; })
       .reduce(function (s, x) { return s + valores["cost:" + x.group + ":" + x.key].amount_cents; }, 0);
     const totalOperacional = lerCampoResumoPdfClear(
       nota, "custos_operacionais", "total_custos_despesas",
-      "pdf_clear.custos_operacionais.total_custos_despesas", false, true
+      "pdf_clear.custos_operacionais.total_custos_despesas", false, true,
+      permitirCamposAusentes === true
     );
     const liquido = lerCampoResumoPdfClear(
       nota, "liquidacao", "liquido_para", "pdf_clear.liquidacao.liquido_para", false, true
     );
 
-    if (brutoPdf.amount_cents !== liquidoOperacoes.amount_cents) {
-      throw falha("PDF_BRUTO_DIVERGENTE", "pdf_clear.clearing.valor_liquido_operacoes", "valor liquido das operacoes difere do bruto negociado");
-    }
-    const cblcEsperado = valorPdfAssinado(liquidoOperacoes, "pdf_clear.clearing.valor_liquido_operacoes")
-      - taxaLiquidacao - taxaRegistro;
-    if (valorPdfAssinado(totalCblc, "pdf_clear.clearing.total_cblc") !== cblcEsperado) {
-      throw falha("PDF_SUBTOTAL_DIVERGENTE", "pdf_clear.clearing.total_cblc", "total CBLC nao fecha com operacoes e taxas de clearing");
-    }
-    if (valorPdfAssinado(totalBolsa, "pdf_clear.bolsa.total_bovespa_soma") !== -somaBolsa) {
-      throw falha("PDF_SUBTOTAL_DIVERGENTE", "pdf_clear.bolsa.total_bovespa_soma", "subtotal Bolsa nao fecha com as taxas discriminadas");
-    }
-    if (valorPdfAssinado(totalOperacional, "pdf_clear.custos_operacionais.total_custos_despesas") !== -somaOperacional) {
-      throw falha("PDF_SUBTOTAL_DIVERGENTE", "pdf_clear.custos_operacionais.total_custos_despesas", "subtotal operacional nao fecha com as taxas discriminadas");
-    }
-    const liquidoPdfSigned = valorPdfAssinado(totalCblc, "pdf_clear.clearing.total_cblc")
-      + valorPdfAssinado(totalBolsa, "pdf_clear.bolsa.total_bovespa_soma")
-      + valorPdfAssinado(totalOperacional, "pdf_clear.custos_operacionais.total_custos_despesas");
-    if (valorPdfAssinado(liquido, "pdf_clear.liquidacao.liquido_para") !== liquidoPdfSigned) {
-      throw falha("PDF_LIQUIDO_DIVERGENTE", "pdf_clear.liquidacao.liquido_para", "liquido para liquidacao nao fecha com os totais do documento");
-    }
     const brutoResumo = v2.parseCentavosLocal(nota.resumo.r.valor_negocios, "summary.valor_negocios");
     const liquidoResumo = v2.parseCentavosLocal(nota.resumo.r.total_liquido, "summary.total_liquido");
     if (brutoPdf.amount_cents !== brutoResumo) {
@@ -667,6 +653,34 @@
     if (signedGross === null || signedNet === null ||
         valorPdfAssinado(liquido, "pdf_clear.liquidacao.liquido_para") !== signedNet) {
       throw falha("PDF_DC_DIVERGENTE", "pdf_clear.liquidacao.liquido_para", "D/C do liquido documental diverge do resumo principal");
+    }
+
+    if (!liquidoOperacoes.ausente && brutoPdf.amount_cents !== liquidoOperacoes.amount_cents) {
+      throw falha("PDF_BRUTO_DIVERGENTE", "pdf_clear.clearing.valor_liquido_operacoes", "valor liquido das operacoes difere do bruto negociado");
+    }
+    const operacoesSigned = liquidoOperacoes.ausente
+      ? signedGross
+      : valorPdfAssinado(liquidoOperacoes, "pdf_clear.clearing.valor_liquido_operacoes");
+    const cblcEsperado = operacoesSigned - taxaLiquidacao - taxaRegistro;
+    if (!totalCblc.ausente &&
+        valorPdfAssinado(totalCblc, "pdf_clear.clearing.total_cblc") !== cblcEsperado) {
+      throw falha("PDF_SUBTOTAL_DIVERGENTE", "pdf_clear.clearing.total_cblc", "total CBLC nao fecha com operacoes e taxas de clearing");
+    }
+    if (!totalBolsa.ausente &&
+        valorPdfAssinado(totalBolsa, "pdf_clear.bolsa.total_bovespa_soma") !== -somaBolsa) {
+      throw falha("PDF_SUBTOTAL_DIVERGENTE", "pdf_clear.bolsa.total_bovespa_soma", "subtotal Bolsa nao fecha com as taxas discriminadas");
+    }
+    if (!totalOperacional.ausente &&
+        valorPdfAssinado(totalOperacional, "pdf_clear.custos_operacionais.total_custos_despesas") !== -somaOperacional) {
+      throw falha("PDF_SUBTOTAL_DIVERGENTE", "pdf_clear.custos_operacionais.total_custos_despesas", "subtotal operacional nao fecha com as taxas discriminadas");
+    }
+    if (!totalCblc.ausente && !totalBolsa.ausente && !totalOperacional.ausente) {
+      const liquidoPdfSigned = valorPdfAssinado(totalCblc, "pdf_clear.clearing.total_cblc")
+        + valorPdfAssinado(totalBolsa, "pdf_clear.bolsa.total_bovespa_soma")
+        + valorPdfAssinado(totalOperacional, "pdf_clear.custos_operacionais.total_custos_despesas");
+      if (valorPdfAssinado(liquido, "pdf_clear.liquidacao.liquido_para") !== liquidoPdfSigned) {
+        throw falha("PDF_LIQUIDO_DIVERGENTE", "pdf_clear.liquidacao.liquido_para", "liquido para liquidacao nao fecha com os totais do documento");
+      }
     }
     if (signedGross - totalCustos !== signedNet) {
       throw falha("PDF_LIQUIDO_DIVERGENTE", "nota.resumo.total_liquido", "total liquido nao fecha com o bruto assinado menos as taxas discriminadas");
@@ -1205,6 +1219,13 @@
       if (opcoes.importRowIds !== undefined && opcoes.importRowIds !== null) {
         bloquear("ORIGEM_INVALIDA", "opcoes.importRowIds", "source manual nao aceita import_row_ids");
       }
+      if (opcoes.costSource === "manual_clear") {
+        try {
+          pdfClear = analisarResumoPdfClear(nota, true);
+        } catch (e) {
+          bloquear(e.codigo || "CLEAR_RESUMO_INVALIDO", e.campo || "nota.resumo.pdf_clear", e.message);
+        }
+      }
     } else {
       try { sourceImportId = uuid(opcoes.sourceImportId, "opcoes.sourceImportId"); }
       catch (e) { bloquear("PDF_PROVENIENCIA_BLOQUEADA", "opcoes.sourceImportId", e.message); }
@@ -1396,11 +1417,13 @@
       }
     }
 
-    const totalCostsCents = source === "pdf_import"
+    const clearCostSource = source === "pdf_import" ||
+      (source === "manual" && opcoes.costSource === "manual_clear");
+    const totalCostsCents = clearCostSource
       ? (pdfClear ? pdfClear.totalCostsCents : null)
       : lerCentavosResumo(nota, "total_custos", bloqueios, false);
-    if (source === "pdf_import" && totalCostsCents === null) {
-      bloquear("PDF_CUSTOS_INVALIDOS", "nota.resumo.pdf_clear", "nao foi possivel apurar a soma documental das taxas");
+    if (clearCostSource && totalCostsCents === null) {
+      bloquear("CLEAR_CUSTOS_INVALIDOS", "nota.resumo.pdf_clear", "nao foi possivel apurar a soma dos custos Clear");
     }
     const valorNegociosCents = lerCentavosResumo(nota, "valor_negocios", bloqueios, false);
     const totalLiquidoResumoCents = lerCentavosResumo(nota, "total_liquido", bloqueios, false);
@@ -1453,8 +1476,8 @@
       if (costSource !== "pdf_clear") {
         bloquear("FONTE_CUSTOS_INDEFINIDA", "opcoes.costSource", "PDF Clear exige pdf_clear");
       }
-    } else if (costSource !== "summary" && costSource !== "line") {
-      bloquear("FONTE_CUSTOS_INDEFINIDA", "opcoes.costSource", "informe summary ou line");
+    } else if (costSource !== "summary" && costSource !== "line" && costSource !== "manual_clear") {
+      bloquear("FONTE_CUSTOS_INDEFINIDA", "opcoes.costSource", "informe summary, line ou manual_clear");
     }
 
     let irrfStatus = opcoes.irrfStatus;
@@ -1777,16 +1800,24 @@
         if (valor !== null && valor !== 0) somaResumo += valor;
       }
       if (somaResumo > 0) avisos.push("Campos de custo do resumo foram ignorados; a fonte canonica e a linha.");
-    } else if (costSource === "pdf_clear") {
-      if (!pdfClear || !ehObjeto(importRowIds)) {
-        bloquear("PDF_PROVENIENCIA_BLOQUEADA", "opcoes.importRowIds", "PDF exige resumo valido e import_rows aceitas vinculadas");
+    } else if (costSource === "pdf_clear" || costSource === "manual_clear") {
+      const origemPdfClear = costSource === "pdf_clear";
+      if (!pdfClear || (origemPdfClear && !ehObjeto(importRowIds))) {
+        bloquear(
+          origemPdfClear ? "PDF_PROVENIENCIA_BLOQUEADA" : "CLEAR_RESUMO_INVALIDO",
+          origemPdfClear ? "opcoes.importRowIds" : "nota.resumo.pdf_clear",
+          origemPdfClear
+            ? "PDF exige resumo valido e import_rows aceitas vinculadas"
+            : "nota manual exige resumo Clear completo e reconciliado"
+        );
       } else {
         for (const campo of PDF_CLEAR_COST_FIELDS) {
           const key = "cost:" + campo.group + ":" + campo.key;
           const dados = pdfClear.custos[key];
-          const importRowId = importRowIds ? importRowIds[key] : null;
+          if (!origemPdfClear && dados.ausente === true) continue;
+          const importRowId = origemPdfClear ? importRowIds[key] : null;
           pCosts.push({
-            item_key: "pdf_clear:" + campo.group + ":" + campo.key,
+            item_key: (origemPdfClear ? "pdf_clear:" : "manual_clear:") + campo.group + ":" + campo.key,
             item_kind: "folha",
             original_label: campo.label,
             normalized_code: "clear." + campo.code,
@@ -1799,8 +1830,10 @@
             financial_reconciliation_treatment: "incluir",
             tax_cost_treatment: "pendente_validacao",
             source_text: campo.label,
-            justification: "Taxa transcrita do resumo original Clear; tratamento fiscal pendente de revisao.",
-            documentary_reference: "Nota " + String(nota.nr_nota || ""),
+            justification: origemPdfClear
+              ? "Taxa transcrita do resumo original Clear; tratamento fiscal pendente de revisao."
+              : "Campo Clear informado manualmente; tratamento fiscal pendente de revisao.",
+            documentary_reference: origemPdfClear ? "Nota " + String(nota.nr_nota || "") : null,
             normative_reference: null,
             import_row_id: importRowId
           });
@@ -1808,7 +1841,7 @@
       }
     }
 
-    if (source === "pdf_import") {
+    if (source === "pdf_import" || costSource === "manual_clear") {
       if (pdfClear) {
         const modalidades = Array.from(new Set((nota.linhas || []).map(function (linha) {
           if (linha.tax_modality === "comum" || linha.modalidade === "common") return "comum";
@@ -1816,13 +1849,17 @@
           return "nao_classificado";
         })));
         if (modalidades.length !== 1 || modalidades[0] === "nao_classificado") {
-          bloquear("IRRF_MODALIDADE_NAO_CLASSIFICADA", "nota.linhas", "IRRF documental exige modalidade fiscal explicita e uniforme");
+          bloquear("IRRF_MODALIDADE_NAO_CLASSIFICADA", "nota.linhas", "IRRF Clear exige modalidade fiscal explicita e uniforme");
         }
         const taxModality = modalidades.length === 1 ? modalidades[0] : "nao_classificado";
-        const importRowId = importRowIds ? importRowIds["irrf:irrf_operacoes"] : null;
+        const importRowId = source === "pdf_import" && importRowIds
+          ? importRowIds["irrf:irrf_operacoes"]
+          : null;
         pIrrf.push({
           source_kind: "resumo",
-          source_item_key: "pdf_clear:irrf_operacoes",
+          source_item_key: source === "pdf_import"
+            ? "pdf_clear:irrf_operacoes"
+            : "manual_clear:irrf_operacoes",
           tax_modality: taxModality,
           read_status: "identificado",
           document_value_cents: pdfClear.irrf.amount_cents,
@@ -1833,7 +1870,7 @@
           net_treatment: netTreatment,
           group_key: null,
           import_row_id: importRowId,
-          evidence_document_id: documentId,
+          evidence_document_id: source === "pdf_import" ? documentId : null,
           trade_line_number: null
         });
       }

@@ -182,6 +182,155 @@ test("PDF Clear V3: PETR4 à vista gera payload com proveniência e custos discr
   assert.equal(adapter.validarPayload(payload).irrf_section_status, "presente");
 });
 
+test("Clear manual V3: valida a nota 150800719 com campos vazios e fechamento exato", function () {
+  const nota = notaPdf({ origem_dados: "manual" });
+  const linha = nota.linhas[0];
+  linha.lado = "V";
+  linha.qtd = 100;
+  linha.preco = "40,92";
+  linha.valor = 409200;
+  linha.valor_signed = 409200;
+  linha.dc = "C";
+
+  nota.resumo.r.valor_negocios = "4.092,00";
+  delete nota.resumo.r.total_custos;
+  nota.resumo.r.total_liquido = "4.090,79";
+  nota.resumo.dc.valor_negocios_dc = "C";
+  nota.resumo.dc.total_liquido_dc = "C";
+  nota.total_liquido = 409079;
+
+  const pdf = nota.resumo.pdf_clear;
+  pdf.negocios.valor_operacoes = campo("4.092,00", "C");
+  pdf.clearing.valor_liquido_operacoes = campo("4.092,00", "C");
+  pdf.clearing.taxa_liquidacao = campo("0,91", "D");
+  pdf.clearing.taxa_registro = null;
+  pdf.clearing.total_cblc = campo("4.091,09", "C");
+  pdf.bolsa.taxa_termo_opcoes = null;
+  pdf.bolsa.taxa_ana = null;
+  pdf.bolsa.emolumentos = campo("0,20", "D");
+  pdf.bolsa.taxa_transferencia_ativos = campo("0,10", "D");
+  pdf.bolsa.total_bovespa_soma = campo("0,30", "D");
+  pdf.custos_operacionais.taxa_operacional = null;
+  pdf.custos_operacionais.execucao = null;
+  pdf.custos_operacionais.taxa_custodia = null;
+  pdf.custos_operacionais.impostos = null;
+  pdf.custos_operacionais.irrf_operacoes = campo("0,20", "D");
+  pdf.custos_operacionais.outros = null;
+  pdf.custos_operacionais.total_custos_despesas = null;
+  pdf.liquidacao.liquido_para = campo("4.090,79", "C");
+
+  const opcoes = opcoesPdf({
+    source: "manual",
+    costSource: "manual_clear"
+  });
+  delete opcoes.sourceImportId;
+  delete opcoes.documentId;
+  delete opcoes.importRowIds;
+
+  const resultado = adapter.adaptarNota(nota, opcoes);
+  assert.equal(resultado.ok, true, JSON.stringify(resultado.bloqueios));
+  const payload = resultado.payload;
+  assert.equal(payload.p_content.header.source, "manual");
+  assert.equal(payload.p_content.header.source_import_id, null);
+  assert.equal(payload.p_content.summary.gross_value, 4092);
+  assert.equal(payload.p_content.summary.total_costs, 1.21);
+  assert.equal(payload.p_content.summary.total_net, 4090.79);
+  assert.equal(payload.p_costs.length, 3);
+  assert.deepEqual(payload.p_costs.map(function (item) { return item.item_key; }), [
+    "manual_clear:clearing:taxa_liquidacao",
+    "manual_clear:bolsa:emolumentos",
+    "manual_clear:bolsa:taxa_transferencia_ativos"
+  ]);
+  assert.equal(payload.p_costs.reduce(function (s, item) {
+    return s + item.amount_cents;
+  }, 0), 121);
+  assert.equal(payload.p_irrf.length, 1);
+  assert.equal(payload.p_irrf[0].withheld_value_cents, 20);
+  assert.equal(payload.p_irrf[0].import_row_id, null);
+  assert.equal(payload.p_irrf[0].evidence_document_id, null);
+  assert.deepEqual(payload.p_documents, []);
+});
+
+test("Clear manual V3: aceita resumo estruturado sem atribuir proveniência de PDF", function () {
+  const nota = notaPdf({ origem_dados: "manual" });
+  delete nota.resumo.r.total_custos;
+
+  const opcoes = opcoesPdf({
+    source: "manual",
+    costSource: "manual_clear"
+  });
+  delete opcoes.sourceImportId;
+  delete opcoes.documentId;
+  delete opcoes.importRowIds;
+
+  const resultado = adapter.adaptarNota(nota, opcoes);
+  assert.equal(resultado.ok, true, JSON.stringify(resultado.bloqueios));
+
+  const payload = resultado.payload;
+  assert.equal(payload.p_content.header.source, "manual");
+  assert.equal(payload.p_content.header.source_import_id, null);
+  assert.equal(payload.p_content.summary.total_costs, 1.2);
+  assert.equal(payload.p_content.summary.total_net, -4033.2);
+  assert.equal(payload.p_costs.length, 11);
+  assert.ok(payload.p_costs.every(function (item) {
+    return item.item_key.indexOf("manual_clear:") === 0 && item.import_row_id === null;
+  }));
+  assert.equal(payload.p_irrf.length, 1);
+  assert.equal(payload.p_irrf[0].source_item_key, "manual_clear:irrf_operacoes");
+  assert.equal(payload.p_irrf[0].withheld_value_cents, 0);
+  assert.equal(payload.p_irrf[0].import_row_id, null);
+  assert.equal(payload.p_irrf[0].evidence_document_id, null);
+  assert.deepEqual(payload.p_documents, []);
+  adapter.validarPayload(payload);
+});
+
+test("Clear manual V3: campo vazio não é inventado e o líquido ainda precisa fechar", function () {
+  const nota = notaPdf({ origem_dados: "manual" });
+  delete nota.resumo.r.total_custos;
+  nota.resumo.pdf_clear.clearing.taxa_registro = null;
+  nota.resumo.pdf_clear.custos_operacionais.total_custos_despesas = null;
+
+  const opcoes = opcoesPdf({
+    source: "manual",
+    costSource: "manual_clear"
+  });
+  delete opcoes.sourceImportId;
+  delete opcoes.documentId;
+  delete opcoes.importRowIds;
+
+  const resultado = adapter.adaptarNota(nota, opcoes);
+  assert.equal(resultado.ok, true, JSON.stringify(resultado.bloqueios));
+  const taxaRegistro = resultado.payload.p_costs.find(function (item) {
+    return item.item_key === "manual_clear:clearing:taxa_registro";
+  });
+  assert.equal(taxaRegistro, undefined);
+  assert.equal(resultado.payload.p_content.summary.total_costs, 1.2);
+});
+
+test("Clear manual V3: campo opcional vazio não encobre diferença no fechamento líquido", function () {
+  const nota = notaPdf({ origem_dados: "manual" });
+  delete nota.resumo.r.total_custos;
+  nota.resumo.pdf_clear.clearing.taxa_registro = null;
+  nota.resumo.pdf_clear.custos_operacionais.total_custos_despesas = null;
+  nota.resumo.r.total_liquido = "4.033,25";
+  nota.resumo.pdf_clear.liquidacao.liquido_para = campo("4.033,25", "D");
+  nota.total_liquido = -403325;
+
+  const opcoes = opcoesPdf({
+    source: "manual",
+    costSource: "manual_clear"
+  });
+  delete opcoes.sourceImportId;
+  delete opcoes.documentId;
+  delete opcoes.importRowIds;
+
+  const resultado = adapter.adaptarNota(nota, opcoes);
+  assert.equal(resultado.ok, false);
+  assert.ok(resultado.bloqueios.some(function (item) {
+    return item.codigo === "PDF_LIQUIDO_DIVERGENTE";
+  }));
+});
+
 test("PDF Clear V3: não libera sem documento, importação e import_rows", function () {
   const missingImport = adapter.adaptarNota(notaPdf(), opcoesPdf({
     sourceImportId: null

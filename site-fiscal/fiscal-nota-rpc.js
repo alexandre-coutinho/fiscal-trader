@@ -37,6 +37,7 @@
   const SHA256_RE = /^[0-9a-f]{64}$/i;
   const DEFAULT_TIMEOUT_MS = 15000;
   const RPC_NAME = "create_note";
+  const DAYTRADE_RPC_NAME = "create_daytrade_note";
 
   const MAX_FOLHA = 9999;
   const MAX_LINHAS = 2000;
@@ -544,6 +545,14 @@
   async function transmitirNotaFiscal(opcoes) {
     opcoes = opcoes || {};
     const client = opcoes.client;
+    const rpcName = opcoes.rpcName === undefined ? RPC_NAME : opcoes.rpcName;
+    if (rpcName !== RPC_NAME && rpcName !== DAYTRADE_RPC_NAME) {
+      return rejeitado(null, {
+        kind: "configuracao",
+        code: null,
+        message: "RPC nao permitida neste cliente."
+      }, false);
+    }
     if (!client || typeof client.rpc !== "function") {
       return rejeitado(null, {
         kind: "configuracao",
@@ -575,6 +584,19 @@
       }, false);
     }
 
+    if (rpcName === DAYTRADE_RPC_NAME &&
+        (envelope.p_content.schema !== "fiscal-nota-v2" ||
+         !envelope.p_content.header ||
+         envelope.p_content.header.mode !== "day_trade_futuros" ||
+         envelope.p_supersedes_id !== null)) {
+      return rejeitado(envelope, {
+        kind: "validacao_local",
+        code: null,
+        campo: "header.mode",
+        message: "RPC Day Trade aceita somente fiscal-nota-v2 / day_trade_futuros sem substituicao."
+      }, false);
+    }
+
     const argumentos = {
       p_client_id: envelope.p_client_id,
       p_content: envelope.p_content,
@@ -584,7 +606,7 @@
     let resultado;
     try {
       resultado = await comTimeout(
-        Promise.resolve().then(function () { return client.rpc(RPC_NAME, argumentos); }),
+        Promise.resolve().then(function () { return client.rpc(rpcName, argumentos); }),
         timeoutMs
       );
     } catch (e) {
@@ -695,13 +717,21 @@
     };
   }
 
+  function transmitirNotaDayTrade(opcoes) {
+    return transmitirNotaFiscal(Object.assign({}, opcoes || {}, {
+      rpcName: DAYTRADE_RPC_NAME
+    }));
+  }
+
   return {
     RPC_NAME: RPC_NAME,
+    DAYTRADE_RPC_NAME: DAYTRADE_RPC_NAME,
     DEFAULT_TIMEOUT_MS: DEFAULT_TIMEOUT_MS,
     prepararEnvelopeFiscal: prepararEnvelopeFiscal,
     validarEnvelope: validarEnvelope,
     validarRespostaRpc: validarRespostaRpc,
     classificarErroRpc: classificarErroRpc,
-    transmitirNotaFiscal: transmitirNotaFiscal
+    transmitirNotaFiscal: transmitirNotaFiscal,
+    transmitirNotaDayTrade: transmitirNotaDayTrade
   };
 });

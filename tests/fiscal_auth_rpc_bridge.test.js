@@ -314,6 +314,7 @@ function criarHarness(opcoes) {
   const fake = criarSdk(opcoes || {});
   const documento = criarDocumento();
   const contexto = {
+    FiscalNotaRpc: rpc,
     console: { log: function () {}, warn: function () {}, error: function () {} },
     document: documento,
     setTimeout: setTimeout,
@@ -356,6 +357,7 @@ function criarHarness(opcoes) {
     documento: documento,
     estado: fake.estado,
     FiscalAuth: contexto.FiscalAuth,
+    FiscalAuthDayTrade: contexto.FiscalAuthDayTrade,
     elemento: function (id) { return documento.getElementById(id); },
     iniciar: async function () {
       await documento.dispararDomReady();
@@ -534,6 +536,117 @@ test("API publica permanece congelada e sem cliente ou tokens", async function (
   assert.equal(harness.FiscalAuth.isReady(), true);
   assert.equal(harness.FiscalAuth.isAuthenticated(), true);
   assert.equal(harness.FiscalAuth.getUserId(), USER_A);
+});
+
+
+test("RPC Day Trade usa endpoint dedicado e valida usuario/contexto", async function () {
+  let respostaRegistrada = null;
+  const harness = await harnessAutenticado({
+    rpcHandler: function (funcao, args) {
+      respostaRegistrada = {
+        data: respostaCriada(args),
+        error: null,
+        status: 201,
+        statusText: "Created"
+      };
+      return Promise.resolve(respostaRegistrada);
+    }
+  });
+  const args = argumentosValidos();
+  const resultado = await harness.FiscalAuthDayTrade.createDayTradeNote(
+    args,
+    { expectedUserId: USER_A }
+  );
+
+  assert.equal(resultado, respostaRegistrada);
+  assert.equal(harness.estado.schemaCalls.at(-1), "fiscal");
+  assert.equal(harness.estado.rpcCalls.at(-1).funcao, "create_daytrade_note");
+  assert.equal(harness.estado.rpcCalls.at(-1).args, args);
+});
+
+
+test("transmissor Day Trade chama somente create_daytrade_note", async function () {
+  const chamadas = [];
+  const envelope = argumentosValidos();
+  const resultado = await rpc.transmitirNotaDayTrade({
+    client: {
+      rpc: function (nome, args) {
+        chamadas.push({ nome: nome, args: args });
+        return Promise.resolve({
+          data: respostaCriada(args),
+          error: null,
+          status: 201
+        });
+      }
+    },
+    envelope: envelope,
+    timeoutMs: 1000
+  });
+
+  assert.equal(resultado.ok, true);
+  assert.equal(resultado.status, "created");
+  assert.equal(chamadas.length, 1);
+  assert.equal(chamadas[0].nome, "create_daytrade_note");
+  assert.equal(chamadas[0].args.p_client_id, CLIENT_ID);
+});
+
+test("transmissor Day Trade bloqueia outros modos antes da RPC", async function () {
+  let chamadas = 0;
+  const envelope = argumentosValidos();
+  envelope.p_content.header.mode = "acoes_a_vista";
+  const resultado = await rpc.transmitirNotaDayTrade({
+    client: {
+      rpc: function () {
+        chamadas += 1;
+        return Promise.resolve({ data: null, error: null });
+      }
+    },
+    envelope: envelope
+  });
+
+  assert.equal(resultado.ok, false);
+  assert.equal(resultado.status, "rejected");
+  assert.equal(resultado.error.kind, "validacao_local");
+  assert.equal(chamadas, 0);
+});
+
+test("RPC Day Trade bloqueia A Vista, schema diferente e substituicao", async function () {
+  const harness = await harnessAutenticado();
+  const casos = [
+    (function () { const x = argumentosValidos(); x.p_content.header.mode = "acoes_a_vista"; return x; })(),
+    (function () { const x = argumentosValidos(); x.p_content.schema = "fiscal-nota-v3"; return x; })(),
+    (function () { const x = argumentosValidos(); x.p_supersedes_id = REMOTE_ID; return x; })()
+  ];
+  for (const args of casos) {
+    const resultado = await harness.FiscalAuthDayTrade.createDayTradeNote(
+      args,
+      { expectedUserId: USER_A }
+    );
+    assertBloqueado(resultado, harness, "22023");
+  }
+  assert.equal(harness.estado.rpcCalls.length, 0);
+});
+
+test("RPC Day Trade bloqueia expectedUserId ausente ou diferente", async function () {
+  const harness = await harnessAutenticado();
+  for (const opcoes of [undefined, {}, { expectedUserId: USER_B }]) {
+    const resultado = await harness.FiscalAuthDayTrade.createDayTradeNote(
+      argumentosValidos(),
+      opcoes
+    );
+    assertBloqueado(resultado, harness, "42501");
+  }
+  assert.equal(harness.estado.rpcCalls.length, 0);
+});
+
+test("API Day Trade permanece congelada e nao expoe cliente ou tokens", async function () {
+  const harness = await harnessAutenticado();
+  assert.deepEqual(Array.from(Object.keys(harness.FiscalAuthDayTrade)), ["createDayTradeNote"]);
+  assert.equal(Object.isFrozen(harness.FiscalAuthDayTrade), true);
+  assert.equal(harness.FiscalAuthDayTrade.rpc, undefined);
+  assert.equal(harness.FiscalAuthDayTrade.client, undefined);
+  assert.equal(harness.FiscalAuthDayTrade.access_token, undefined);
+  assert.equal(harness.FiscalAuthDayTrade.refresh_token, undefined);
 });
 
 test("catalogo: listBrokers usa schema fiscal e somente id/name", async function () {

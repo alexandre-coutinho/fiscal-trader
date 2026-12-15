@@ -272,7 +272,7 @@ def _dados_08():
         _funcao("guard_trade_note_insert", (), [], "trigger", False, ["search_path="], 0, "v", "plpgsql", ["postgres"]),
         _funcao("guard_note_insert", (), [], "trigger", True, ["search_path="], 0, "v", "plpgsql", ["postgres"]),
         _funcao("validate_note_content", ("jsonb",), ["data"], "void", False, ["search_path="], 0, "i", "plpgsql", ["postgres", "authenticated"]),
-        _funcao("create_note", ("uuid", "jsonb", "uuid"), ["p_client_id", "p_content", "p_supersedes_id"], "jsonb", False, ["search_path="], 1, "v", "plpgsql", ["postgres", "authenticated"]),
+        _funcao("create_note", ("uuid", "jsonb", "uuid"), ["p_client_id", "p_content", "p_supersedes_id"], "jsonb", False, ["search_path="], 1, "v", "plpgsql", ["postgres"]),
         _funcao("canonical_jsonb", ("jsonb",), ["p_value"], "jsonb", False, ["search_path="], 0, "i", "plpgsql", ["postgres", "authenticated"]),
         _funcao("note_content_hash", ("jsonb",), ["p_content"], "text", False, ["search_path="], 0, "i", "sql", ["postgres", "authenticated"]),
         _funcao("note_fiscal_identity", ("jsonb",), ["p_content"], "jsonb", False, ["search_path="], 0, "i", "sql", ["postgres", "authenticated"]),
@@ -302,6 +302,9 @@ def _dados_08():
              "(owner_id = ( SELECT auth.uid() AS uid))", None),
             ("notes", "notes_insert_own", "PERMISSIVE", ["authenticated"], "INSERT",
              None, "(owner_id = ( SELECT auth.uid() AS uid))"),
+            ("notes", "notes_update_irrf_section", "PERMISSIVE", ["authenticated"], "UPDATE",
+             "(owner_id = ( SELECT auth.uid() AS uid))",
+             "(owner_id = ( SELECT auth.uid() AS uid))"),
             ("trades", "trades_select_own", "PERMISSIVE", ["authenticated"], "SELECT",
              "(owner_id = ( SELECT auth.uid() AS uid))", None),
             ("trades", "trades_insert_own", "PERMISSIVE", ["authenticated"], "INSERT",
@@ -311,8 +314,8 @@ def _dados_08():
              "(owner_id = ( SELECT auth.uid() AS uid))"),
         ],
         "a212:grants_tabela": [
-            ("notes", "authenticated", "INSERT,SELECT"),
-            ("trades", "authenticated", "INSERT,SELECT,UPDATE"),
+            ("notes", "authenticated", "SELECT"),
+            ("trades", "authenticated", "SELECT"),
         ],
         "a212:grants_colunas": [],
     }
@@ -1458,6 +1461,20 @@ def test_verificacao_08_politica_com_or_amplia_acesso(am):
         am.verificar_migration_08(_cursor_08(mutar))
 
 
+
+def test_verificacao_08_notes_update_irrf_restrita_ao_proprietario(am):
+    def mutar(d):
+        for indice, linha in enumerate(d["a212:politicas"]):
+            if linha[1] == "notes_update_irrf_section":
+                d["a212:politicas"][indice] = (
+                    linha[0], linha[1], linha[2], linha[3], linha[4],
+                    "true", linha[6],
+                )
+
+    with pytest.raises(am.VerificacaoError, match="predicado restritivo"):
+        am.verificar_migration_08(_cursor_08(mutar))
+
+
 def test_verificacao_08_update_com_with_check_amplo(am):
     def mutar(d):
         for indice, linha in enumerate(d["a212:politicas"]):
@@ -1534,7 +1551,7 @@ def test_verificacao_08_politica_com_not_rejeitada(am):
 def test_verificacao_08_grant_de_tabela_indevido(am):
     def mutar(d):
         d["a212:grants_tabela"] = [
-            ("notes", "authenticated", "INSERT,SELECT"),
+            ("notes", "authenticated", "SELECT"),
             ("trades", "authenticated", "DELETE,INSERT,SELECT,UPDATE"),
         ]
 
@@ -1559,6 +1576,19 @@ def test_verificacao_08_grant_anon_em_coluna(am):
         ]
 
     with pytest.raises(am.VerificacaoError, match="grant de coluna indevido"):
+        am.verificar_migration_08(_cursor_08(mutar))
+
+
+def test_verificacao_08_rpc_legado_create_note_sem_grant_authenticated(am):
+    def mutar(d):
+        d["a212:funcoes"] = [
+            linha[:-1] + (["postgres", "authenticated"],)
+            if linha[1] == "create_note"
+            else linha
+            for linha in d["a212:funcoes"]
+        ]
+
+    with pytest.raises(am.VerificacaoError, match="create_note nao deveria ter grant"):
         am.verificar_migration_08(_cursor_08(mutar))
 
 

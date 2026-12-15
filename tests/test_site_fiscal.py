@@ -114,7 +114,9 @@ def test_resumo_formulario_tem_21_campos_na_ordem_da_nota() -> None:
 
 def test_resumo_persistencia_e_json_usam_o_objeto_resumo() -> None:
     html = _texto(INDEX)
-    assert "resumo: { r, dc }" in html
+    assert "resumo: leituraResumo.pdf_clear" in html
+    assert "? { r, dc, pdf_clear: leituraResumo.pdf_clear }" in html
+    assert ": { r, dc }," in html
     assert "notas: state.notas" in html
     assert "validarBackup(s)" in html
     assert "state = novoEstado" in html

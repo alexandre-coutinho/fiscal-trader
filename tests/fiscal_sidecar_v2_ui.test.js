@@ -172,7 +172,78 @@ test("V3 aceita uma nota manual à vista e bloqueia a mesma nota em Day Trade fu
   assert.equal(bloqueada.ok, false);
   assert.ok(bloqueada.bloqueios.some((item) => item.codigo === "FUTUROS_BLOQUEADOS"));
 });
-test("confirmacao de IRRF vazio vira 0,00 no payload V3 sem mutar a nota local", function () {
+
+test("UI Day Trade prepara somente manual V2 e bloqueia PDF/historico", function () {
+  const gate = functionSource(
+    "preparoAtualizarDisponibilidadeDayTrade",
+    "preparoAtualizarDisponibilidadeV2"
+  );
+  assert.match(gate, /nota\.modo !== "day_trade_futuros"/);
+  assert.match(gate, /nota\.origem_dados === "pdf_import"/);
+  assert.match(gate, /nota\.origem_dados !== "manual"/);
+  assert.match(gate, /FiscalNotaRpc\.transmitirNotaDayTrade/);
+  assert.match(gate, /FiscalAuthDayTrade\.createDayTradeNote/);
+  assert.match(gate, /fiscal-nota-v2/);
+  assert.match(gate, /day_trade_futuros/);
+  assert.match(gate, /preparoCatalogosCorrespondem\(nota\)/);
+  assert.match(gate, /botao\.disabled = false/);
+});
+
+test("UI Day Trade exige confirmacao, usa RPC dedicada e nao repete resultado indeterminado", function () {
+  const action = functionSource(
+    "preparoEnviarDayTradeSupabaseUI",
+    "preparoEnviarSupabaseUI"
+  );
+  assert.match(action, /window\.confirm\(/);
+  assert.match(action, /transmitirNotaDayTrade/);
+  assert.match(action, /create_daytrade_note/);
+  assert.match(action, /status === "indeterminate"/);
+  assert.match(action, /Não repita o envio/);
+  assert.match(action, /preparoUltimoPayloadDayTradeSnapshot/);
+  assert.match(action, /expectedUserId: owner/);
+  assert.doesNotMatch(action, /create_note_v3|create_note\(/);
+  assert.doesNotMatch(action, /\.sincronizar\s*\(/);
+});
+test("preparador V3 usa resumo Clear manual e mantém IRRF separado sem mutar a nota", function () {
+  const source = functionSource("preparoEntradaAdaptadorV3", "preparoAtualizarDisponibilidadeV2");
+  const vm = require("node:vm");
+  const catalogos = FIXTURE.opcoes();
+  const sandbox = {
+    preparoUltimoResultado: null,
+    preparoCatalogosResolvidos: {
+      broker: catalogos.broker,
+      conta: catalogos.conta,
+      instrumentos: catalogos.instrumentos
+    },
+    document: {
+      getElementById: function () { return { value: "summary" }; }
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(source + "\nthis.preparoEntradaTeste = preparoEntradaAdaptadorV3;", sandbox);
+
+  const original = FIXTURE.nota();
+  original.origem_dados = "manual";
+  original.modo = "acoes_a_vista";
+  original.resumo.pdf_clear = {
+    custos_operacionais: {
+      irrf_operacoes: { valor: "0,20", dc: "D" }
+    }
+  };
+  const antes = JSON.stringify(original);
+  const entrada = sandbox.preparoEntradaTeste(original, FIXTURE.OWNER_ID);
+
+  assert.equal(JSON.stringify(original), antes);
+  assert.equal(entrada.opcoes.source, "manual");
+  assert.equal(entrada.opcoes.costSource, "manual_clear");
+  assert.equal(entrada.opcoes.irrfStatus, "presente");
+  assert.equal(entrada.opcoes.irrfNetTreatment, "separado");
+  assert.equal(entrada.opcoes.sourceImportId, undefined);
+  assert.equal(entrada.opcoes.documentId, undefined);
+  assert.equal(entrada.opcoes.importRowIds, undefined);
+});
+
+test("confirmação de IRRF vazio permanece no fluxo manual legado sem mutar a nota", function () {
   const source = functionSource("preparoEntradaAdaptadorV3", "preparoAtualizarDisponibilidadeV2");
   const vm = require("node:vm");
   const catalogos = FIXTURE.opcoes();
@@ -195,17 +266,31 @@ test("confirmacao de IRRF vazio vira 0,00 no payload V3 sem mutar a nota local",
 
   const original = FIXTURE.nota();
   original.origem_dados = "manual";
-  assert.equal(original.resumo.r.irrf, "");
+  original.modo = "day_trade_futuros";
+  original.resumo.r.irrf = "";
   const entrada = sandbox.preparoEntradaTeste(original, FIXTURE.OWNER_ID);
 
   assert.equal(original.resumo.r.irrf, "");
   assert.equal(entrada.nota.resumo.r.irrf, "0,00");
+  assert.equal(entrada.opcoes.source, "manual");
+  assert.equal(entrada.opcoes.costSource, "summary");
   assert.equal(entrada.opcoes.irrfStatus, "presente");
   assert.equal(entrada.opcoes.irrfNetTreatment, "separado");
+});
 
-  const adaptado = V3.adaptarNota(entrada.nota, entrada.opcoes);
-  assert.equal(adaptado.ok, true, JSON.stringify(adaptado.bloqueios));
-  assert.equal(adaptado.payload.p_irrf.length, 1);
-  assert.equal(adaptado.payload.p_irrf[0].withheld_value_cents, 0);
-  assert.equal(adaptado.payload.p_content.header.irrf_section_status, "presente");
+test("prévia Ações à Vista usa V3 e não exige o preparador legado de totais genéricos", function () {
+  const source = functionSource("preparoPrepararUI", "preparoCopiarUI");
+  assert.match(source, /if \(nota\.modo === "acoes_a_vista"\)/);
+  assert.match(source, /preparoEntradaAdaptadorV3\(nota, owner\)/);
+  assert.match(source, /preparoRenderResultadoV3\(adaptado\)/);
+  assert.match(source, /preparoAtualizarDisponibilidadeV2\(nota, adaptado\)/);
+  assert.match(source, /preparoModulo\(\)\.prepararPrevia\(/);
+  assert.match(source, /Pré-visualização V3 pronta\. Nada foi enviado nem gravado\./);
+});
+
+test("preparador Clear oculta a confirmação legada de IRRF vazio em Ações à Vista", function () {
+  const source = functionSource("preparoExibirIrrf", "preparoResolverCatalogosUI");
+  assert.match(source, /nota\.modo === "acoes_a_vista"/);
+  assert.match(source, /wrap\.hidden = true/);
+  assert.match(source, /return false/);
 });

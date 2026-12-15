@@ -88,6 +88,8 @@ CHECKSUMS_APROVADOS: dict[str, str] = {
     "20261210130000": "f1d9e280862e24924a6eb8588450c403276e5676847be1eecdd385c79f29f5b4",
     "20261212190000": "112dfcf7df30f200a07b36b147b02ce5fab52999796169edf07cd1e4def2ed25",
     "20261212200000": "fa1f5f9a5b42b6d7efed43066c7a4822e8e49e5f0566344ea2d4f4a5cf7c035e",
+    "20261215194402": "322ade27db14d2076a3442724195fff20dc3d3843296c11f101fcb21b463684a",
+    "20261215195000": "62f43dbd55db93a94ad1b2d9b1c951b3922cf9a85957b467f7d1838e2565679b",
 }
 
 # Chave estável e exclusiva do runner Fiscal Trader. O par (classe, objeto)
@@ -1250,7 +1252,8 @@ FUNCOES_08: dict[tuple[str, tuple[str, ...]], dict[str, object]] = {
         "volatilidade": "v",
         "linguagem": "plpgsql",
         "defaults": 1,
-        "autenticado": True,
+        # Migration 12 revogou EXECUTE de authenticated no RPC legado.
+        "autenticado": False,
     },
     ("canonical_jsonb", ("jsonb",)): {
         "argumentos": ["p_value"],
@@ -1542,6 +1545,7 @@ def _verificar_politicas_08(cur: psycopg.Cursor, erros: list[str]) -> None:
     esperadas = {
         ("notes", "notes_select_own"): "SELECT",
         ("notes", "notes_insert_own"): "INSERT",
+        ("notes", "notes_update_irrf_section"): "UPDATE",
         ("trades", "trades_select_own"): "SELECT",
         ("trades", "trades_insert_own"): "INSERT",
         ("trades", "trades_update_own"): "UPDATE",
@@ -1606,9 +1610,10 @@ def _verificar_grants_08(cur: psycopg.Cursor, erros: list[str]) -> None:
             if parte.strip()
         }
 
+    # Migration 12 revogou escrita direta; operações passam por RPC restrita.
     esperados = {
-        "notes": {"INSERT", "SELECT"},
-        "trades": {"INSERT", "SELECT", "UPDATE"},
+        "notes": {"SELECT"},
+        "trades": {"SELECT"},
     }
     for tabela, privilegios in esperados.items():
         if (tabela, "authenticated") not in achados:
