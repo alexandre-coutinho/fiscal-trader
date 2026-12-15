@@ -327,6 +327,33 @@ test("13. conversao de centavos acontece uma unica vez", () => {
   assert.equal(out.p_content.summary.total_net, 1226.67);
 });
 
+
+test("IRRF da nota vazio vira zero confirmado sem alterar o IRRF Day Trade projetado", () => {
+  const nota = notaLocal({
+    resumo: resumoLocal({
+      r: {
+        valor_negocios: "100,00",
+        irrf: "",
+        irrf_dt: "0,97",
+        total_conferencia: "100,00",
+        total_custos: "0,00",
+        total_liquido: "100,00"
+      }
+    })
+  });
+  const antes = copiar(nota);
+  const out = adapter.adaptarNotaParaRemoto(
+    nota,
+    Object.assign({}, OPCOES, { irrf_vazio_como_zero: true })
+  );
+
+  assert.equal(out.p_content.summary.irrf, 0);
+  assert.equal(out.p_content.summary.irrf_day_trade, 0.97);
+  assert.equal(nota.resumo.r.irrf, "");
+  assert.equal(nota.resumo.r.irrf_dt, "0,97");
+  assert.deepEqual(nota, antes);
+});
+
 test("14. preco com tres casas decimais e preservado", () => {
   const out = adaptar(notaLocal({ linhas: [linhaLocal({ preco: "5.000,123" })] }));
   assert.equal(out.p_content.lines[0].price, 5000.123);

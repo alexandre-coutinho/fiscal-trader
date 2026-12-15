@@ -3738,8 +3738,13 @@ function preparoResultadoCorresponde(nota) {
   if (!preparoContextoCorresponde(preparoResultadoContexto, nota)) return false;
   if (!preparoCatalogosCorrespondem(nota)) return false;
   const irrfZero = document.getElementById("prepIrrfZero");
-  const confirmado = !!(irrfZero && irrfZero.checked === true);
-  return preparoUltimoResultado.irrfVazio === confirmado;
+  const vazio = preparoUltimoResultado.irrfVazio === true;
+  const zeroAutomaticoDayTrade = nota.modo === "day_trade_futuros" &&
+    vazio && preparoUltimoResultado.irrfZeroAutomatico === true;
+  const confirmado = zeroAutomaticoDayTrade ||
+    !!(irrfZero && irrfZero.checked === true);
+  return preparoUltimoResultado.irrfVazio === confirmado &&
+    preparoUltimoResultado.irrfVazioComoZero === (vazio && confirmado);
 }
 
 function preparoCamposCatalogoAlterados() {
@@ -3820,8 +3825,10 @@ function preparoExibirIrrf(nota) {
   } catch (_) {
     vazio = false;
   }
-  wrap.hidden = !vazio;
-  if (!vazio) {
+  const zeroAutomaticoDayTrade = nota &&
+    nota.modo === "day_trade_futuros" && vazio;
+  wrap.hidden = !vazio || zeroAutomaticoDayTrade;
+  if (!vazio || zeroAutomaticoDayTrade) {
     const check = document.getElementById("prepIrrfZero");
     if (check) check.checked = false;
   }
@@ -3965,9 +3972,13 @@ function preparoRenderResultado(resultado) {
     }).join("");
   }
   const irrfWrap = document.getElementById("prepIrrfWrap");
-  if (irrfWrap) irrfWrap.hidden = !resultado.irrfVazio;
+  const zeroAutomaticoDayTrade = resultado.irrfZeroAutomatico === true;
+  if (irrfWrap) irrfWrap.hidden = !resultado.irrfVazio || zeroAutomaticoDayTrade;
   const irrfZero = document.getElementById("prepIrrfZero");
-  if (irrfZero) irrfZero.checked = resultado.irrfVazioComoZero === true;
+  if (irrfZero) {
+    irrfZero.checked = resultado.irrfVazioComoZero === true &&
+      !zeroAutomaticoDayTrade;
+  }
 }
 
 function preparoEntradaAdaptadorV3(nota, owner) {
@@ -4554,7 +4565,10 @@ function preparoPrepararUI() {
   preparoLimparResultado(false, true);
   const irrfVazio = preparoExibirIrrf(nota);
   const irrfZero = document.getElementById("prepIrrfZero");
-  const confirmado = irrfVazio && !!(irrfZero && irrfZero.checked === true);
+  const irrfZeroAutomatico = nota.modo === "day_trade_futuros" && irrfVazio;
+  const confirmado = irrfVazio && (
+    irrfZeroAutomatico || !!(irrfZero && irrfZero.checked === true)
+  );
   if (irrfVazio && !confirmado) {
     preparoStatus(
       "IRRF vazio: marque a confirmação explícita para enviar 0,00.", "warn"
@@ -4615,6 +4629,7 @@ function preparoPrepararUI() {
       instrumentos: preparoCatalogosResolvidos.instrumentos,
       irrfVazioComoZero: confirmado
     });
+    resultado.irrfZeroAutomatico = irrfZeroAutomatico;
     preparoUltimoResultado = resultado;
     preparoResultadoContexto = preparoContextoAtual(nota);
     preparoRenderResultado(resultado);

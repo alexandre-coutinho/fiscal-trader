@@ -288,6 +288,63 @@ test("prévia Ações à Vista usa V3 e não exige o preparador legado de totais
   assert.match(source, /Pré-visualização V3 pronta\. Nada foi enviado nem gravado\./);
 });
 
+
+test("Day Trade trata IRRF da nota vazio como zero sem checkbox e preserva o valor projetado", function () {
+  const exibir = functionSource("preparoExibirIrrf", "preparoResolverCatalogosUI");
+  const vm = require("node:vm");
+
+  function executarExibicao(modo) {
+    const wrap = { hidden: false };
+    const check = { checked: true };
+    const sandbox = {
+      document: {
+        getElementById: function (id) {
+          return id === "prepIrrfWrap" ? wrap : check;
+        }
+      },
+      preparoModulo: function () {
+        return { analisarNotaLocal: function () { return { irrfVazio: true }; } };
+      }
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(exibir.slice(0, exibir.lastIndexOf("async ")) + "\nthis.executar = preparoExibirIrrf;", sandbox);
+    const resultado = sandbox.executar({ modo: modo });
+    return { resultado: resultado, wrap: wrap, check: check };
+  }
+
+  const dayTrade = executarExibicao("day_trade_futuros");
+  assert.equal(dayTrade.resultado, true);
+  assert.equal(dayTrade.wrap.hidden, true);
+  assert.equal(dayTrade.check.checked, false);
+
+  const outroModo = executarExibicao("outro_modo");
+  assert.equal(outroModo.resultado, true);
+  assert.equal(outroModo.wrap.hidden, false);
+  assert.equal(outroModo.check.checked, true);
+
+  const preparar = functionSource("preparoPrepararUI", "preparoCopiarUI");
+  assert.match(preparar, /irrfZeroAutomatico = nota\.modo === "day_trade_futuros" && irrfVazio/);
+  assert.match(preparar, /irrfVazioComoZero: confirmado/);
+
+  const corresponde = functionSource("preparoResultadoCorresponde", "preparoCamposCatalogoAlterados");
+  const sandbox = {
+    preparoUltimoResultado: {
+      irrfVazio: true,
+      irrfVazioComoZero: true,
+      irrfZeroAutomatico: true
+    },
+    preparoResultadoContexto: {},
+    preparoContextoCorresponde: function () { return true; },
+    preparoCatalogosCorrespondem: function () { return true; },
+    document: {
+      getElementById: function () { return { checked: false }; }
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(corresponde + "\nthis.executar = preparoResultadoCorresponde;", sandbox);
+  assert.equal(sandbox.executar({ modo: "day_trade_futuros" }), true);
+});
+
 test("preparador Clear oculta a confirmação legada de IRRF vazio em Ações à Vista", function () {
   const source = functionSource("preparoExibirIrrf", "preparoResolverCatalogosUI");
   assert.match(source, /nota\.modo === "acoes_a_vista"/);
