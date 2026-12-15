@@ -1621,7 +1621,11 @@
       return { modo: "day_trade_futuros", motivo: "todas as mercadorias são contratos futuros identificados" };
     }
     if (aVista === classes.length) {
-      return { modo: "acoes_a_vista", motivo: "todas as mercadorias têm formato de ticker à vista" };
+      return {
+        modo: null,
+        motivo: "tickers à vista detectados sem o cabeçalho específico; exige leitor próprio",
+        bloqueio: true
+      };
     }
     return { modo: null, motivo: "mercadorias de futuros e à vista misturadas" };
   }
@@ -1642,6 +1646,32 @@
     };
 
     const textoCompleto = linhas.map(function (l) { return l.normalizado; }).join("\n");
+    const cabecalhoAcoesAVista =
+      /NEGOCIOS REALIZADOS/.test(textoCompleto) &&
+      /C\/V/.test(textoCompleto) &&
+      /TIPO\s+MERCADO/.test(textoCompleto) &&
+      /ESPECIFICACAO/.test(textoCompleto) &&
+      /QUANTIDADE/.test(textoCompleto) &&
+      /PRECO/.test(textoCompleto) &&
+      /VALOR\s+OPERACAO/.test(textoCompleto) &&
+      /D\/C/.test(textoCompleto) &&
+      !(/MERCADORIA/.test(textoCompleto) && /VENCIMENTO/.test(textoCompleto));
+    if (cabecalhoAcoesAVista) {
+      return {
+        ok: false,
+        reconhecida: false,
+        erros: [{
+          nivel: "erro",
+          mensagem: "Layout de ações à vista detectado. Use o leitor específico Clear à vista; o resumo deste importador é exclusivo de futuros/Day Trade."
+        }],
+        avisos: [],
+        dadosGerais: dadosGerais,
+        linhas: [],
+        resumo: {},
+        modo: null,
+        pendentes: ["Leitor específico de ações à vista"]
+      };
+    }
     if (!textoCompleto) {
       return {
         ok: false,
@@ -1768,6 +1798,28 @@
     }
 
     const modo = inferirModo(negociacoes.linhas);
+    if (modo.bloqueio) {
+      return {
+        ok: false,
+        reconhecida: true,
+        erros: [{
+          nivel: "erro",
+          mensagem: "Ticker à vista detectado em tabela de outro formato. O importador de futuros não converterá essa tabela; use o leitor específico de ações à vista."
+        }],
+        avisos: avisos,
+        dadosGerais: dadosGerais,
+        linhas: [],
+        resumo: {},
+        modo: null,
+        pendentes: ["Leitor específico de ações à vista"],
+        contagem: {
+          paginas: (layout && layout.paginas || []).length,
+          linhas: linhas.length,
+          candidatas: negociacoes.candidatas,
+          naoInterpretadas: negociacoes.naoInterpretadas
+        }
+      };
+    }
     if (modo.modo) {
       avisos.push({
         nivel: "info",

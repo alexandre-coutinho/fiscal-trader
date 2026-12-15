@@ -216,6 +216,7 @@ footer a{color:var(--accent)}
       Em notas da Clear, a senha é os 3 últimos dígitos do CPF.</p>
     </form>
     <div id="pdfStatus" class="info" hidden role="status" aria-live="polite"></div>
+    <div id="pdfAvistaPreview" class="info" hidden aria-live="polite"></div>
     <ul id="pdfAlertas" class="alertas" aria-live="polite"></ul>
     <p><button id="btnExportPdfDiagnostico" class="small ghost" type="button" hidden>Exportar diagnóstico estrutural</button>
     <span class="muted">Sem valores, PDF ou senha.</span></p>
@@ -545,6 +546,7 @@ footer a{color:var(--accent)}
 <script src="auth.js"></script>
 <script src="fiscal-catalogs.js"></script>
 <script src="pdf-import.js"></script>
+<script src="pdf-import-avista.js"></script>
 <script src="fiscal-nota-v2.js"></script>
 <script src="fiscal-componentes.js"></script>
 <script src="fiscal-nota-v3.js"></script>
@@ -1491,6 +1493,8 @@ function limparDiagnosticoPdf(){
   ultimoDiagnosticoPdf = null;
   const botao = document.getElementById("btnExportPdfDiagnostico");
   if (botao) botao.hidden = true;
+  const previa = document.getElementById("pdfAvistaPreview");
+  if (previa) { previa.hidden = true; previa.innerHTML = ""; }
 }
 function exportarDiagnosticoPdf(){
   if (!ultimoDiagnosticoPdf) return;
@@ -1656,7 +1660,110 @@ function aplicarImportacaoPdf(resultado){
   status.innerHTML = '<span class="warn">PDF importado — nota ainda NÃO salva. Confira os campos e clique em "Salvar nota no mês".</span>';
   document.getElementById("alertasNota").innerHTML = "";
 }
+function valorResumoPdfAvista(item){
+  if (!item || !item.valor) return "—";
+  return esc(item.valor) + (item.dc ? " " + esc(item.dc) : "");
+}
+function renderResultadoPdfAvista(resultado){
+  const previa = document.getElementById("pdfAvistaPreview");
+  const operacoes = resultado.operacoes || [];
+  const resumo = resultado.resumo || {};
+  const financeiro = resumo.financeiro || {};
+  const grupos = [
+    { chave: "negocios", titulo: "Resumo dos negócios", dados: resumo.negocios || {} },
+    { chave: "clearing", titulo: "Clearing", dados: financeiro.clearing || {} },
+    { chave: "bolsa", titulo: "Bolsa", dados: financeiro.bolsa || {} },
+    { chave: "custos_operacionais", titulo: "Custos operacionais", dados: financeiro.custos_operacionais || {} },
+    { chave: "liquidacao", titulo: "Liquidação", dados: financeiro.liquidacao || {} }
+  ];
+  const rotulos = {
+    debentures: "Debêntures",
+    vendas_a_vista: "Vendas à vista",
+    compras_a_vista: "Compras à vista",
+    opcoes_compras: "Opções — compras",
+    opcoes_vendas: "Opções — vendas",
+    operacoes_a_termo: "Operações a termo",
+    titulos_publicos: "Títulos públicos",
+    valor_operacoes: "Valor das operações",
+    valor_liquido_operacoes: "Valor líquido das operações",
+    taxa_liquidacao: "Taxa de liquidação",
+    taxa_registro: "Taxa de registro",
+    total_cblc: "Total CBLC",
+    taxa_termo_opcoes: "Taxa de termo/opções",
+    taxa_ana: "Taxa A.N.A.",
+    emolumentos: "Emolumentos",
+    taxa_transferencia_ativos: "Taxa de transferência de ativos",
+    total_bovespa_soma: "Total Bovespa/Soma",
+    taxa_operacional: "Taxa operacional",
+    execucao: "Execução",
+    taxa_custodia: "Taxa de custódia",
+    impostos: "Impostos",
+    irrf_operacoes: "IRRF sobre operações",
+    outros: "Outros",
+    total_custos_despesas: "Total de custos/despesas",
+    liquido_para: "Líquido para"
+  };
+  let tabelaOperacoes = '<div class="tabela-roll"><table><thead><tr>' +
+    '<th>#</th><th>Negociação</th><th>C/V</th><th>Tipo mercado</th><th>Prazo</th>' +
+    '<th>Especificação do título</th><th>Ticker candidato</th><th>Qtd.</th>' +
+    '<th>Preço</th><th>Valor</th><th>D/C</th></tr></thead><tbody>';
+  operacoes.forEach(function(op){
+    tabelaOperacoes += '<tr><td>' + esc(op.numero) + '</td><td>' + esc(op.negociacao || "—") +
+      '</td><td>' + esc(op.lado || "—") + '</td><td>' + esc(op.tipo_mercado || "—") +
+      '</td><td>' + esc(op.prazo || "—") + '</td><td>' + esc(op.especificacao_titulo || "—") +
+      '</td><td>' + esc(op.ticker_candidato || "Não identificado") + '</td><td>' +
+      esc(op.quantidade || "—") + '</td><td>' + esc(op.preco || "—") + '</td><td>' +
+      esc(op.valor || "—") + '</td><td>' + esc(op.dc || "—") + '</td></tr>';
+  });
+  tabelaOperacoes += '</tbody></table></div>';
+
+  let tabelasResumo = "";
+  grupos.forEach(function(grupo){
+    const campos = Object.keys(grupo.dados).filter(function(chave){
+      return chave !== "data" && grupo.dados[chave] && grupo.dados[chave].valor;
+    });
+    if (!campos.length && !(grupo.chave === "liquidacao" && grupo.dados.data)) return;
+    tabelasResumo += '<h4>' + esc(grupo.titulo) + '</h4><div class="tabela-roll"><table><tbody>';
+    campos.forEach(function(chave){
+      tabelasResumo += '<tr><th>' + esc(rotulos[chave] || chave) + '</th><td>' +
+        valorResumoPdfAvista(grupo.dados[chave]) + '</td></tr>';
+    });
+    if (grupo.chave === "liquidacao" && grupo.dados.data) {
+      tabelasResumo += '<tr><th>Data de liquidação</th><td>' + esc(grupo.dados.data) + '</td></tr>';
+    }
+    tabelasResumo += '</tbody></table></div>';
+  });
+
+  if (previa) {
+    previa.hidden = false;
+    previa.innerHTML = '<h3>Prévia específica — Clear ações à vista</h3>' +
+      '<p class="muted">Layout ' + esc(resultado.layoutId) + ' v' + esc(resultado.layoutVersion) +
+      ' · leitor ' + esc(resultado.parserVersion) + ' · ' + operacoes.length +
+      ' operação(ões). Os valores abaixo são transcrições do PDF, sem cálculo.</p>' +
+      '<h4>Negócios realizados</h4>' + tabelaOperacoes +
+      '<h4>Resumo financeiro do PDF</h4>' + (tabelasResumo || '<p class="muted">Nenhum campo de resumo foi associado com segurança.</p>') +
+      '<p class="warn">O ticker não é inferido a partir da descrição do papel. Confirme o instrumento no catálogo e revise cada coluna antes de salvar. O resumo específico da Clear fica nesta prévia e não é convertido para os campos legados de futuros, evitando mistura de conceitos.</p>' +
+      '<p class="muted">Esta prévia é temporária, não fica gravada na nota. Modalidade fiscal e estratégia operacional permanecem sem classificação.</p>';
+  }
+
+  const pendentes = resultado.pendentes || [];
+  let status = '<p><b>PDF Clear à vista analisado localmente.</b> ' + operacoes.length +
+    ' operação(ões) reconhecida(s). Nada foi salvo automaticamente.</p>' +
+    '<p>Confira os dados extraídos e complete o ticker no formulário antes de salvar.</p>';
+  if (pendentes.length) {
+    status += '<details><summary class="muted">Itens que precisam de conferência (' +
+      pendentes.length + ')</summary><ul>' +
+      pendentes.map(function(p){ return '<li>' + esc(p) + '</li>'; }).join("") +
+      '</ul></details>';
+  }
+  exibirStatusPdf(status);
+  exibirAlertasPdf(resultado.avisos || []);
+}
 function renderResultadoPdf(resultado){
+  if (resultado && resultado.perfil === "clear_avista_v1") {
+    renderResultadoPdfAvista(resultado);
+    return;
+  }
   const c = resultado.contagem || {};
   const resumo = resultado.resumo || {};
   const preenchidosResumo = Object.keys(resumo).filter(k => resumo[k] && resumo[k].valor).length;
@@ -1689,10 +1796,16 @@ async function importarPdf(file){
     const layout = await window.FiscalPdfImport.lerPdf(file, {
       solicitarSenha: solicitarSenhaPdf
     });
-    const resultado = window.FiscalPdfImport.interpretarNota(layout);
-    if (typeof window.FiscalPdfImport.diagnosticoEstrutural === "function") {
+    const leitorVista = window.FiscalPdfImportAvista;
+    const layoutVista = leitorVista && typeof leitorVista.detectarLayout === "function"
+      ? leitorVista.detectarLayout(layout) : null;
+    const leitorAtivo = layoutVista ? leitorVista : window.FiscalPdfImport;
+    const resultado = layoutVista
+      ? leitorVista.interpretarNota(layout)
+      : window.FiscalPdfImport.interpretarNota(layout);
+    if (leitorAtivo && typeof leitorAtivo.diagnosticoEstrutural === "function") {
       try {
-        ultimoDiagnosticoPdf = window.FiscalPdfImport.diagnosticoEstrutural(layout, resultado);
+        ultimoDiagnosticoPdf = leitorAtivo.diagnosticoEstrutural(layout, resultado);
         document.getElementById("btnExportPdfDiagnostico").hidden = false;
       } catch (_) {
         limparDiagnosticoPdf();

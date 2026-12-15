@@ -505,9 +505,12 @@ test("não sugere ações à vista quando a modalidade é desconhecida", () => {
     a.mensagem.includes("Não foi possível sugerir")));
 });
 
-test("sugere ações à vista apenas com tickers à vista identificados", () => {
+test("bloqueia tickers à vista em tabela legada sem cabeçalho spot", () => {
   const resultado = pdf.interpretarNota(layoutComMercadorias(["PETR4", "VALE3"]));
-  assert.equal(resultado.modo, "acoes_a_vista");
+  assert.equal(resultado.ok, false);
+  assert.equal(resultado.modo, null);
+  assert.equal(resultado.linhas.length, 0);
+  assert.ok(resultado.erros.some(a => /leitor específico de ações à vista/.test(a.mensagem)));
 });
 
 test("não sugere modalidade para carteira mista", () => {
