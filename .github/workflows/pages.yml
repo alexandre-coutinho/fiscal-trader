@@ -1,6 +1,12 @@
 name: Publicar interface Fiscal no GitHub Pages
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'site-fiscal/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
