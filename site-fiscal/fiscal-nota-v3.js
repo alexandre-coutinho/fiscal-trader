@@ -151,6 +151,25 @@
     ["irrf", "comum", "IRRF"],
     ["irrf_dt", "day_trade", "IRRF day trade"]
   ];
+
+  /* Clear à vista: custos documentais folha a folha. Subtotais
+     (total_cblc, total_bovespa_soma e total_custos_despesas) nunca entram
+     novamente na soma. O IRRF permanece em p_irrf, separado dos custos. */
+  const PDF_CLEAR_COST_FIELDS = [
+    { group: "clearing", key: "taxa_liquidacao", code: "taxa_liquidacao", label: "Taxa de liquidação", section: "clearing" },
+    { group: "clearing", key: "taxa_registro", code: "taxa_registro", label: "Taxa de registro", section: "clearing" },
+    { group: "bolsa", key: "taxa_termo_opcoes", code: "taxa_termo_opcoes", label: "Taxa de termo/opções", section: "bolsa" },
+    { group: "bolsa", key: "taxa_ana", code: "taxa_ana", label: "Taxa A.N.A.", section: "bolsa" },
+    { group: "bolsa", key: "emolumentos", code: "emolumentos", label: "Emolumentos", section: "bolsa" },
+    { group: "bolsa", key: "taxa_transferencia_ativos", code: "taxa_transferencia_ativos", label: "Taxa de transferência de ativos", section: "bolsa" },
+    { group: "custos_operacionais", key: "taxa_operacional", code: "taxa_operacional", label: "Taxa operacional", section: "custos_operacionais" },
+    { group: "custos_operacionais", key: "execucao", code: "execucao", label: "Execução", section: "custos_operacionais" },
+    { group: "custos_operacionais", key: "taxa_custodia", code: "taxa_custodia", label: "Taxa de custódia", section: "custos_operacionais" },
+    { group: "custos_operacionais", key: "impostos", code: "impostos", label: "Impostos", section: "custos_operacionais" },
+    { group: "custos_operacionais", key: "outros", code: "outros", label: "Outros custos", section: "custos_operacionais" }
+  ];
+  const PDF_CLEAR_REQUIRED_IRRF = { group: "custos_operacionais", key: "irrf_operacoes" };
+
   const RESUMO_KEYS = [
     "valor_negocios", "total_custos", "total_liquido", "total_conferencia",
     "irrf", "irrf_dt", "irrf_operacional", "irrf_base",
@@ -522,6 +541,145 @@
     }
   }
 
+  function lerCampoResumoPdfClear(nota, grupo, chave, campo, exigirDebito, exigirDirecao) {
+    const pdf = nota && nota.resumo && nota.resumo.pdf_clear;
+    const bloco = pdf && pdf[grupo];
+    const item = bloco && bloco[chave];
+    if (!ehObjeto(item) || typeof item.valor !== "string" || item.valor.trim() === "") {
+      throw falha("PDF_RESUMO_INCOMPLETO", campo, "campo documental ausente ou sem valor");
+    }
+    let valorCentavos;
+    try {
+      valorCentavos = v2.parseCentavosLocal(item.valor, campo);
+    } catch (_) {
+      throw falha("PDF_VALOR_INVALIDO", campo, "valor documental invalido");
+    }
+    if (valorCentavos < 0) {
+      throw falha("PDF_VALOR_INVALIDO", campo, "valor documental nao pode ser negativo");
+    }
+    const dc = item.dc === null || item.dc === undefined || item.dc === "" ? null : item.dc;
+    if (dc !== null && dc !== "D" && dc !== "C") {
+      throw falha("PDF_DC_INVALIDO", campo + ".dc", "indicador D/C documental invalido");
+    }
+    if (valorCentavos > 0 && exigirDirecao === true && dc !== "D" && dc !== "C") {
+      throw falha("PDF_DC_INVALIDO", campo + ".dc", "valor positivo exige indicador D/C");
+    }
+    if (valorCentavos > 0 && exigirDebito === true && dc !== "D") {
+      throw falha("PDF_DC_INVALIDO", campo + ".dc", "taxa positiva exige indicador D");
+    }
+    return { amount_cents: valorCentavos, direction: dc };
+  }
+
+  function valorPdfAssinado(item, campo) {
+    if (!item || !Number.isSafeInteger(item.amount_cents) || item.amount_cents < 0) {
+      throw falha("PDF_VALOR_INVALIDO", campo, "valor documental invalido");
+    }
+    if (item.amount_cents === 0) return 0;
+    if (item.direction !== "D" && item.direction !== "C") {
+      throw falha("PDF_DC_INVALIDO", campo + ".dc", "valor positivo exige indicador D/C");
+    }
+    return item.direction === "D" ? -item.amount_cents : item.amount_cents;
+  }
+
+  function analisarResumoPdfClear(nota) {
+    const pdf = nota && nota.resumo && nota.resumo.pdf_clear;
+    if (!ehObjeto(pdf)) {
+      throw falha("PDF_RESUMO_AUSENTE", "nota.resumo.pdf_clear", "resumo original Clear à vista ausente");
+    }
+    const valores = {};
+    let totalCustos = 0;
+    for (const campo of PDF_CLEAR_COST_FIELDS) {
+      const key = "cost:" + campo.group + ":" + campo.key;
+      const lido = lerCampoResumoPdfClear(
+        nota, campo.group, campo.key,
+        "pdf_clear." + campo.group + "." + campo.key,
+        true, false
+      );
+      valores[key] = Object.assign({}, campo, lido);
+      totalCustos += lido.amount_cents;
+    }
+    if (!Number.isSafeInteger(totalCustos)) {
+      throw falha("PDF_CUSTOS_INVALIDOS", "nota.resumo.pdf_clear", "soma de taxas excede o limite seguro");
+    }
+    const irrf = lerCampoResumoPdfClear(
+      nota, PDF_CLEAR_REQUIRED_IRRF.group, PDF_CLEAR_REQUIRED_IRRF.key,
+      "pdf_clear." + PDF_CLEAR_REQUIRED_IRRF.group + "." + PDF_CLEAR_REQUIRED_IRRF.key,
+      true, false
+    );
+    const brutoPdf = lerCampoResumoPdfClear(
+      nota, "negocios", "valor_operacoes", "pdf_clear.negocios.valor_operacoes", false, false
+    );
+    const liquidoOperacoes = lerCampoResumoPdfClear(
+      nota, "clearing", "valor_liquido_operacoes",
+      "pdf_clear.clearing.valor_liquido_operacoes", false, true
+    );
+    const taxaLiquidacao = valores["cost:clearing:taxa_liquidacao"].amount_cents;
+    const taxaRegistro = valores["cost:clearing:taxa_registro"].amount_cents;
+    const totalCblc = lerCampoResumoPdfClear(
+      nota, "clearing", "total_cblc", "pdf_clear.clearing.total_cblc", false, true
+    );
+    const somaBolsa = PDF_CLEAR_COST_FIELDS
+      .filter(function (x) { return x.group === "bolsa"; })
+      .reduce(function (s, x) { return s + valores["cost:" + x.group + ":" + x.key].amount_cents; }, 0);
+    const totalBolsa = lerCampoResumoPdfClear(
+      nota, "bolsa", "total_bovespa_soma", "pdf_clear.bolsa.total_bovespa_soma", false, true
+    );
+    const somaOperacional = PDF_CLEAR_COST_FIELDS
+      .filter(function (x) { return x.group === "custos_operacionais"; })
+      .reduce(function (s, x) { return s + valores["cost:" + x.group + ":" + x.key].amount_cents; }, 0);
+    const totalOperacional = lerCampoResumoPdfClear(
+      nota, "custos_operacionais", "total_custos_despesas",
+      "pdf_clear.custos_operacionais.total_custos_despesas", false, true
+    );
+    const liquido = lerCampoResumoPdfClear(
+      nota, "liquidacao", "liquido_para", "pdf_clear.liquidacao.liquido_para", false, true
+    );
+
+    if (brutoPdf.amount_cents !== liquidoOperacoes.amount_cents) {
+      throw falha("PDF_BRUTO_DIVERGENTE", "pdf_clear.clearing.valor_liquido_operacoes", "valor liquido das operacoes difere do bruto negociado");
+    }
+    const cblcEsperado = valorPdfAssinado(liquidoOperacoes, "pdf_clear.clearing.valor_liquido_operacoes")
+      - taxaLiquidacao - taxaRegistro;
+    if (valorPdfAssinado(totalCblc, "pdf_clear.clearing.total_cblc") !== cblcEsperado) {
+      throw falha("PDF_SUBTOTAL_DIVERGENTE", "pdf_clear.clearing.total_cblc", "total CBLC nao fecha com operacoes e taxas de clearing");
+    }
+    if (valorPdfAssinado(totalBolsa, "pdf_clear.bolsa.total_bovespa_soma") !== -somaBolsa) {
+      throw falha("PDF_SUBTOTAL_DIVERGENTE", "pdf_clear.bolsa.total_bovespa_soma", "subtotal Bolsa nao fecha com as taxas discriminadas");
+    }
+    if (valorPdfAssinado(totalOperacional, "pdf_clear.custos_operacionais.total_custos_despesas") !== -somaOperacional) {
+      throw falha("PDF_SUBTOTAL_DIVERGENTE", "pdf_clear.custos_operacionais.total_custos_despesas", "subtotal operacional nao fecha com as taxas discriminadas");
+    }
+    const liquidoPdfSigned = valorPdfAssinado(totalCblc, "pdf_clear.clearing.total_cblc")
+      + valorPdfAssinado(totalBolsa, "pdf_clear.bolsa.total_bovespa_soma")
+      + valorPdfAssinado(totalOperacional, "pdf_clear.custos_operacionais.total_custos_despesas");
+    if (valorPdfAssinado(liquido, "pdf_clear.liquidacao.liquido_para") !== liquidoPdfSigned) {
+      throw falha("PDF_LIQUIDO_DIVERGENTE", "pdf_clear.liquidacao.liquido_para", "liquido para liquidacao nao fecha com os totais do documento");
+    }
+    const brutoResumo = v2.parseCentavosLocal(nota.resumo.r.valor_negocios, "summary.valor_negocios");
+    const liquidoResumo = v2.parseCentavosLocal(nota.resumo.r.total_liquido, "summary.total_liquido");
+    if (brutoPdf.amount_cents !== brutoResumo) {
+      throw falha("PDF_RESUMO_DIVERGENTE", "nota.resumo.r.valor_negocios", "valor de negocios diverge entre o resumo principal e o resumo Clear");
+    }
+    const dcBruto = nota.resumo.dc.valor_negocios_dc;
+    const dcLiquido = nota.resumo.dc.total_liquido_dc;
+    const signedGross = dcBruto === "D" ? -brutoResumo : dcBruto === "C" ? brutoResumo : null;
+    const signedNet = dcLiquido === "D" ? -liquidoResumo : dcLiquido === "C" ? liquidoResumo : null;
+    if (signedGross === null || signedNet === null ||
+        valorPdfAssinado(liquido, "pdf_clear.liquidacao.liquido_para") !== signedNet) {
+      throw falha("PDF_DC_DIVERGENTE", "pdf_clear.liquidacao.liquido_para", "D/C do liquido documental diverge do resumo principal");
+    }
+    if (signedGross - totalCustos !== signedNet) {
+      throw falha("PDF_LIQUIDO_DIVERGENTE", "nota.resumo.total_liquido", "total liquido nao fecha com o bruto assinado menos as taxas discriminadas");
+    }
+    return {
+      custos: valores,
+      totalCostsCents: totalCustos,
+      irrf: irrf,
+      documentId: null,
+      sourceImportId: null
+    };
+  }
+
   function validarPayload(payload) {
     chavesExatas(payload, ARGUMENT_KEYS, "payload");
     const pClientId = uuid(payload.p_client_id, "p_client_id");
@@ -566,19 +724,13 @@
     const numeroNota = notaNumber(header.note_number);
     const noteSheet = inteiro(header.note_sheet, "header.note_sheet", 1, 9999, false);
     const tradeDate = dataIso(header.trade_date, "header.trade_date");
-    const source = permitido(header.source, ["manual", "pdf_import", "importacao_assistida"], "header.source");
+    const source = permitido(header.source, ["manual", "pdf_import"], "header.source");
     const sourceImport = uuid(header.source_import_id, "header.source_import_id", true);
     if (source === "manual" && sourceImport !== null) {
       throw falha("ORIGEM_INVALIDA", "header.source_import_id", "source manual nao aceita importacao");
     }
-    if (source !== "manual" && sourceImport === null) {
-      throw falha("ORIGEM_INVALIDA", "header.source_import_id", "source de importacao exige importacao");
-    }
-    if (source !== "manual") {
-      throw falha(
-        "PDF_PROVENIENCIA_BLOQUEADA", "header.source",
-        "fonte nao-manual bloqueada ate existir fluxo completo de proveniencia"
-      );
+    if (source === "pdf_import" && sourceImport === null) {
+      throw falha("ORIGEM_INVALIDA", "header.source_import_id", "PDF exige document_imports/source_import_id");
     }
     const irrfStatus = permitido(header.irrf_section_status, ["nao_verificada", "ausente", "presente", "ambiguo"], "header.irrf_section_status");
     if (irrfStatus === "ambiguo") {
@@ -868,6 +1020,35 @@
       textoOpcional(doc.notes, campo + ".notes", 2000);
     }
 
+    if (source === "manual") {
+      if (documents.some(function (doc) { return doc.import_id !== null; }) ||
+          costs.some(function (item) { return item.import_row_id !== null; }) ||
+          irrf.some(function (item) { return item.import_row_id !== null || item.evidence_document_id !== null; })) {
+        throw falha("ORIGEM_INVALIDA", "proveniencia", "nota manual nao aceita import_id/import_row_id/evidence_document_id");
+      }
+    } else {
+      if (documents.length !== 1) {
+        throw falha("PROVENIENCIA_INCOMPLETA", "p_documents", "proveniencia PDF exige exatamente um documento original vinculado");
+      }
+      const doc = documents[0];
+      if (doc.import_id !== sourceImport) {
+        throw falha("PROVENIENCIA_DIVERGENTE", "p_documents[0].import_id", "documento deve apontar para a importacao de origem");
+      }
+      const roleEsperada = supersedes === null ? "original" : "retificador";
+      if (doc.role !== roleEsperada) {
+        throw falha("PROVENIENCIA_DIVERGENTE", "p_documents[0].role", "papel documental diverge da linhagem da nota");
+      }
+      if (costs.length !== PDF_CLEAR_COST_FIELDS.length ||
+          costs.some(function (item) { return item.import_row_id === null; })) {
+        throw falha("PROVENIENCIA_INCOMPLETA", "p_costs", "cada taxa documental Clear exige import_row_id aceito");
+      }
+      if (irrf.length === 0 || irrf.some(function (item) {
+        return item.import_row_id === null || item.evidence_document_id !== doc.document_id;
+      })) {
+        throw falha("PROVENIENCIA_INCOMPLETA", "p_irrf", "IRRF PDF exige import_row_id e documento de evidencia");
+      }
+    }
+
     const positionKeys = new Set();
     for (let i = 0; i < positionGroups.length; i++) {
       const group = positionGroups[i];
@@ -1007,17 +1188,63 @@
       bloquear("FUTUROS_BLOQUEADOS", "nota.modo", "v3 aceita somente acoes_a_vista; futuros permanecem locais");
     }
 
-    if (opcoes.source !== "manual") {
-      bloquear(
-        opcoes.source === "pdf_import" ? "PDF_PROVENIENCIA_BLOQUEADA" : "ORIGEM_NAO_INFORMADA",
-        "opcoes.source",
-        opcoes.source === "pdf_import"
-          ? "nota de PDF exige document_imports/source_import_id; bloqueada nesta fase"
-          : "source manual deve ser informado explicitamente"
-      );
-    }
-    if (opcoes.sourceImportId !== undefined && opcoes.sourceImportId !== null) {
-      bloquear("ORIGEM_INVALIDA", "opcoes.sourceImportId", "source manual nao aceita source_import_id");
+    const source = opcoes.source;
+    let sourceImportId = null;
+    let documentId = null;
+    let importRowIds = null;
+    let pdfClear = null;
+    if (source !== "manual" && source !== "pdf_import") {
+      bloquear("ORIGEM_NAO_INFORMADA", "opcoes.source", "informe explicitamente manual ou pdf_import");
+    } else if (source === "manual") {
+      if (opcoes.sourceImportId !== undefined && opcoes.sourceImportId !== null) {
+        bloquear("ORIGEM_INVALIDA", "opcoes.sourceImportId", "source manual nao aceita source_import_id");
+      }
+      if (opcoes.documentId !== undefined && opcoes.documentId !== null) {
+        bloquear("ORIGEM_INVALIDA", "opcoes.documentId", "source manual nao aceita document_id");
+      }
+      if (opcoes.importRowIds !== undefined && opcoes.importRowIds !== null) {
+        bloquear("ORIGEM_INVALIDA", "opcoes.importRowIds", "source manual nao aceita import_row_ids");
+      }
+    } else {
+      try { sourceImportId = uuid(opcoes.sourceImportId, "opcoes.sourceImportId"); }
+      catch (e) { bloquear("PDF_PROVENIENCIA_BLOQUEADA", "opcoes.sourceImportId", e.message); }
+      try { documentId = uuid(opcoes.documentId, "opcoes.documentId"); }
+      catch (e) { bloquear("PDF_PROVENIENCIA_BLOQUEADA", "opcoes.documentId", e.message); }
+      if (opcoes.costSource !== "pdf_clear") {
+        bloquear("FONTE_CUSTOS_INDEFINIDA", "opcoes.costSource", "nota PDF exige costSource=pdf_clear");
+      }
+      try {
+        pdfClear = analisarResumoPdfClear(nota);
+      } catch (e) {
+        bloquear(e.codigo || "PDF_RESUMO_INVALIDO", e.campo || "nota.resumo.pdf_clear", e.message);
+      }
+      if (!ehObjeto(opcoes.importRowIds)) {
+        bloquear("PDF_PROVENIENCIA_BLOQUEADA", "opcoes.importRowIds", "import_rows aceitas da importacao ainda nao foram vinculadas");
+      } else {
+        const chavesEsperadas = PDF_CLEAR_COST_FIELDS.map(function (campo) {
+          return "cost:" + campo.group + ":" + campo.key;
+        }).concat(["irrf:irrf_operacoes"]).sort();
+        const chavesRecebidas = Object.keys(opcoes.importRowIds).sort();
+        if (chavesRecebidas.length !== chavesEsperadas.length ||
+            chavesRecebidas.some(function (chave, i) { return chave !== chavesEsperadas[i]; })) {
+          bloquear("PDF_PROVENIENCIA_BLOQUEADA", "opcoes.importRowIds", "mapa de import_rows incompleto ou com chaves desconhecidas");
+        } else {
+          importRowIds = {};
+          const idsUnicos = new Set();
+          for (const chave of chavesEsperadas) {
+            try {
+              const id = uuid(opcoes.importRowIds[chave], "opcoes.importRowIds." + chave);
+              if (idsUnicos.has(id)) {
+                bloquear("PROVENIENCIA_DUPLICADA", "opcoes.importRowIds." + chave, "um import_row_id nao pode representar duas ocorrencias");
+              }
+              idsUnicos.add(id);
+              importRowIds[chave] = id;
+            } catch (e) {
+              bloquear("PDF_PROVENIENCIA_BLOQUEADA", "opcoes.importRowIds." + chave, e.message);
+            }
+          }
+        }
+      }
     }
 
     const versao = opcoes.version === undefined || opcoes.version === null ? 1 : opcoes.version;
@@ -1169,7 +1396,12 @@
       }
     }
 
-    const totalCostsCents = lerCentavosResumo(nota, "total_custos", bloqueios, false);
+    const totalCostsCents = source === "pdf_import"
+      ? (pdfClear ? pdfClear.totalCostsCents : null)
+      : lerCentavosResumo(nota, "total_custos", bloqueios, false);
+    if (source === "pdf_import" && totalCostsCents === null) {
+      bloquear("PDF_CUSTOS_INVALIDOS", "nota.resumo.pdf_clear", "nao foi possivel apurar a soma documental das taxas");
+    }
     const valorNegociosCents = lerCentavosResumo(nota, "valor_negocios", bloqueios, false);
     const totalLiquidoResumoCents = lerCentavosResumo(nota, "total_liquido", bloqueios, false);
     const totalConferenciaResumoCents = lerCentavosResumo(nota, "total_conferencia", bloqueios, true);
@@ -1217,7 +1449,11 @@
     }
 
     let costSource = opcoes.costSource;
-    if (costSource !== "summary" && costSource !== "line") {
+    if (source === "pdf_import") {
+      if (costSource !== "pdf_clear") {
+        bloquear("FONTE_CUSTOS_INDEFINIDA", "opcoes.costSource", "PDF Clear exige pdf_clear");
+      }
+    } else if (costSource !== "summary" && costSource !== "line") {
       bloquear("FONTE_CUSTOS_INDEFINIDA", "opcoes.costSource", "informe summary ou line");
     }
 
@@ -1541,36 +1777,96 @@
         if (valor !== null && valor !== 0) somaResumo += valor;
       }
       if (somaResumo > 0) avisos.push("Campos de custo do resumo foram ignorados; a fonte canonica e a linha.");
+    } else if (costSource === "pdf_clear") {
+      if (!pdfClear || !ehObjeto(importRowIds)) {
+        bloquear("PDF_PROVENIENCIA_BLOQUEADA", "opcoes.importRowIds", "PDF exige resumo valido e import_rows aceitas vinculadas");
+      } else {
+        for (const campo of PDF_CLEAR_COST_FIELDS) {
+          const key = "cost:" + campo.group + ":" + campo.key;
+          const dados = pdfClear.custos[key];
+          const importRowId = importRowIds ? importRowIds[key] : null;
+          pCosts.push({
+            item_key: "pdf_clear:" + campo.group + ":" + campo.key,
+            item_kind: "folha",
+            original_label: campo.label,
+            normalized_code: "clear." + campo.code,
+            section: campo.section,
+            line_number: null,
+            parent_key: null,
+            amount_cents: dados.amount_cents,
+            direction: dados.direction,
+            read_status: "identificado",
+            financial_reconciliation_treatment: "incluir",
+            tax_cost_treatment: "pendente_validacao",
+            source_text: campo.label,
+            justification: "Taxa transcrita do resumo original Clear; tratamento fiscal pendente de revisao.",
+            documentary_reference: "Nota " + String(nota.nr_nota || ""),
+            normative_reference: null,
+            import_row_id: importRowId
+          });
+        }
+      }
     }
 
-    const irrfOperacional = lerCentavosResumo(nota, "irrf_operacional", bloqueios, true);
-    if (irrfOperacional !== null && irrfOperacional !== 0) {
-      bloquear("IRRF_OPERACIONAL_NAO_MAPEADO", "resumo.irrf_operacional", "IRRF operacional exige decisao especifica");
-    }
-    for (const [campo, taxModality, rotulo] of IRRF_FIELDS) {
-      const valor = lerCentavosResumo(nota, campo, bloqueios, true);
-      if (valor === null) continue;
-      if (valor < 0) {
-        bloquear("IRRF_NEGATIVO", "resumo." + campo, "IRRF negativo");
-        continue;
+    if (source === "pdf_import") {
+      if (pdfClear) {
+        const modalidades = Array.from(new Set((nota.linhas || []).map(function (linha) {
+          if (linha.tax_modality === "comum" || linha.modalidade === "common") return "comum";
+          if (linha.tax_modality === "day_trade" || linha.modalidade === "day_trade") return "day_trade";
+          return "nao_classificado";
+        })));
+        if (modalidades.length !== 1 || modalidades[0] === "nao_classificado") {
+          bloquear("IRRF_MODALIDADE_NAO_CLASSIFICADA", "nota.linhas", "IRRF documental exige modalidade fiscal explicita e uniforme");
+        }
+        const taxModality = modalidades.length === 1 ? modalidades[0] : "nao_classificado";
+        const importRowId = importRowIds ? importRowIds["irrf:irrf_operacoes"] : null;
+        pIrrf.push({
+          source_kind: "resumo",
+          source_item_key: "pdf_clear:irrf_operacoes",
+          tax_modality: taxModality,
+          read_status: "identificado",
+          document_value_cents: pdfClear.irrf.amount_cents,
+          document_base_cents: null,
+          calculated_value_cents: null,
+          withheld_value_cents: pdfClear.irrf.amount_cents,
+          compensable_balance_cents: null,
+          net_treatment: netTreatment,
+          group_key: null,
+          import_row_id: importRowId,
+          evidence_document_id: documentId,
+          trade_line_number: null
+        });
       }
-      const base = campo === "irrf" ? lerCentavosResumo(nota, "irrf_base", bloqueios, true) : null;
-      pIrrf.push({
-        source_kind: "resumo",
-        source_item_key: "resumo." + campo,
-        tax_modality: taxModality,
-        read_status: "identificado",
-        document_value_cents: valor,
-        document_base_cents: base,
-        calculated_value_cents: null,
-        withheld_value_cents: valor,
-        compensable_balance_cents: null,
-        net_treatment: netTreatment,
-        group_key: null,
-        import_row_id: null,
-        evidence_document_id: null,
-        trade_line_number: null
-      });
+    } else {
+      const irrfOperacional = lerCentavosResumo(nota, "irrf_operacional", bloqueios, true);
+      if (irrfOperacional !== null && irrfOperacional !== 0) {
+        bloquear("IRRF_OPERACIONAL_NAO_MAPEADO", "resumo.irrf_operacional", "IRRF operacional exige decisao especifica");
+      }
+      for (const [campo, taxModality, rotulo] of IRRF_FIELDS) {
+        const valor = lerCentavosResumo(nota, campo, bloqueios, true);
+        if (valor === null) continue;
+        if (valor < 0) {
+          bloquear("IRRF_NEGATIVO", "resumo." + campo, "IRRF negativo");
+          continue;
+        }
+        const base = campo === "irrf" ? lerCentavosResumo(nota, "irrf_base", bloqueios, true) : null;
+        pIrrf.push({
+          source_kind: "resumo",
+          source_item_key: "resumo." + campo,
+          tax_modality: taxModality,
+          read_status: "identificado",
+          document_value_cents: valor,
+          document_base_cents: base,
+          calculated_value_cents: null,
+          withheld_value_cents: valor,
+          compensable_balance_cents: null,
+          net_treatment: netTreatment,
+          group_key: null,
+          import_row_id: null,
+          evidence_document_id: null,
+          trade_line_number: null
+        });
+      }
     }
     if (pIrrf.length > 0 && (netTreatment === undefined || netTreatment === null)) {
       bloquear("IRRF_TRATAMENTO_AUSENTE", "opcoes.irrfNetTreatment", "IRRF presente exige tratamento explicito");
@@ -1607,8 +1903,8 @@
           note_lineage_id: noteLineageId,
           note_number: numeroNota,
           note_sheet: folha,
-          source: "manual",
-          source_import_id: null,
+          source: source,
+          source_import_id: source === "pdf_import" ? sourceImportId : null,
           trade_date: dataPregao
         },
         lines: linhas,
@@ -1626,7 +1922,12 @@
       p_costs: pCosts,
       p_irrf: pIrrf,
       p_irrf_groups: [],
-      p_documents: [],
+      p_documents: source === "pdf_import" ? [{
+        document_id: documentId,
+        role: supersedesValido === null ? "original" : "retificador",
+        import_id: sourceImportId,
+        notes: "Origem documental Clear; arquivo original e importacao vinculados."
+      }] : [],
       p_position_groups: [],
       p_custody_transfers: [],
       p_supersedes_id: supersedesValido,

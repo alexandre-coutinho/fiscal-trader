@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const adapter = require("../site-fiscal/fiscal-nota-v2.js");
+const FiscalNotaClassificacao = require("../site-fiscal/fiscal-nota-classificacao.js");
 
 const RAIZ = path.resolve(__dirname, "..");
 const INDEX = path.join(RAIZ, "site-fiscal", "index.html");
@@ -633,6 +634,7 @@ function criarElementoSimples(tag) {
 function criarContextoLocal() {
   const linhasFormulario = [];
   const resumoCampos = [];
+  const pdfResumoCampos = [];
   const elementos = new Map();
   const armazenamento = new Map();
   let ultimoExport = "";
@@ -647,15 +649,28 @@ function criarContextoLocal() {
     addEventListener() {},
     querySelector(selector) {
       if (selector === "#tLinhas tbody") return obterElemento("tLinhas_tbody");
+      if (selector === "#tLinhasAcoes tbody") return obterElemento("tLinhasAcoes_tbody");
       if (selector === "#tNotas tbody") return obterElemento("tNotas_tbody");
       if (selector === "#tLotes tbody") return obterElemento("tLotes_tbody");
       if (selector === "#tConferencias tbody") return obterElemento("tConferencias_tbody");
+      if (selector === "#pdfResumoAcoesCampos") return obterElemento("pdfResumoAcoesCampos");
+      const dcPdf = selector.match(/data-pdf-resumo-dc-group="([^"]+)"\]\[data-pdf-resumo-dc-key="([^"]+)"\]/);
+      if (dcPdf) return pdfResumoCampos.find((el) =>
+        el.dataset.pdfResumoDcGroup === dcPdf[1] && el.dataset.pdfResumoDcKey === dcPdf[2]
+      ) || null;
+      if (selector === '#pdfResumoAcoesCampos [data-pdf-resumo-date="liquidacao"]') {
+        return pdfResumoCampos.find((el) => el.dataset.pdfResumoDate === "liquidacao") || null;
+      }
       return null;
     },
     querySelectorAll(selector) {
-      if (selector === "#tLinhas tbody tr") return linhasFormulario;
+      if (selector === "#tLinhas tbody tr" || selector === "#tLinhasAcoes tbody tr") return linhasFormulario;
       if (selector === "#gridResumo [data-r]") return resumoCampos.filter((el) => el.dataset.r);
       if (selector === "#gridResumo [data-rs]") return resumoCampos.filter((el) => el.dataset.rs);
+      if (selector === "#pdfResumoAcoesCampos [data-pdf-resumo-group]") return pdfResumoCampos.filter((el) => el.dataset.pdfResumoGroup);
+      if (selector === "#pdfResumoAcoesCampos [data-pdf-resumo-dc-group]") return pdfResumoCampos.filter((el) => el.dataset.pdfResumoDcGroup);
+      if (selector === '#pdfResumoAcoesCampos [data-pdf-resumo-date="liquidacao"]') return pdfResumoCampos.filter((el) => el.dataset.pdfResumoDate === "liquidacao");
+      if (selector === "#pdfResumoAcoesCampos input") return pdfResumoCampos.filter((el) => el.tagName === "input" || !el.dataset.pdfResumoDcGroup);
       return [];
     },
     getElementById: obterElemento,
@@ -664,6 +679,7 @@ function criarContextoLocal() {
 
   const contexto = {
     console,
+    FiscalNotaClassificacao,
     document: documento,
     localStorage: {
       getItem(chave) { return armazenamento.has(chave) ? armazenamento.get(chave) : null; },
@@ -726,7 +742,7 @@ function criarContextoLocal() {
     atualizarPainelApuracao = function(){};
     renderAudit = function(){};
   `, contexto);
-  return { contexto, documento, linhasFormulario, resumoCampos };
+  return { contexto, documento, linhasFormulario, resumoCampos, pdfResumoCampos };
 }
 
 function valorContexto(contexto, expressao) {
@@ -779,6 +795,7 @@ test("local: validarLinhaNota preserva modalidade e nao infere do tipo", () => {
 
 test("local: lerLinhas le modalidade vazia, common e day_trade", () => {
   const local = criarContextoLocal();
+  local.documento.getElementById("f_modo").value = "day_trade_futuros";
   const base = {
     lado: "C", mercadoria: "WDO F27", vencimento: "04/01/2027",
     qtd: "1", preco: "100,00", tipo: "DAY TRADE", valor: "100,00",
@@ -836,7 +853,7 @@ test("local: salvarNota, exportar e importar preservam modalidade e UUID", () =>
 
   local.linhasFormulario.push(linhaFormulario({
     id: LINHA_1, lado: "C", mercadoria: "WDO F27", vencimento: "04/01/2027",
-    qtd: "1", preco: "100,00", tipo: "DAY TRADE", modalidade: "common",
+    qtd: "1", preco: "100,00", tipo: "AJUSTE", modalidade: "common",
     valor: "100,00", dc: "D", taxa: "0,00"
   }));
 
@@ -861,13 +878,103 @@ test("local: salvarNota, exportar e importar preservam modalidade e UUID", () =>
   assert.equal(importado.id, notaId);
   assert.equal(importado.linhas[0].id, LINHA_1);
   assert.equal(importado.linhas[0].modalidade, "common");
+  assert.equal(importado.market, "futuros");
+  assert.equal(importado.entry_model, "futuros_v1");
+  assert.equal(importado.linhas[0].tax_modality, "comum");
+  assert.equal(importado.linhas[0].operational_strategy, "nao_informada");
+
+  valorContexto(local.contexto, "exportarCsv();");
+  const csv = local.contexto.__getUltimoExport();
+  assert.match(csv, /market;entry_model;tax_modality;operational_strategy/);
+  assert.match(csv, /futuros;futuros_v1;comum;nao_informada/);
+});
+
+test("local: nota à vista preserva os campos do PDF Clear e dados complementares do aplicativo", () => {
+  const local = criarContextoLocal();
+  const campo = (id, valor) => { local.documento.getElementById(id).value = valor; };
+  campo("f_formulario", "acoes_a_vista");
+  valorContexto(local.contexto, "atualizarFormularioMercado();");
+  assert.equal(valorContexto(local.contexto, "modoFormularioAtual()"), "acoes_a_vista");
+  assert.equal(valorContexto(local.contexto, "seletorTabelaLinhas(modoFormularioAtual())"), "#tLinhasAcoes tbody");
+  assert.equal(local.documento.getElementById("f_modo").value, "acoes_a_vista");
+  campo("f_data", "2026-12-10");
+  campo("f_nr_nota", "A-VISTA-10");
+  campo("f_folha", "1");
+  campo("f_corretora", "Clear");
+
+  const campoPdf = (tag, dataset, valor) => {
+    const el = criarElementoSimples(tag);
+    Object.assign(el.dataset, dataset);
+    el.value = valor;
+    local.pdfResumoCampos.push(el);
+  };
+  campoPdf("input", { pdfResumoGroup: "negocios", pdfResumoKey: "valor_operacoes" }, "3.520,00");
+  campoPdf("select", { pdfResumoDcGroup: "negocios", pdfResumoDcKey: "valor_operacoes" }, "D");
+  campoPdf("input", { pdfResumoGroup: "liquidacao", pdfResumoKey: "liquido_para" }, "3.518,10");
+  campoPdf("select", { pdfResumoDcGroup: "liquidacao", pdfResumoDcKey: "liquido_para" }, "D");
+  campoPdf("input", { pdfResumoDate: "liquidacao" }, "2026-12-11");
+
+  local.linhasFormulario.push(linhaFormulario({
+    id: LINHA_1, pdf_negociacao: "1-BOVESPA", lado: "C", pdf_tipo_mercado: "VISTA",
+    pdf_prazo: "D+2", pdf_especificacao_titulo: "PETROBRAS PN", pdf_observacao: "",
+    pdf_ticker_candidato: "PETR4", mercadoria: "PETR4", qtd: "100", preco: "35,20",
+    valor: "3.520,00", dc: "D", modalidade: "common", operational_strategy: "swing_trade"
+  }));
+
+  valorContexto(local.contexto, "salvarNota();");
+  const nota = valorContexto(local.contexto, "state.notas[0]");
+  assert.equal(nota.modo, "acoes_a_vista");
+  assert.equal(nota.market, "a_vista");
+  assert.equal(nota.entry_model, "acoes_a_vista_v1");
+  assert.equal(nota.linhas[0].mercadoria, "PETR4");
+  assert.equal(nota.linhas[0].pdf_negociacao, "1-BOVESPA");
+  assert.equal(nota.linhas[0].pdf_tipo_mercado, "VISTA");
+  assert.equal(nota.linhas[0].pdf_prazo, "D+2");
+  assert.equal(nota.linhas[0].pdf_especificacao_titulo, "PETROBRAS PN");
+  assert.equal(nota.linhas[0].pdf_ticker_candidato, "PETR4");
+  assert.equal(nota.linhas[0].modalidade, "common");
+  assert.equal(nota.linhas[0].tax_modality, "comum");
+  assert.equal(nota.linhas[0].operational_strategy, "swing_trade");
+  assert.equal(nota.total_liquido, -351810);
+  assert.equal(nota.resumo.pdf_clear.negocios.valor_operacoes.valor, "3.520,00");
+  assert.equal(nota.resumo.pdf_clear.negocios.valor_operacoes.dc, "D");
+  assert.equal(nota.resumo.pdf_clear.liquidacao.liquido_para.valor, "3.518,10");
+  assert.equal(nota.resumo.pdf_clear.liquidacao.data, "2026-12-11");
+
+  valorContexto(local.contexto, "exportar();");
+  const exportado = local.contexto.__getUltimoExport();
+  const backup = JSON.parse(exportado);
+  assert.equal(backup.notas[0].resumo.pdf_clear.negocios.valor_operacoes.valor, "3.520,00");
+  valorContexto(local.contexto, `state = {
+    schema: "fiscal-site-v1", notas: [], lotes: [], abertura: null,
+    conferencias: {}, comp: { comum_acum: 0 }, audit: []
+  };`);
+  valorContexto(local.contexto, "importar({ content: " + JSON.stringify(exportado) + " });");
+  const importado = valorContexto(local.contexto, "state.notas[0]");
+  assert.equal(importado.linhas[0].pdf_especificacao_titulo, "PETROBRAS PN");
+  assert.equal(importado.resumo.pdf_clear.liquidacao.data, "2026-12-11");
 });
 
 test("local: controle visual de modalidade esta no HTML", () => {
   const html = fs.readFileSync(INDEX, "utf8");
+  assert.match(html, /id="formAcoes"/);
+  assert.match(html, /id="formFuturos"/);
   assert.match(html, /<th>Modalidade<\/th>/);
+  assert.match(html, /Negociação[\s\S]*C\/V[\s\S]*Tipo mercado[\s\S]*Prazo[\s\S]*Especificação do título[\s\S]*Observação[\s\S]*Quantidade[\s\S]*Preço\/Ajuste[\s\S]*Valor operação\/ajuste[\s\S]*D\/C/);
+  assert.match(html, /data-c="pdf_negociacao"/);
+  assert.match(html, /data-c="pdf_tipo_mercado"/);
+  assert.match(html, /data-c="pdf_prazo"/);
+  assert.match(html, /data-c="pdf_especificacao_titulo"/);
+  assert.match(html, /data-c="pdf_observacao"/);
+  assert.match(html, /data-pdf-resumo-group/);
+  assert.match(html, /resumo\.pdf_clear/);
+  assert.match(html, /modoSelecionado === "acoes_a_vista"/);
+  assert.match(html, /modoSelecionado === "day_trade_futuros"/);
   assert.match(html, /data-c="modalidade"/);
-  assert.match(html, /Selecione a modalidade/);
+  assert.match(html, /Não classificado/);
+  assert.match(html, /data-c="operational_strategy"/);
+  assert.match(html, /painel de apuração ainda usa o agrupamento legado da nota/);
+  assert.match(html, /Etapa 4/);
   assert.match(html, /<option value="common"/);
   assert.match(html, /<option value="day_trade"/);
   assert.match(html, /Comum/);

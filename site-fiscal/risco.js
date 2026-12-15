@@ -323,11 +323,11 @@ function riscoIndividualPosicao(p) {
   return resultado;
 }
 
-function riscoCotacaoDesatualizada(horario) {
+function riscoCotacaoDesatualizada(horario, agoraReferenciaMs) {
   if (!horario) return true;
   const t = Date.parse(horario);
   if (isNaN(t)) return true;
-  const agora = Date.now();
+  const agora = Number.isFinite(agoraReferenciaMs) ? agoraReferenciaMs : Date.now();
   const diffMin = (agora - t) / 60000;
   return diffMin > RISCO_COTACAO_DESATUALIZADA_MINUTOS;
 }

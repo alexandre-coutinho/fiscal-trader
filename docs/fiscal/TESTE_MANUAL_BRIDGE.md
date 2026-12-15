@@ -64,3 +64,11 @@ O teste pode ser executado em uma sessão de homologação. Se a página estiver
 apontando para dados reais, o UUID sintético continua sem correspondência e a
 consulta é read-only. Para evitar qualquer dúvida, faça o teste em um navegador
 com um perfil separado e não reutilize o `localStorage` da sessão principal.
+
+## Execução real em 14/12/2026
+
+O operador executou o comando read-only na página autenticada, usando o UUID sintético documentado. Resultado observado:
+
+{ data: [], error: null }
+
+**Veredito:** PASS. A sessão autenticada foi aceita e a consulta retornou zero linhas para o clientId sintético. Não houve chamada de RPC de escrita, criação de nota, alteração do sidecar ou transmissão. O undefined exibido após o resultado foi o retorno de console.log, não um erro da consulta.

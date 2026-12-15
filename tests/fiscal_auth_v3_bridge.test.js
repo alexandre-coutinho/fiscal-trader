@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const webcrypto = require("node:crypto").webcrypto;
 const adapter = require("../site-fiscal/fiscal-nota-v3.js");
 const componentes = require("../site-fiscal/fiscal-componentes.js");
 const fixture = require("./fixtures/nota-v3-sintetica.js");
@@ -73,7 +74,9 @@ function harness(opcoes) {
     fromCalls: [],
     fromHandler: opcoes.fromHandler || null,
     fromResult: opcoes.fromResult || { data: [], error: null },
-    authCallback: null
+    authCallback: null,
+    storageCalls: [],
+    storageError: null
   };
   const cliente = {
     auth: {
@@ -86,7 +89,22 @@ function harness(opcoes) {
         return { data: { subscription: { unsubscribe: function () {} } } };
       }
     },
-    schema: function (nome) {
+    storage: {
+      from: function (bucket) {
+        return {
+          upload: function (path, file, options) {
+            estado.storageCalls.push({ op: "upload", bucket: bucket, path: path, size: file.size, options: options });
+            return Promise.resolve(estado.storageError
+              ? { data: null, error: estado.storageError }
+              : { data: { path: path }, error: null });
+          },
+          remove: function (paths) {
+            estado.storageCalls.push({ op: "remove", bucket: bucket, paths: paths });
+            return Promise.resolve({ data: paths, error: null });
+          }
+        };
+      }
+    },    schema: function (nome) {
       return {
         rpc: function (funcao, args) {
           estado.rpcCalls.push({ schema: nome, funcao: funcao, args: args });
@@ -166,7 +184,8 @@ function harness(opcoes) {
     },
     supabase: sdk,
     FiscalNotaV3: opcoes.semValidador ? null : adapter,
-    FiscalComponentes: componentes
+    FiscalComponentes: componentes,
+    crypto: webcrypto
   };
   contexto.window = contexto;
   contexto.globalThis = contexto;
@@ -241,7 +260,7 @@ test("ponte v3: logout durante a RPC vira contexto alterado", async function () 
 test("ponte v3: API congelada e sem cliente ou tokens", async function () {  const h = harness();
   await h.iniciar();
   assert.equal(Object.isFrozen(h.FiscalAuthV3), true);
-  assert.deepEqual(Object.keys(h.FiscalAuthV3), ["createNoteV3", "consultarNotaPorClientId"]);
+  assert.deepEqual(Object.keys(h.FiscalAuthV3), ["createNoteV3", "consultarNotaPorClientId", "registrarPdfClear"]);
   assert.equal(Object.isFrozen(h.FiscalAuth), true);
   assert.equal(typeof h.FiscalAuth.createNote, "function");
   assert.equal("createNoteV3" in h.FiscalAuth, false);
@@ -425,4 +444,133 @@ test("reconciliacao: chaves extras bloqueiam e logout durante consulta vira cont
   });
   assert.equal(resultado.data, null);
   assert.equal(resultado.error.code, "AUTH_CONTEXT_CHANGED");
+});
+
+function manifestoPdfSintetico() {
+  const rows = [];
+  const chaves = [
+    "cost:clearing:taxa_liquidacao","cost:clearing:taxa_registro",
+    "cost:bolsa:taxa_termo_opcoes","cost:bolsa:taxa_ana",
+    "cost:bolsa:emolumentos","cost:bolsa:taxa_transferencia_ativos",
+    "cost:custos_operacionais:taxa_operacional","cost:custos_operacionais:execucao",
+    "cost:custos_operacionais:taxa_custodia","cost:custos_operacionais:impostos",
+    "cost:custos_operacionais:outros"
+  ];
+  chaves.forEach(function (key, i) {
+    rows.push({
+      id: "10000000-0000-4000-8000-" + String(i + 1).padStart(12, "0"),
+      row_number: i + 1, row_kind: "custo",
+      raw: { component_key: key },
+      normalized: { component_key: key, amount_cents: i === 0 ? 90 : 0, direction: i === 0 ? "D" : null },
+      source_page: null, source_line: null
+    });
+  });
+  rows.push({
+    id: "10000000-0000-4000-8000-000000000012",
+    row_number: 12, row_kind: "irrf",
+    raw: { component_key: "irrf:irrf_operacoes" },
+    normalized: { component_key: "irrf:irrf_operacoes", withheld_value_cents: 0, tax_modality: "comum", net_treatment: "separado" },
+    source_page: null, source_line: null
+  });
+  return rows;
+}
+
+test("ponte PDF: upload autenticado e registro atomico usam owner validado e hash SHA-256", async function () {
+  const h = harness({
+    rpcHandler: function (funcao, args) {
+      assert.equal(funcao, "register_pdf_import_v1");
+      assert.equal(args.p_sha256.length, 64);
+      assert.equal(args.p_rows.length, 12);
+      return Promise.resolve({ data: { status: "concluida" }, error: null });
+    }
+  });
+  await h.iniciar();
+  const file = {
+    name: "nota-clear.pdf", size: 5, type: "application/pdf",
+    arrayBuffer: function () { return Promise.resolve(Uint8Array.from([37,80,68,70,45]).buffer); }
+  };
+  const result = await h.FiscalAuthV3.registrarPdfClear({
+    expectedUserId: fixture.OWNER_ID,
+    documentId: "20000000-0000-4000-8000-000000000001",
+    importId: "20000000-0000-4000-8000-000000000002",
+    file: file, filename: file.name, periodStart: "2026-12-08", periodEnd: "2026-12-08",
+    parser: "clear_avista_v1", parserVersion: "1.0.1",
+    report: { user_reviewed: true }, rows: manifestoPdfSintetico()
+  }, { expectedUserId: fixture.OWNER_ID });
+  assert.equal(result.error, null);
+  assert.equal(result.data.sha256.length, 64);
+  assert.equal(h.estado.storageCalls.length, 1);
+  assert.equal(h.estado.storageCalls[0].op, "upload");
+  assert.equal(h.estado.storageCalls[0].bucket, "fiscal-documents");
+  assert.equal(h.estado.rpcCalls.length, 1);
+  assert.equal(h.estado.rpcCalls[0].funcao, "register_pdf_import_v1");
+});
+
+test("ponte PDF: owner divergente e manifesto incompleto bloqueiam antes do Storage", async function () {
+  const h = harness();
+  await h.iniciar();
+  const file = { name: "nota.pdf", size: 1, type: "application/pdf", arrayBuffer: function () { return Promise.resolve(new ArrayBuffer(1)); } };
+  const args = {
+    expectedUserId: fixture.VALE3_ID,
+    documentId: "20000000-0000-4000-8000-000000000001",
+    importId: "20000000-0000-4000-8000-000000000002",
+    file: file, filename: file.name, periodStart: "2026-12-08", periodEnd: "2026-12-08",
+    parser: "clear_avista_v1", parserVersion: "1.0.1", report: {},
+    rows: manifestoPdfSintetico()
+  };
+  const owner = await h.FiscalAuthV3.registrarPdfClear(args, { expectedUserId: fixture.VALE3_ID });
+  assert.equal(owner.error.code, "42501");
+  assert.equal(h.estado.storageCalls.length, 0);
+  args.expectedUserId = fixture.OWNER_ID;
+  args.rows.pop();
+  const rows = await h.FiscalAuthV3.registrarPdfClear(args, { expectedUserId: fixture.OWNER_ID });
+  assert.equal(rows.error.code, "22023");
+  assert.equal(h.estado.storageCalls.length, 0);
+});
+test("ponte PDF: falha de rede apos RPC preserva Storage e sinaliza resultado indeterminado", async function () {
+  const h = harness({
+    rpcHandler: function () { return Promise.reject(new Error("network timeout")); }
+  });
+  await h.iniciar();
+  const file = {
+    name: "nota-clear.pdf", size: 5, type: "application/pdf",
+    arrayBuffer: function () { return Promise.resolve(Uint8Array.from([37,80,68,70,45]).buffer); }
+  };
+  const result = await h.FiscalAuthV3.registrarPdfClear({
+    expectedUserId: fixture.OWNER_ID,
+    documentId: "20000000-0000-4000-8000-000000000003",
+    importId: "20000000-0000-4000-8000-000000000004",
+    file: file, filename: file.name, periodStart: "2026-12-08", periodEnd: "2026-12-08",
+    parser: "clear_avista_v1", parserVersion: "1.0.1",
+    report: { user_reviewed: true }, rows: manifestoPdfSintetico()
+  }, { expectedUserId: fixture.OWNER_ID });
+  assert.equal(result.indeterminate, true);
+  assert.equal(result.error.code, "PDF_REGISTER_INDETERMINATE");
+  assert.equal(result.reconciliation.import_id, "20000000-0000-4000-8000-000000000004");
+  assert.equal(h.estado.storageCalls.filter(x => x.op === "upload").length, 1);
+  assert.equal(h.estado.storageCalls.filter(x => x.op === "remove").length, 0);
+});
+
+test("ponte PDF: rejeicao SQL HTTP 400 remove upload cujo registro foi recusado", async function () {
+  const h = harness({
+    rpcHandler: function () {
+      return Promise.resolve({ data: null, error: { code: "23514", message: "rejected" }, status: 400 });
+    }
+  });
+  await h.iniciar();
+  const file = {
+    name: "nota-clear.pdf", size: 5, type: "application/pdf",
+    arrayBuffer: function () { return Promise.resolve(Uint8Array.from([37,80,68,70,45]).buffer); }
+  };
+  const result = await h.FiscalAuthV3.registrarPdfClear({
+    expectedUserId: fixture.OWNER_ID,
+    documentId: "20000000-0000-4000-8000-000000000005",
+    importId: "20000000-0000-4000-8000-000000000006",
+    file: file, filename: file.name, periodStart: "2026-12-08", periodEnd: "2026-12-08",
+    parser: "clear_avista_v1", parserVersion: "1.0.1",
+    report: { user_reviewed: true }, rows: manifestoPdfSintetico()
+  }, { expectedUserId: fixture.OWNER_ID });
+  assert.equal(result.error.code, "23514");
+  assert.equal(result.indeterminate, undefined);
+  assert.equal(h.estado.storageCalls.filter(x => x.op === "remove").length, 1);
 });

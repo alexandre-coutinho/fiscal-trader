@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import FiscalNotaClassificacao from "../site-fiscal/fiscal-nota-classificacao.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const INDEX = path.resolve(__dirname, "..", "site-fiscal", "index.html");
@@ -142,7 +143,7 @@ function criarContexto(opcoes) {
   const documento = criarDocumento();
   const armazenamento = new Map();
   if (opcoes.armazenamentoInicial !== undefined) {
-    armazenamento.set("fiscal-robosinais-v1", String(opcoes.armazenamentoInicial));
+    armazenamento.set("fiscal-robosinais-v1:owner-teste", String(opcoes.armazenamentoInicial));
   }
   const estadoArmazenamento = { falhar: !!opcoes.falharPersistencia };
   const localStorage = {
@@ -179,7 +180,12 @@ function criarContexto(opcoes) {
 
   const contexto = {
     console,
+    FiscalNotaClassificacao,
     document: documento,
+    FiscalAuth: {
+      getUserId() { return "owner-teste"; },
+      isAuthenticated() { return true; }
+    },
     localStorage,
     __armazenamento: armazenamento,
     __estadoArmazenamento: estadoArmazenamento,
@@ -717,6 +723,11 @@ test("painel-resumo atualiza após inclusão de nota", () => {
   valorContexto(contexto, "salvarNota();");
   valorContexto(contexto, "atualizarPainelApuracao();");
 
+  assert.equal(valorContexto(contexto, "state.notas[0].classification_schema"), "fiscal-note-classification-v1");
+  assert.equal(valorContexto(contexto, "state.notas[0].market"), "futuros");
+  assert.equal(valorContexto(contexto, "state.notas[0].entry_model"), "futuros_v1");
+  assert.equal(valorContexto(contexto, "state.notas[0].linhas[0].tax_modality"), "day_trade");
+  assert.equal(valorContexto(contexto, "state.notas[0].linhas[0].operational_strategy"), "nao_informada");
   assert.equal(valorContexto(contexto, 'document.getElementById("painelDarf").textContent'), "R$ 19,00");
   assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 0,00");
   assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Vencimento: 27\/02\/2026/);
@@ -930,7 +941,7 @@ test("recuperação: falha de persistência preserva dados originais", () => {
 
   const { contexto } = criarContexto({ armazenamentoInicial: "{invalid json" });
   valorContexto(contexto, "load();");
-  const conteudoOriginal = valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")');
+  const conteudoOriginal = valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1:owner-teste")');
 
   valorContexto(contexto, "globalThis.__estadoArmazenamento.falhar = true;");
   valorContexto(contexto, `globalThis.__ultimoAlerta = ""; importar({ content: ${JSON.stringify(backupValido)} });`);
@@ -938,7 +949,7 @@ test("recuperação: falha de persistência preserva dados originais", () => {
   assert.match(valorContexto(contexto, "globalThis.__ultimoAlerta"), /Não foi possível persistir/);
   assert.equal(valorContexto(contexto, "state.notas.length"), 0);
   assert.equal(valorContexto(contexto, "state.lotes.length"), 0);
-  assert.equal(valorContexto(contexto, "localStorage.getItem(\"fiscal-robosinais-v1\")"), conteudoOriginal);
+  assert.equal(valorContexto(contexto, "localStorage.getItem(\"fiscal-robosinais-v1:owner-teste\")"), conteudoOriginal);
   assert.equal(valorContexto(contexto, "dadosLocaisInvalidos"), true);
 });
 
@@ -964,7 +975,7 @@ test("recuperação: nova tentativa explícita persiste após falha", () => {
   assert.equal(valorContexto(contexto, "state.notas.length"), 1);
   assert.equal(valorContexto(contexto, "state.lotes.length"), 1);
   assert.equal(valorContexto(contexto, "dadosLocaisInvalidos"), false);
-  assert.match(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")'), /"notas"/);
+  assert.match(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1:owner-teste")'), /"notas"/);
 });
 
 test("recuperação: falha persistente mantém bloqueio e dados originais", () => {
@@ -978,21 +989,21 @@ test("recuperação: falha persistente mantém bloqueio e dados originais", () =
 
   const { contexto } = criarContexto({ armazenamentoInicial: "{invalid json" });
   valorContexto(contexto, "load();");
-  const conteudoOriginal = valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")');
+  const conteudoOriginal = valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1:owner-teste")');
 
   valorContexto(contexto, "globalThis.__estadoArmazenamento.falhar = true;");
   valorContexto(contexto, `globalThis.__ultimoAlerta = ""; importar({ content: ${JSON.stringify(backupValido)} });`);
   assert.match(valorContexto(contexto, "globalThis.__ultimoAlerta"), /Não foi possível persistir/);
   assert.equal(valorContexto(contexto, "state.notas.length"), 0);
   assert.equal(valorContexto(contexto, "state.lotes.length"), 0);
-  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")'), conteudoOriginal);
+  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1:owner-teste")'), conteudoOriginal);
   assert.equal(valorContexto(contexto, "dadosLocaisInvalidos"), true);
 
   valorContexto(contexto, `globalThis.__ultimoAlerta = ""; importar({ content: ${JSON.stringify(backupValido)} });`);
   assert.match(valorContexto(contexto, "globalThis.__ultimoAlerta"), /Não foi possível persistir/);
   assert.equal(valorContexto(contexto, "state.notas.length"), 0);
   assert.equal(valorContexto(contexto, "state.lotes.length"), 0);
-  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")'), conteudoOriginal);
+  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1:owner-teste")'), conteudoOriginal);
   assert.equal(valorContexto(contexto, "dadosLocaisInvalidos"), true);
 });
 
@@ -1014,7 +1025,7 @@ test("recuperação: falha de importação preserva dados válidos anteriores", 
 
   const { contexto } = criarContexto({ armazenamentoInicial: backupA });
   valorContexto(contexto, "load();");
-  const conteudoAnterior = valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")');
+  const conteudoAnterior = valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1:owner-teste")');
 
   valorContexto(contexto, "globalThis.__estadoArmazenamento.falhar = true;");
   valorContexto(contexto, `globalThis.__ultimoAlerta = ""; importar({ content: ${JSON.stringify(backupB)} });`);
@@ -1023,6 +1034,6 @@ test("recuperação: falha de importação preserva dados válidos anteriores", 
   assert.equal(valorContexto(contexto, "state.notas.length"), 1);
   assert.equal(valorContexto(contexto, "state.lotes.length"), 1);
   assert.equal(valorContexto(contexto, 'state.notas[0].id'), "n1");
-  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1")'), conteudoAnterior);
+  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1:owner-teste")'), conteudoAnterior);
   assert.equal(valorContexto(contexto, "dadosLocaisInvalidos"), false);
 });

@@ -1016,6 +1016,63 @@
     return resposta;
   }
 
+  function validarRegistroPdfClear(args, usuarioAtual) {
+    if (!ehObjetoSimples(args)) throw falhaPonte("22023", "Registro PDF invalido.", 400);
+    const chaves = Object.keys(args).sort();
+    const esperadas = ["expectedUserId","documentId","importId","file","filename","periodStart","periodEnd","parser","parserVersion","report","rows"].sort();
+    if (chaves.length !== esperadas.length || chaves.some(function(k,i){return k!==esperadas[i];})) throw falhaPonte("22023","Registro PDF contem chaves inesperadas ou ausentes.",400);
+    if (args.expectedUserId !== usuarioAtual) throw falhaPonte("42501","expectedUserId diverge do usuario autenticado.",403);
+    if(typeof args.documentId!=="string"||!UUID_RE.test(args.documentId)||typeof args.importId!=="string"||!UUID_RE.test(args.importId)) throw falhaPonte("22023","IDs de documento/importacao invalidos.",400);
+    const file=args.file;
+    if(!file||typeof file.size!=="number"||file.size<1||file.size>52428800||file.type!=="application/pdf"||typeof file.arrayBuffer!=="function") throw falhaPonte("22023","Arquivo deve ser PDF de 1 byte a 50 MiB.",400);
+    if(typeof args.filename!=="string"||!args.filename.trim()||args.filename.length>255||/[\\/\u0000-\u001f]/.test(args.filename)) throw falhaPonte("22023","Nome original do PDF invalido.",400);
+    if(args.parser!=="clear_avista_v1"||args.parserVersion!=="1.0.1") throw falhaPonte("22023","Parser Clear A Vista nao suportado.",400);
+    if(!Array.isArray(args.rows)||args.rows.length!==12||!ehObjetoSimples(args.report)) throw falhaPonte("22023","Manifesto Clear deve conter 12 linhas e relatorio.",400);
+    if((args.periodStart!==null&&!/^\d{4}-\d{2}-\d{2}$/.test(args.periodStart))||(args.periodEnd!==null&&!/^\d{4}-\d{2}-\d{2}$/.test(args.periodEnd))) throw falhaPonte("22023","Periodo documental invalido.",400);
+    const ids=new Set(); let custos=0; let irrf=0;
+    args.rows.forEach(function(row,i){
+      const keys=ehObjetoSimples(row)?Object.keys(row).sort().join("|"):"";
+      if(!ehObjetoSimples(row)||keys!==["id","row_number","row_kind","raw","normalized","source_page","source_line"].sort().join("|")||typeof row.id!=="string"||!UUID_RE.test(row.id)||ids.has(row.id)||row.row_number!==i+1||!["custo","irrf"].includes(row.row_kind)||!ehObjetoSimples(row.raw)||!ehObjetoSimples(row.normalized)||(row.source_page!==null&&(!Number.isSafeInteger(row.source_page)||row.source_page<1))||(row.source_line!==null&&(!Number.isSafeInteger(row.source_line)||row.source_line<1))) throw falhaPonte("22023","Linha de proveniencia invalida na posicao "+(i+1)+".",400);
+      ids.add(row.id);
+      if(row.row_kind==="custo"){custos++;if(typeof row.normalized.component_key!=="string"||!row.normalized.component_key.startsWith("cost:")||!Number.isSafeInteger(row.normalized.amount_cents)||row.normalized.amount_cents<0||![null,"D","C"].includes(row.normalized.direction))throw falhaPonte("22023","Snapshot normalizado de custo invalido.",400);}
+      else{irrf++;if(row.normalized.component_key!=="irrf:irrf_operacoes"||!Number.isSafeInteger(row.normalized.withheld_value_cents)||row.normalized.withheld_value_cents<0||!["comum","day_trade"].includes(row.normalized.tax_modality)||row.normalized.net_treatment!=="separado")throw falhaPonte("22023","Snapshot normalizado de IRRF invalido.",400);}
+    });
+    if(custos!==11||irrf!==1)throw falhaPonte("22023","Manifesto exige 11 taxas e 1 linha IRRF.",400);
+  }
+
+  async function fiscalAuthRegistrarPdfClear(args, opcoes) {
+    if(state.ready!==true||state.validated!==true||!state.session||!state.user||!state.user.id||state.busy===true)return respostaErroPonte("PGRST301","Sessao autenticada e validada obrigatoria.",401);
+    if(!state.client||state.configured!==true)return respostaErroPonte("PGRST106","Cliente Supabase indisponivel.",500);
+    const usuario=state.user;
+    try{validarOpcoesCreateNote(opcoes,usuario.id);validarRegistroPdfClear(args,usuario.id);}catch(e){return respostaErroPonte(e.codigo||"22023",e.message,e.status||400);}
+    const geracao=state.generation;
+    if(!contextoAutenticacaoValido(usuario.id,geracao))return respostaErroPonte("PGRST301","Contexto autenticado alterado antes do upload.",401);
+    if(!window.crypto||!window.crypto.subtle||typeof window.crypto.randomUUID!=="function")return respostaErroPonte("CRYPTO_INDISPONIVEL","Web Crypto indisponivel; upload bloqueado.",500);
+    let hash;
+    try{const buffer=await args.file.arrayBuffer();if(buffer.byteLength!==args.file.size)throw new Error("Tamanho alterado");const magic=new Uint8Array(buffer);if(magic.length<5||magic[0]!==37||magic[1]!==80||magic[2]!==68||magic[3]!==70||magic[4]!==45)throw new Error("Assinatura PDF invalida");const digest=await window.crypto.subtle.digest("SHA-256",buffer);hash=Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");}catch(_){return respostaErroPonte("PDF_HASH_FAILED","Nao foi possivel calcular SHA-256 do PDF.",400);}
+    if(!contextoAutenticacaoValido(usuario.id,geracao))return respostaErroPonte("AUTH_CONTEXT_CHANGED","Sessao mudou durante a leitura do PDF.",503);
+    const documentId=args.documentId, importId=args.importId;
+    const safeName=args.filename.normalize("NFKC").replace(/[^A-Za-z0-9._-]+/g,"_").slice(0,180)||"nota.pdf";
+    const storagePath=usuario.id+"/"+documentId+"/"+safeName;
+    let upload;
+    try{upload=await state.client.storage.from("fiscal-documents").upload(storagePath,args.file,{contentType:"application/pdf",upsert:false,cacheControl:"3600"});}catch(_){return respostaErroPonte("PDF_UPLOAD_FAILED","Falha ao enviar PDF ao armazenamento privado.",503);}
+    if(!upload||upload.error)return respostaErroPonte("PDF_UPLOAD_FAILED",(upload&&upload.error&&upload.error.message)||"Falha ao enviar PDF ao armazenamento privado.",503);
+    if(!contextoAutenticacaoValido(usuario.id,geracao)){try{await state.client.storage.from("fiscal-documents").remove([storagePath]);}catch(_){}return respostaErroPonte("AUTH_CONTEXT_CHANGED","Sessao mudou durante o upload; objeto removido quando possivel.",503);}
+    let resposta;
+    try{resposta=await state.client.schema("fiscal").rpc("register_pdf_import_v1",{p_document_id:documentId,p_import_id:importId,p_original_filename:args.filename,p_storage_path:storagePath,p_sha256:hash,p_byte_size:args.file.size,p_mime_type:"application/pdf",p_period_start:args.periodStart,p_period_end:args.periodEnd,p_parser:args.parser,p_parser_version:args.parserVersion,p_report:args.report,p_rows:args.rows});}
+    catch(e){resposta={data:null,error:{code:"PDF_REGISTER_FAILED",message:e.message||"Registro de proveniencia falhou."}};}
+    if(!resposta)return {data:null,error:{code:"PDF_REGISTER_INDETERMINATE",message:"Resposta ausente ao registrar proveniencia; o registro pode ter sido concluido."},indeterminate:true,reconciliation:{document_id:documentId,import_id:importId,storage_path:storagePath,sha256:hash}};
+    if(resposta.error){
+      const httpStatus=Number(resposta.status||resposta.error.status||0);
+      if(httpStatus>=400&&httpStatus<500){
+        try{await state.client.storage.from("fiscal-documents").remove([storagePath]);}catch(_){}
+        return resposta;
+      }
+      return {data:null,error:{code:"PDF_REGISTER_INDETERMINATE",message:"Resposta de rede/servidor sem confirmacao do registro; o documento pode ter sido registrado. Reconcilie antes de repetir."},indeterminate:true,reconciliation:{document_id:documentId,import_id:importId,storage_path:storagePath,sha256:hash}};
+    }
+    if(!contextoAutenticacaoValido(usuario.id,geracao))return respostaErroPonte("AUTH_CONTEXT_CHANGED","Registro pode ter sido concluido, mas a sessao mudou; reconcilie antes de repetir.",503);
+    return {data:{document_id:documentId,import_id:importId,storage_path:storagePath,sha256:hash,byte_size:args.file.size,registration:resposta.data},error:null};
+  }
   window.FiscalAuth = Object.freeze({
     isReady: fiscalAuthIsReady,
     isAuthenticated: fiscalAuthIsAuthenticated,
@@ -1032,7 +1089,8 @@
 
   window.FiscalAuthV3 = Object.freeze({
     createNoteV3: fiscalAuthCreateNoteV3,
-    consultarNotaPorClientId: fiscalAuthConsultarNotaPorClientId
+    consultarNotaPorClientId: fiscalAuthConsultarNotaPorClientId,
+    registrarPdfClear: fiscalAuthRegistrarPdfClear
   });
 
   document.addEventListener("DOMContentLoaded", init);

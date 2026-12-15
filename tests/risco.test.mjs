@@ -261,9 +261,9 @@ test("risco: stop ultrapassado torna risco agregado incompleto", () => {
 
 test("risco: cotacao exatamente no limite de 60 minutos", () => {
   const { contexto } = criarContexto();
-  const agora = new Date().toISOString();
-  const limite = new Date(Date.now() - 60*60*1000).toISOString();
-  assert.equal(valor(contexto, "riscoCotacaoDesatualizada('" + limite + "');"), false);
+  const agoraMs = Date.now();
+  const limite = new Date(agoraMs - 60*60*1000).toISOString();
+  assert.equal(valor(contexto, "riscoCotacaoDesatualizada('" + limite + "', " + agoraMs + ");"), false);
 });
 
 test("risco: cotacao acima de 60 minutos desatualizada", () => {

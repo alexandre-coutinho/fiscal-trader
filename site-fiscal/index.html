@@ -82,6 +82,12 @@ footer a{color:var(--accent)}
 .controle-dc input{flex:1;min-width:0}
 .controle-dc select{flex:0 0 64px}
 .pdf-import-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pdf-resumo-grupos{display:grid;gap:12px}
+.pdf-resumo-grupo{border:1px solid var(--border);border-radius:8px;padding:10px}
+.pdf-resumo-grupo h4{margin:0 0 8px;color:var(--muted)}
+.pdf-resumo-grid{display:grid;gap:8px 12px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.pdf-resumo-grid label{min-width:0}
+.pdf-resumo-grid .controle-dc{width:100%}
 .pdf-password{background:var(--panel2);border:1px solid var(--warn);border-radius:8px;
   padding:10px 12px;margin-top:10px}
 .pdf-password-row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
@@ -199,6 +205,7 @@ footer a{color:var(--accent)}
     <div class="pdf-import-actions">
       <button id="btnImportPdf" class="primary" type="button">Importar PDF</button>
       <input type="file" id="fileImportPdf" accept="application/pdf,.pdf" hidden>
+      <span id="origemNotaFormularioStatus" class="muted">Origem desta entrada: manual (formulário).</span>
       <span class="muted">A nota é lida e preenchida <b>somente neste navegador</b>; o PDF e o texto extraído
       não são enviados ao Supabase. A importação <b>não salva</b> a nota: confira os campos antes de salvar.</span>
     </div>
@@ -223,13 +230,13 @@ footer a{color:var(--accent)}
   </div>
 
   <div class="grid">
-    <label>Modo
-      <select id="f_modo">
-        <option value="day_trade_futuros">Day trade futuros (WIN/WDO)</option>
+    <label>Formulário da nota
+      <select id="f_formulario">
+        <option value="futuros" selected>Day Trade / Futuros (WIN/WDO)</option>
         <option value="acoes_a_vista">Ações à vista</option>
-        <option value="">—</option>
       </select>
     </label>
+    <input id="f_modo" type="hidden" value="day_trade_futuros">
     <label>Nr. nota <input id="f_nr_nota" placeholder="ex.: 000.000"></label>
     <label>Folha <input id="f_folha" placeholder="ex.: 1"></label>
     <label>Data do pregão <input id="f_data" type="date"></label>
@@ -239,37 +246,70 @@ footer a{color:var(--accent)}
   <div class="info">Nome, CPF, código do cliente e conta <b>não são campos</b> e
   não devem ser digitados aqui.</div>
 
-  <h3>Negociações (uma linha por operação)</h3>
-  <div class="tabela-roll">
-    <table id="tLinhas">
-      <thead><tr>
-        <th>C/V</th><th>Mercadoria</th><th>Vencimento</th><th>Qtd</th>
-        <th>Preço/Ajuste</th><th>Tipo negócio</th><th>Modalidade</th><th>Vlr Operação/Ajuste</th>
-        <th>D/C</th><th>Taxa Oper.</th><th></th>
-      </tr></thead>
-      <tbody></tbody>
-    </table>
+  <div id="formFuturos" class="formulario-mercado">
+    <h3>Operações com contratos futuros</h3>
+    <p class="muted">Informe vencimento e tipo de negócio conforme a nota. A modalidade fiscal é independente do mercado e deve ser selecionada por linha.</p>
+    <div class="tabela-roll">
+      <table id="tLinhas">
+        <thead><tr>
+          <th>C/V</th><th>Contrato</th><th>Vencimento</th><th>Qtd</th>
+          <th>Preço/Ajuste</th><th>Tipo negócio</th><th>Modalidade</th><th>Estratégia</th>
+          <th>Vlr Operação/Ajuste</th><th>D/C</th><th>Taxa Oper.</th><th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p><button id="btnAddLinha" class="small" type="button">+ adicionar operação futura</button></p>
   </div>
-  <p><button id="btnAddLinha" class="small">+ adicionar linha</button></p>
+
+  <div id="formAcoes" class="formulario-mercado" hidden>
+    <h3>Operações com ações à vista — campos do PDF Clear</h3>
+    <p class="muted">A tabela abaixo reproduz os campos de negociação do documento. Os campos internos do Fiscal Trader ficam agrupados separadamente e não são apresentados como dados extraídos do PDF.</p>
+    <div class="tabela-roll">
+      <table id="tLinhasAcoes">
+        <thead>
+          <tr><th colspan="10">Campos da nota Clear à vista</th><th colspan="3">Dados complementares do aplicativo</th><th></th></tr>
+          <tr>
+            <th>Negociação</th><th>C/V</th><th>Tipo mercado</th><th>Prazo</th>
+            <th>Especificação do título</th><th>Observação</th><th>Quantidade</th>
+            <th>Preço/Ajuste</th><th>Valor operação/ajuste</th><th>D/C</th>
+            <th>Ticker confirmado</th><th>Modalidade fiscal</th><th>Estratégia operacional</th><th></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p><button id="btnAddLinhaAcoes" class="small" type="button">+ adicionar operação à vista</button></p>
+    <div class="info">Ticker confirmado, modalidade fiscal e estratégia operacional são dados complementares do Fiscal Trader; não são copiados como se constassem no PDF. Confirme o ticker no catálogo e classifique a modalidade e a estratégia sem inferência automática.</div>
+    <div id="pdfResumoAcoes" class="pdf-resumo">
+      <h3>Resumo — campos do PDF Clear à vista</h3>
+      <p class="muted">Os grupos e campos abaixo seguem o resumo de negócios e o resumo financeiro do documento. Os indicadores D/C permanecem individuais para cada valor.</p>
+      <div id="pdfResumoAcoesCampos"></div>
+    </div>
+  </div>
+
+  <div id="avisoApuracaoModalidadeEtapa2" class="info warn">
+    As modalidades fiscais e estratégias agora são registradas por operação. Porém, o painel de apuração ainda usa o agrupamento legado da nota; ele será adaptado na Etapa 4. Até lá, não trate como definitivo o DARF de notas em que a modalidade por operação não corresponda ao agrupamento legado da nota ou esteja não classificada.
+  </div>
 
   <h3>Resumo da nota</h3>
   <div class="grid" id="gridResumo">
-    <label>Venda disponível <input data-r="venda_disp" placeholder="0,00"></label>
-    <label>Compra disponível <input data-r="compra_disp" placeholder="0,00"></label>
-    <label>Venda opções <input data-r="venda_opc" placeholder="0,00"></label>
-    <label>Compra opções <input data-r="compra_opc" placeholder="0,00"></label>
+    <label data-summary-market="a_vista">Venda disponível <input data-r="venda_disp" placeholder="0,00"></label>
+    <label data-summary-market="a_vista">Compra disponível <input data-r="compra_disp" placeholder="0,00"></label>
+    <label data-summary-market="a_vista">Venda opções <input data-r="venda_opc" placeholder="0,00"></label>
+    <label data-summary-market="a_vista">Compra opções <input data-r="compra_opc" placeholder="0,00"></label>
     <label>Valor dos negócios (D/C)
       <span class="controle-dc"><input data-r="valor_negocios" placeholder="10,00">
       <select data-rs="valor_negocios_dc" style="max-width:64px"><option>D</option><option>C</option><option value="">—</option></select></span></label>
     <label>IRRF <input data-r="irrf" placeholder="0,00"></label>
     <label>IRRF day trade (proj.) <input data-r="irrf_dt" placeholder="0,00"></label>
     <label>Taxa operacional <input data-r="taxa_operacional" placeholder="0,00"></label>
-    <label>Taxa registro BM&F <input data-r="taxa_registro" placeholder="1,78"></label>
-    <label>Taxas BM&F (emol+f.gar) <input data-r="taxas_bmf" placeholder="0,98"></label>
+    <label data-summary-market="futuros">Taxa registro BM&F <input data-r="taxa_registro" placeholder="1,78"></label>
+    <label data-summary-market="futuros">Taxas BM&F (emol+f.gar) <input data-r="taxas_bmf" placeholder="0,98"></label>
     <label>Outros custos <input data-r="outros_custos" placeholder="0,00"></label>
     <label>Impostos <input data-r="impostos" placeholder="0,00"></label>
-    <label>Ajuste de posição <input data-r="ajuste_posicao" placeholder="0,00"></label>
-    <label>Ajuste day trade <input data-r="ajuste_dt" placeholder="0,00"></label>
+    <label data-summary-market="futuros">Ajuste de posição <input data-r="ajuste_posicao" placeholder="0,00"></label>
+    <label data-summary-market="futuros">Ajuste day trade <input data-r="ajuste_dt" placeholder="0,00"></label>
     <label>Total de custos operacionais <input data-r="total_custos" placeholder="2,00"></label>
     <label>Outros <input data-r="outros" placeholder="0,00"></label>
     <label>IRRF operacional <input data-r="irrf_operacional" placeholder="0,00"></label>
@@ -288,6 +328,7 @@ footer a{color:var(--accent)}
 
   <p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <button id="btnSalvarNota" class="primary">Salvar nota no mês</button>
+    <button id="btnNovaNotaManual" class="small ghost" type="button">Limpar formulário e iniciar nota manual</button>
     <span class="muted" id="notaStatus"></span>
   </p>
   <ul class="alertas" id="alertasNota"></ul>
@@ -304,11 +345,13 @@ footer a{color:var(--accent)}
 <!-- ================= PREPARAÇÃO REMOTA (PRÉVIA) ================= -->
 <section id="preparoRemotoSection">
   <details class="section-details" id="preparoRemotoDetalhes">
-    <summary>1A. Preparação remota da nota (pré-visualização, sem envio)</summary>
+    <summary>1A. Preparação e envio controlado da nota ao Supabase</summary>
     <div class="info">
-      A preparação da prévia não transmite a nota nem executa <code>create_note</code>.
-      A resolução de catálogos realiza exclusivamente consultas remotas de leitura,
-      mediante clique explícito do operador. A nota e o backup não são alterados.
+      A pré-visualização e a resolução de catálogos são somente leitura. A gravação
+      remota só ocorre após clicar em <b>Enviar nota ao Supabase</b> e confirmar a ação.
+      Nesta etapa, o envio aceita exclusivamente notas manuais de Ações à Vista aprovadas
+      pelo contrato V3. PDFs, notas históricas sem origem manual comprovada e Day Trade/Futuros
+      permanecem bloqueados. O Sidecar V2 continua sendo um registro local independente.
       O saldo do envelope vem exclusivamente de <code>summary.total_net</code>;
       <code>total_conference</code> é apenas conferência e conserva o próprio marcador D/C.
       A nota <b>951.287</b> é selecionada automaticamente quando existir no backup local.
@@ -322,6 +365,10 @@ footer a{color:var(--accent)}
       <button id="btnPrepResolver" class="small" type="button">Resolver catálogos (somente leitura)</button>
       <button id="btnPrepPreview" class="primary" type="button">Preparar pré-visualização</button>
       <button id="btnPrepCopiar" class="small ghost" type="button" hidden>Copiar envelope</button>
+      <button id="btnPrepEnviarSupabase" class="small primary" type="button" hidden disabled>Enviar nota ao Supabase</button>
+      <button id="btnPrepRegistrarV2" class="small" type="button" hidden disabled>Registrar localmente no Sidecar V2 (sem envio)</button>
+      <span id="prepEnvioStatus" class="muted" role="status" aria-live="polite"></span>
+      <span id="prepV2Status" class="muted" role="status" aria-live="polite"></span>
       <span id="prepStatus" class="muted" role="status" aria-live="polite"></span>
     </p>
     <div id="prepCatalogos" class="info" hidden></div>
@@ -547,15 +594,29 @@ footer a{color:var(--accent)}
 <script src="fiscal-catalogs.js"></script>
 <script src="pdf-import.js"></script>
 <script src="pdf-import-avista.js"></script>
+<script src="fiscal-nota-classificacao.js"></script>
 <script src="fiscal-nota-v2.js"></script>
 <script src="fiscal-componentes.js"></script>
 <script src="fiscal-nota-v3.js"></script>
+<!-- Sidecar V2 local: depende de FiscalNotaV3; permanece sem transmissao. -->
+<script src="fiscal-identidade.js"></script>
+<script src="fiscal-envelope-canonico.js"></script>
+<script src="fiscal-sidecar-v2-estados.js"></script>
+<script src="fiscal-sidecar-v2-fencing.js"></script>
+<script src="fiscal-sidecar-v2-persistencia.js"></script>
+<script src="fiscal-sidecar-v2-envelope.js"></script>
+<script src="fiscal-sidecar-v2-journal.js"></script>
+<script src="fiscal-sidecar-v2-reconciliacao.js"></script>
+<script src="fiscal-sidecar-v2-nucleo.js"></script>
 <script src="fiscal-nota-v3-rpc.js"></script>
+<script src="fiscal-nota-envio.js"></script>
+<script src="fiscal-nota-pdf-envio.js"></script>
 <script src="fiscal-nota-rpc.js"></script>
 <script src="fiscal-nota-preparacao.js"></script>
 <script src="fiscal-remoto.js"></script>
 <script src="fiscal-reconciliacao.js"></script>
 <script src="fiscal-backup-integrado.js"></script>
+<script src="fiscal-backup-completo-v2.js"></script>
 <script src="fiscal-dry-run.js"></script>
 <script>
 "use strict";
@@ -785,7 +846,7 @@ function validarLote(l) {
 
 function validarLinhaNota(linha) {
   if (!ehObjetoSimples(linha) || temChavePerigosa(linha)) throw new Error("linha de negociação inválida");
-  const permitidas = new Set(["id", "lado", "mercadoria", "vencimento", "qtd", "preco", "tipo", "valor", "dc", "taxa", "valor_signed"]);
+  const permitidas = new Set(["id", "lado", "mercadoria", "vencimento", "qtd", "preco", "tipo", "valor", "dc", "taxa", "valor_signed", "tax_modality", "operational_strategy", "pdf_negociacao", "pdf_tipo_mercado", "pdf_prazo", "pdf_especificacao_titulo", "pdf_observacao", "pdf_ticker_candidato"]);
   permitidas.add("modalidade");
   if (chavesDesconhecidas(linha, permitidas)) throw new Error("linha contém campos não permitidos");
   const resultado = {};
@@ -811,12 +872,66 @@ function validarLinhaNota(linha) {
   if (linha.valor_signed !== undefined && linha.valor_signed !== null) {
     resultado.valor_signed = validarInteiroSeguro(linha.valor_signed, -1000000000000, 1000000000000, true);
   }
+  if (linha.tax_modality !== undefined) resultado.tax_modality = validarTextoSeguro(linha.tax_modality, 30, true);
+  if (linha.operational_strategy !== undefined) resultado.operational_strategy = validarTextoSeguro(linha.operational_strategy, 30, true);
+  ["pdf_negociacao", "pdf_tipo_mercado", "pdf_prazo", "pdf_especificacao_titulo", "pdf_observacao", "pdf_ticker_candidato"].forEach(function(campo){
+    if (linha[campo] !== undefined) resultado[campo] = validarTextoSeguro(linha[campo], campo === "pdf_especificacao_titulo" || campo === "pdf_observacao" ? 500 : 120, false);
+  });
+  return resultado;
+}
+
+function validarCampoResumoPdfClear(item){
+  if (item === null || item === undefined) return null;
+  if (!ehObjetoSimples(item) || temChavePerigosa(item) || chavesDesconhecidas(item, new Set(["valor", "dc"]))) {
+    throw new Error("campo de resumo PDF inválido");
+  }
+  const valor = validarTextoSeguro(item.valor, 100, true);
+  const dc = item.dc === null || item.dc === undefined || item.dc === ""
+    ? null : validarTextoSeguro(item.dc, 1, true);
+  if (dc !== null && dc !== "D" && dc !== "C") throw new Error("indicador D/C do resumo PDF inválido");
+  return { valor: valor, dc: dc };
+}
+
+function validarGrupoResumoPdfClear(grupo, camposPermitidos, incluirData){
+  if (!ehObjetoSimples(grupo) || temChavePerigosa(grupo)) throw new Error("grupo do resumo PDF inválido");
+  const permitidas = new Set(camposPermitidos.concat(incluirData ? ["data"] : []));
+  if (chavesDesconhecidas(grupo, permitidas)) throw new Error("grupo do resumo PDF contém campos desconhecidos");
+  const resultado = {};
+  camposPermitidos.forEach(function(campo){
+    if (Object.prototype.hasOwnProperty.call(grupo, campo)) {
+      resultado[campo] = validarCampoResumoPdfClear(grupo[campo]);
+    }
+  });
+  if (incluirData && grupo.data !== undefined && grupo.data !== null && grupo.data !== "") {
+    resultado.data = validarDataIso(grupo.data);
+  } else if (incluirData) {
+    resultado.data = null;
+  }
+  return resultado;
+}
+
+function validarResumoPdfClearAvista(pdf){
+  if (!ehObjetoSimples(pdf) || temChavePerigosa(pdf)) throw new Error("resumo Clear à vista inválido");
+  const camposPorGrupo = {
+    negocios: ["debentures", "vendas_a_vista", "compras_a_vista", "opcoes_compras", "opcoes_vendas", "operacoes_a_termo", "titulos_publicos", "valor_operacoes"],
+    clearing: ["valor_liquido_operacoes", "taxa_liquidacao", "taxa_registro", "total_cblc"],
+    bolsa: ["taxa_termo_opcoes", "taxa_ana", "emolumentos", "taxa_transferencia_ativos", "total_bovespa_soma"],
+    custos_operacionais: ["taxa_operacional", "execucao", "taxa_custodia", "impostos", "irrf_operacoes", "outros", "total_custos_despesas"],
+    liquidacao: ["liquido_para"]
+  };
+  if (chavesDesconhecidas(pdf, new Set(Object.keys(camposPorGrupo)))) {
+    throw new Error("resumo Clear à vista contém grupos desconhecidos");
+  }
+  const resultado = {};
+  Object.keys(camposPorGrupo).forEach(function(grupo){
+    resultado[grupo] = validarGrupoResumoPdfClear(pdf[grupo] || {}, camposPorGrupo[grupo], grupo === "liquidacao");
+  });
   return resultado;
 }
 
 function validarResumoNota(resumo) {
   if (!ehObjetoSimples(resumo) || temChavePerigosa(resumo)) throw new Error("resumo inválido");
-  const permitidas = new Set(["r", "dc"]);
+  const permitidas = new Set(["r", "dc", "pdf_clear"]);
   if (chavesDesconhecidas(resumo, permitidas)) throw new Error("resumo contém campos não permitidos");
   const r = resumo.r === undefined ? {} : resumo.r;
   const dc = resumo.dc === undefined ? {} : resumo.dc;
@@ -831,12 +946,16 @@ function validarResumoNota(resumo) {
     if (k.length > 80) throw new Error("campo de resumo inválido");
     resultadoDc[k] = validarTextoSeguro(dc[k], 10, false);
   }
-  return { r: resultadoR, dc: resultadoDc };
+  const resultado = { r: resultadoR, dc: resultadoDc };
+  if (resumo.pdf_clear !== undefined) {
+    resultado.pdf_clear = validarResumoPdfClearAvista(resumo.pdf_clear);
+  }
+  return resultado;
 }
 
 function validarNota(nota) {
   if (!ehObjetoSimples(nota) || temChavePerigosa(nota)) throw new Error("nota inválida");
-  const permitidas = new Set(["id", "modo", "nr_nota", "folha", "data_pregao", "corretora", "nr_corretora", "linhas", "resumo", "total_liquido", "total_conferencia", "salva_em"]);
+  const permitidas = new Set(["id", "origem_dados", "modo", "nr_nota", "folha", "data_pregao", "corretora", "nr_corretora", "linhas", "resumo", "total_liquido", "total_conferencia", "salva_em", "classification_schema", "market", "entry_model"]);
   if (chavesDesconhecidas(nota, permitidas)) throw new Error("nota contém campos não permitidos");
   const id = validarIdSeguro(nota.id, true);
   const modo = validarTextoSeguro(nota.modo, 50, true);
@@ -847,8 +966,13 @@ function validarNota(nota) {
   const resumo = validarResumoNota(nota.resumo || { r: {}, dc: {} });
   const totalLiquido = validarInteiroSeguro(nota.total_liquido === undefined ? null : nota.total_liquido, -1000000000000, 1000000000000, false);
   const totalConferencia = validarInteiroSeguro(nota.total_conferencia === undefined ? null : nota.total_conferencia, -1000000000000, 1000000000000, false);
-  return {
+  const origemDados = nota.origem_dados === undefined ? undefined : validarTextoSeguro(nota.origem_dados, 20, true);
+  if (origemDados !== undefined && ["manual", "pdf_import"].indexOf(origemDados) === -1) {
+    throw new Error("origem de nota inválida");
+  }
+  const resultado = {
     id: id,
+    origem_dados: origemDados,
     modo: modo,
     nr_nota: validarTextoSeguro(nota.nr_nota || "", 100, false),
     folha: validarTextoSeguro(nota.folha || "", 20, false),
@@ -861,6 +985,11 @@ function validarNota(nota) {
     total_conferencia: totalConferencia,
     salva_em: validarDataHoraIso(nota.salva_em)
   };
+  if (nota.classification_schema !== undefined) resultado.classification_schema = validarTextoSeguro(nota.classification_schema, 80, true);
+  if (nota.market !== undefined) resultado.market = validarTextoSeguro(nota.market, 30, true);
+  if (nota.entry_model !== undefined) resultado.entry_model = validarTextoSeguro(nota.entry_model, 50, true);
+  if (typeof FiscalNotaClassificacao !== "undefined") FiscalNotaClassificacao.validarNota(resultado);
+  return resultado;
 }
 
 function validarAbertura(abertura) {
@@ -989,6 +1118,9 @@ let state = {
 const LS_KEY_BASE = "fiscal-robosinais-v1";
 const LS_KEY = LS_KEY_BASE;
 let dadosLocaisInvalidos = false;
+let origemNotaFormularioAtual = "manual";
+let mercadoResumoAtivo = null;
+const resumoMercadoCache = { a_vista: null, futuros: null };
 let persistenciaPendente = false;
 let persistenciaMensagem = "";
 let fiscalOwnerAtual = null;
@@ -1002,6 +1134,15 @@ let preparoNotaIdAtual = null;
 let preparoUltimoResultado = null;
 let preparoResultadoContexto = null;
 let preparoResolucaoGeracao = 0;
+let preparoResultadoGeracao = 0;
+let preparoUltimoPayloadV3 = null;
+let preparoUltimoPayloadV3Snapshot = null;
+let preparoUltimoPayloadV3Owner = null;
+let preparoUltimoPdfFile = null;
+let preparoUltimoPdfContext = null;
+let preparoUltimoPdfRegistro = null;
+let preparoEnvioEmAndamento = false;
+let preparoEnvioResultado = null;
 try {
   if (window.FiscalCatalogs) {
     catalogoFiscal = window.FiscalCatalogs.criarCatalogo(window.FiscalAuth);
@@ -1290,27 +1431,253 @@ function renderRegras(){
 }
 
 /* ---------- formulário: linhas de negociação ---------- */
+function modoFormularioAtual(){
+  const seletor = document.getElementById("f_formulario");
+  if (seletor && seletor.value === "acoes_a_vista") return "acoes_a_vista";
+  if (seletor && seletor.value === "futuros") return "day_trade_futuros";
+  const legado = document.getElementById("f_modo");
+  return legado ? legado.value : "";
+}
+function seletorTabelaLinhas(modo){
+  if (modo === "acoes_a_vista") return "#tLinhasAcoes tbody";
+  if (modo === "day_trade_futuros") return "#tLinhas tbody";
+  return null;
+}
+function camposResumoMercado(mercado){
+  const seletor = '[data-summary-market="' + mercado + '"] [data-r], ' +
+    '[data-summary-market="' + mercado + '"] [data-rs]';
+  return Array.from(document.querySelectorAll(seletor));
+}
+function chaveCampoResumo(el){
+  const r = el.getAttribute("data-r");
+  const rs = el.getAttribute("data-rs");
+  return r ? "r:" + r : rs ? "rs:" + rs : "";
+}
+function limparCacheResumoMercado(){
+  resumoMercadoCache.a_vista = null;
+  resumoMercadoCache.futuros = null;
+  mercadoResumoAtivo = null;
+}
+function alternarResumoMercado(modo){
+  const novoMercado = modo === "acoes_a_vista" ? "a_vista" :
+    modo === "day_trade_futuros" ? "futuros" : null;
+  if (novoMercado === mercadoResumoAtivo) return;
+  if (mercadoResumoAtivo) {
+    const anteriores = camposResumoMercado(mercadoResumoAtivo);
+    const valores = {};
+    anteriores.forEach(function (el) {
+      valores[chaveCampoResumo(el)] = el.value;
+      el.value = "";
+    });
+    resumoMercadoCache[mercadoResumoAtivo] = valores;
+  }
+  if (novoMercado) {
+    const campos = camposResumoMercado(novoMercado);
+    const valores = resumoMercadoCache[novoMercado];
+    campos.forEach(function (el) {
+      const chave = chaveCampoResumo(el);
+      el.value = valores && Object.prototype.hasOwnProperty.call(valores, chave)
+        ? valores[chave] : "";
+    });
+  }
+  mercadoResumoAtivo = novoMercado;
+}
+function atualizarFormularioMercado(){
+  const seletor = document.getElementById("f_formulario");
+  if (!seletor) return;
+  const modo = seletor.value === "acoes_a_vista" ? "acoes_a_vista" :
+    seletor.value === "futuros" ? "day_trade_futuros" : "";
+  alternarResumoMercado(modo);
+  const campoModo = document.getElementById("f_modo");
+  if (campoModo) campoModo.value = modo;
+  const futuros = document.getElementById("formFuturos");
+  const acoes = document.getElementById("formAcoes");
+  const resumoLegado = document.getElementById("gridResumo");
+  const resumoPdfAvista = document.getElementById("pdfResumoAcoes");
+  if (futuros) futuros.hidden = modo !== "day_trade_futuros";
+  if (acoes) acoes.hidden = modo !== "acoes_a_vista";
+  if (resumoLegado) resumoLegado.hidden = modo === "acoes_a_vista";
+  if (resumoPdfAvista) resumoPdfAvista.hidden = modo !== "acoes_a_vista";
+  document.querySelectorAll("[data-summary-market]").forEach(function (el) {
+    el.hidden = el.getAttribute("data-summary-market") !==
+      (modo === "acoes_a_vista" ? "a_vista" : "futuros");
+  });
+}
+function htmlModalidadeSelecionada(modalidade){
+  return '<select data-c="modalidade">' +
+    '<option value=""' + (modalidade === "" ? " selected" : "") + '>Não classificado</option>' +
+    '<option value="common"' + (modalidade === "common" ? " selected" : "") + '>Comum</option>' +
+    '<option value="day_trade"' + (modalidade === "day_trade" ? " selected" : "") + '>Day Trade</option>' +
+  '</select>';
+}
+function htmlEstrategiaSelecionada(estrategia){
+  const valor = ["swing_trade", "outra", "nao_informada"].indexOf(estrategia) >= 0
+    ? estrategia : "nao_informada";
+  return '<select data-c="operational_strategy">' +
+    '<option value="nao_informada"' + (valor === "nao_informada" ? " selected" : "") + '>Não informada</option>' +
+    '<option value="swing_trade"' + (valor === "swing_trade" ? " selected" : "") + '>Swing Trade</option>' +
+    '<option value="outra"' + (valor === "outra" ? " selected" : "") + '>Outra</option>' +
+  '</select>';
+}
+
+const PDF_CLEAR_AVISTA_CAMPOS = [
+  { grupo: "negocios", titulo: "Resumo dos negócios", campos: [
+    ["debentures", "Debêntures"],
+    ["vendas_a_vista", "Vendas à vista"],
+    ["compras_a_vista", "Compras à vista"],
+    ["opcoes_compras", "Opções — compras"],
+    ["opcoes_vendas", "Opções — vendas"],
+    ["operacoes_a_termo", "Operações a termo"],
+    ["titulos_publicos", "Títulos públicos"],
+    ["valor_operacoes", "Valor das operações"]
+  ]},
+  { grupo: "clearing", titulo: "Clearing", campos: [
+    ["valor_liquido_operacoes", "Valor líquido das operações"],
+    ["taxa_liquidacao", "Taxa de liquidação"],
+    ["taxa_registro", "Taxa de registro"],
+    ["total_cblc", "Total CBLC"]
+  ]},
+  { grupo: "bolsa", titulo: "Bolsa", campos: [
+    ["taxa_termo_opcoes", "Taxa de termo/opções"],
+    ["taxa_ana", "Taxa A.N.A."],
+    ["emolumentos", "Emolumentos"],
+    ["taxa_transferencia_ativos", "Taxa de transferência de ativos"],
+    ["total_bovespa_soma", "Total Bovespa/Soma"]
+  ]},
+  { grupo: "custos_operacionais", titulo: "Custos operacionais", campos: [
+    ["taxa_operacional", "Taxa operacional"],
+    ["execucao", "Execução"],
+    ["taxa_custodia", "Taxa de custódia"],
+    ["impostos", "Impostos"],
+    ["irrf_operacoes", "IRRF sobre operações"],
+    ["outros", "Outros"],
+    ["total_custos_despesas", "Total custos/despesas"]
+  ]},
+  { grupo: "liquidacao", titulo: "Liquidação", campos: [
+    ["liquido_para", "Líquido para"]
+  ], data: true}
+];
+
+function montarFormularioResumoPdfAvista(){
+  const container = document.getElementById("pdfResumoAcoesCampos");
+  if (!container) return;
+  container.innerHTML = '<div class="pdf-resumo-grupos">' + PDF_CLEAR_AVISTA_CAMPOS.map(function(grupo){
+    let campos = grupo.campos.map(function(campo){
+      return '<label>' + esc(campo[1]) +
+        '<span class="controle-dc"><input data-pdf-resumo-group="' + esc(grupo.grupo) +
+        '" data-pdf-resumo-key="' + esc(campo[0]) + '" placeholder="0,00">' +
+        '<select data-pdf-resumo-dc-group="' + esc(grupo.grupo) +
+        '" data-pdf-resumo-dc-key="' + esc(campo[0]) + '" aria-label="D/C de ' + esc(campo[1]) + '">' +
+        '<option value="">—</option><option value="D">D</option><option value="C">C</option></select></span></label>';
+    }).join("");
+    if (grupo.data) {
+      campos += '<label>Data de liquidação <input type="date" data-pdf-resumo-date="liquidacao"></label>';
+    }
+    return '<section class="pdf-resumo-grupo"><h4>' + esc(grupo.titulo) +
+      '</h4><div class="pdf-resumo-grid">' + campos + '</div></section>';
+  }).join("") + '</div>';
+}
+
+function limparResumoPdfAvista(){
+  const container = document.getElementById("pdfResumoAcoesCampos");
+  if (!container) return;
+  container.querySelectorAll("input").forEach(function(el){ el.value = ""; });
+  container.querySelectorAll("select").forEach(function(el){ el.value = ""; });
+}
+
+function preencherResumoPdfAvista(resumo){
+  limparResumoPdfAvista();
+  const dados = resumo || {};
+  document.querySelectorAll("#pdfResumoAcoesCampos [data-pdf-resumo-group]").forEach(function(el){
+    const item = dados[el.dataset.pdfResumoGroup] && dados[el.dataset.pdfResumoGroup][el.dataset.pdfResumoKey];
+    el.value = item && item.valor ? item.valor : "";
+  });
+  document.querySelectorAll("#pdfResumoAcoesCampos [data-pdf-resumo-dc-group]").forEach(function(el){
+    const item = dados[el.dataset.pdfResumoDcGroup] && dados[el.dataset.pdfResumoDcGroup][el.dataset.pdfResumoDcKey];
+    el.value = item && item.dc ? item.dc : "";
+  });
+  const data = dados.liquidacao && dados.liquidacao.data;
+  const campoData = document.querySelector('#pdfResumoAcoesCampos [data-pdf-resumo-date="liquidacao"]');
+  if (campoData) campoData.value = data || "";
+}
+
+function lerResumoPdfAvista(){
+  const resumo = { negocios: {}, clearing: {}, bolsa: {}, custos_operacionais: {}, liquidacao: { data: null } };
+  document.querySelectorAll("#pdfResumoAcoesCampos [data-pdf-resumo-group]").forEach(function(el){
+    const grupo = el.dataset.pdfResumoGroup;
+    const chave = el.dataset.pdfResumoKey;
+    const dcEl = document.querySelector(
+      '#pdfResumoAcoesCampos [data-pdf-resumo-dc-group="' + grupo + '"][data-pdf-resumo-dc-key="' + chave + '"]'
+    );
+    const valor = el.value.trim();
+    resumo[grupo][chave] = valor ? { valor: valor, dc: dcEl && dcEl.value ? dcEl.value : null } : null;
+  });
+  const campoData = document.querySelector('#pdfResumoAcoesCampos [data-pdf-resumo-date="liquidacao"]');
+  if (campoData && campoData.value) resumo.liquidacao.data = campoData.value;
+  return resumo;
+}
+
 function addLinha(vals){
-  const tb = document.querySelector("#tLinhas tbody");
+  const modo = modoFormularioAtual();
+  const seletor = seletorTabelaLinhas(modo);
+  if (!seletor) return;
+  const tb = document.querySelector(seletor);
+  if (!tb) return;
   const tr = document.createElement("tr");
   const v = vals || {};
   const modalidade = v.modalidade === "common" || v.modalidade === "day_trade" ? v.modalidade : "";
-  tr.innerHTML =
-    '<td><input type="hidden" data-c="id" value="' + esc(v.id || "") + '"><select data-c="lado"><option value="C"' + (v.lado==="C"?" selected":"") + '>C</option><option value="V"' + (v.lado==="V"?" selected":"") + '>V</option></select></td>' +
-    '<td><input data-c="mercadoria" value="' + esc(v.mercadoria||"") + '" placeholder="WDO F27"></td>' +
-    '<td><input data-c="vencimento" value="' + esc(v.vencimento||"") + '" placeholder="04/01/2027"></td>' +
-    '<td><input data-c="qtd" value="' + esc(v.qtd||"") + '" placeholder="1"></td>' +
-    '<td><input data-c="preco" value="' + esc(v.preco||"") + '" placeholder="1.000,00"></td>' +
-    '<td><input data-c="tipo" value="' + esc(v.tipo === undefined ? "DAY TRADE" : v.tipo) + '"></td>' +
-    '<td><select data-c="modalidade">' +
-      '<option value=""' + (modalidade === "" ? " selected" : "") + '>Selecione a modalidade</option>' +
-      '<option value="common"' + (modalidade === "common" ? " selected" : "") + '>Comum</option>' +
-      '<option value="day_trade"' + (modalidade === "day_trade" ? " selected" : "") + '>Day Trade</option>' +
-    '</select></td>' +
-    '<td><input data-c="valor" value="' + esc(v.valor||"") + '" placeholder="100,00"></td>' +
-    '<td><select data-c="dc"><option value="D"' + (v.dc==="D"?" selected":"") + '>D</option><option value="C"' + (v.dc==="C"?" selected":"") + '>C</option><option value=""' + (v.dc===""?" selected":"") + '>—</option></select></td>' +
-    '<td><input data-c="taxa" value="' + esc(v.taxa||"") + '" placeholder="0,00"></td>' +
-    '<td><button class="small ghost" data-del title="remover">✕</button></td>';
+  const estrategia = v.operational_strategy || "nao_informada";
+  const lado = v.lado === "V" ? "V" : "C";
+  const dc = v.dc === "C" ? "C" : v.dc === "" ? "" : "D";
+  const camposComuns =
+    '<td><input type="hidden" data-c="id" value="' + esc(v.id || "") + '"><select data-c="lado"><option value="C"' + (lado==="C"?" selected":"") + '>C</option><option value="V"' + (lado==="V"?" selected":"") + '>V</option></select></td>';
+  const colunaModalidade = '<td>' + htmlModalidadeSelecionada(modalidade) + '</td>';
+  const colunaEstrategia = '<td>' + htmlEstrategiaSelecionada(estrategia) + '</td>';
+  const colunaValor =
+    '<td><input data-c="valor" value="' + esc(v.valor === undefined ? "" : v.valor) + '" placeholder="100,00"></td>' +
+    '<td><select data-c="dc"><option value="D"' + (dc==="D"?" selected":"") + '>D</option><option value="C"' + (dc==="C"?" selected":"") + '>C</option><option value=""' + (dc===""?" selected":"") + '>—</option></select></td>';
+  const colunaTaxa = '<td><input data-c="taxa" value="' + esc(v.taxa === undefined ? "" : v.taxa) + '" placeholder="0,00"></td>';
+  const colunaRemover = '<td><button class="small ghost" data-del title="remover">✕</button></td>';
+
+  if (modo === "acoes_a_vista") {
+    const idLinha = v.id || uid();
+    const dcVista = v.dc === "D" || v.dc === "C" ? v.dc : "";
+    const tickerCandidato = v.pdf_ticker_candidato || v.ticker_candidato || "";
+    const negociacao = v.pdf_negociacao || v.negociacao || "";
+    const tipoMercado = v.pdf_tipo_mercado || v.tipo_mercado || "";
+    const prazo = v.pdf_prazo || v.prazo || "";
+    const especificacao = v.pdf_especificacao_titulo || v.especificacao_titulo || "";
+    const observacao = v.pdf_observacao || v.observacao || "";
+    const quantidade = v.qtd === undefined ? (v.quantidade || "") : v.qtd;
+    tr.innerHTML =
+      '<td><input type="hidden" data-c="id" value="' + esc(idLinha) + '"><input data-c="pdf_negociacao" value="' + esc(negociacao) + '"></td>' +
+      '<td><select data-c="lado"><option value="C"' + (lado==="C"?" selected":"") + '>C</option><option value="V"' + (lado==="V"?" selected":"") + '>V</option></select></td>' +
+      '<td><input data-c="pdf_tipo_mercado" value="' + esc(tipoMercado) + '"></td>' +
+      '<td><input data-c="pdf_prazo" value="' + esc(prazo) + '"></td>' +
+      '<td><input data-c="pdf_especificacao_titulo" value="' + esc(especificacao) + '"></td>' +
+      '<td><input data-c="pdf_observacao" value="' + esc(observacao) + '"></td>' +
+      '<td><input data-c="qtd" value="' + esc(quantidade) + '"></td>' +
+      '<td><input data-c="preco" value="' + esc(v.preco || "") + '"></td>' +
+      '<td><input data-c="valor" value="' + esc(v.valor === undefined ? "" : v.valor) + '"></td>' +
+      '<td><select data-c="dc"><option value=""' + (dcVista===""?" selected":"") + '>—</option><option value="D"' + (dcVista==="D"?" selected":"") + '>D</option><option value="C"' + (dcVista==="C"?" selected":"") + '>C</option></select></td>' +
+      '<td><input data-c="mercadoria" value="' + esc(v.mercadoria || v.ticker_confirmado || "") + '" placeholder="Confirme no catálogo">' +
+      (tickerCandidato ? '<small class="muted">Candidato do PDF: ' + esc(tickerCandidato) + '</small>' : '') +
+      '<input type="hidden" data-c="pdf_ticker_candidato" value="' + esc(tickerCandidato) + '"></td>' +
+      '<td>' + htmlModalidadeSelecionada(modalidade) + '</td>' +
+      '<td>' + htmlEstrategiaSelecionada(estrategia) + '</td>' +
+      colunaRemover;
+    tr.querySelector("[data-del]").onclick = () => tr.remove();
+    tb.appendChild(tr);
+    return;
+  } else {
+    tr.innerHTML = camposComuns +
+      '<td><input data-c="mercadoria" value="' + esc(v.mercadoria || "") + '" placeholder="WIN Z26 / WDO F27"></td>' +
+      '<td><input data-c="vencimento" value="' + esc(v.vencimento || "") + '" placeholder="01/2027"></td>' +
+      '<td><input data-c="qtd" value="' + esc(v.qtd === undefined ? "" : v.qtd) + '" placeholder="1"></td>' +
+      '<td><input data-c="preco" value="' + esc(v.preco || "") + '" placeholder="1.000,00"></td>' +
+      '<td><input data-c="tipo" value="' + esc(v.tipo || "") + '" placeholder="Tipo conforme nota"></td>' +
+      colunaModalidade + colunaEstrategia + colunaValor + colunaTaxa + colunaRemover;
+  }
   tr.querySelector("[data-del]").onclick = () => tr.remove();
   tb.appendChild(tr);
 }
@@ -1319,37 +1686,114 @@ function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").rep
 function lerLinhas(){
   const linhas = [];
   const erros = [];
-  document.querySelectorAll("#tLinhas tbody tr").forEach((tr, i) => {
+  const modo = modoFormularioAtual();
+  const seletor = seletorTabelaLinhas(modo);
+  if (!seletor) return { linhas: [], erros: ["Selecione o formulário da nota."] };
+
+  if (modo === "acoes_a_vista") {
+    document.querySelectorAll("#tLinhasAcoes tbody tr").forEach((tr, i) => {
+      const g = c => { const el = tr.querySelector('[data-c="' + c + '"]'); return el ? el.value.trim() : ""; };
+      const lado = g("lado");
+      const dc = g("dc");
+      const modalidade = g("modalidade");
+      const estrategia = g("operational_strategy") || "nao_informada";
+      const idExistente = g("id");
+      const ticker = g("mercadoria");
+      const quantidade = Number(g("qtd"));
+      const preco = parseBR(g("preco"));
+      const valor = parseBR(g("valor"));
+      const tipoMercado = g("pdf_tipo_mercado").toUpperCase();
+      if (!ticker) erros.push("Linha " + (i+1) + ": confirme o ticker no catálogo.");
+      if (lado !== "C" && lado !== "V") erros.push("Linha " + (i+1) + ": C/V inválido.");
+      if (["VISTA", "FRACIONARIO"].indexOf(tipoMercado) < 0) erros.push("Linha " + (i+1) + ": tipo de mercado deve ser VISTA ou FRACIONARIO.");
+      if (!g("pdf_especificacao_titulo")) erros.push("Linha " + (i+1) + ": especificação do título vazia.");
+      if (!Number.isInteger(quantidade) || quantidade <= 0) erros.push("Linha " + (i+1) + ": quantidade inteira > 0.");
+      if (!isFinite(preco) || preco <= 0) erros.push("Linha " + (i+1) + ": preço unitário inválido.");
+      if (!isFinite(valor) || valor < 0) erros.push("Linha " + (i+1) + ": valor da operação inválido.");
+      if (!dcValido(dc)) erros.push("Linha " + (i+1) + ": indicador D/C não informado.");
+      if (modalidade !== "" && modalidade !== "common" && modalidade !== "day_trade") {
+        erros.push("Linha " + (i+1) + ": modalidade fiscal inválida.");
+      }
+      if (["swing_trade", "outra", "nao_informada"].indexOf(estrategia) < 0) {
+        erros.push("Linha " + (i+1) + ": estratégia operacional inválida.");
+      }
+      const linha = {
+        id: idExistente || uid(),
+        lado: lado,
+        mercadoria: ticker,
+        vencimento: "",
+        qtd: quantidade,
+        preco: g("preco"),
+        tipo: "",
+        modalidade: modalidade,
+        operational_strategy: estrategia,
+        valor: valor,
+        dc: dc,
+        taxa: 0,
+        valor_signed: isFinite(valor) ? signedFrom(valor, dc) : NaN,
+        pdf_negociacao: g("pdf_negociacao"),
+        pdf_tipo_mercado: tipoMercado,
+        pdf_prazo: g("pdf_prazo"),
+        pdf_especificacao_titulo: g("pdf_especificacao_titulo"),
+        pdf_observacao: g("pdf_observacao"),
+        pdf_ticker_candidato: g("pdf_ticker_candidato")
+      };
+      linhas.push(linha);
+    });
+    if (!linhas.length) erros.push("Nenhuma linha de operação à vista.");
+    return { linhas: linhas, erros: erros };
+  }
+
+  document.querySelectorAll(seletor.replace(" tbody", " tbody tr")).forEach((tr, i) => {
     const g = c => { const el = tr.querySelector('[data-c="' + c + '"]'); return el ? el.value.trim() : ""; };
     const lado = g("lado"), dc = g("dc");
     const modalidade = g("modalidade");
+    const estrategia = g("operational_strategy") || "nao_informada";
     const idExistente = g("id");
     const valor = parseBR(g("valor"));
     const qtd = Number(g("qtd"));
     const taxa = g("taxa") === "" ? 0 : parseBR(g("taxa"));
-    if (!g("mercadoria")) erros.push("Linha " + (i+1) + ": mercadoria vazia.");
+    if (!g("mercadoria")) erros.push("Linha " + (i+1) + ": " + (modo === "acoes_a_vista" ? "ticker" : "contrato") + " vazio.");
     if (!isFinite(qtd) || qtd <= 0 || !Number.isInteger(qtd)) erros.push("Linha " + (i+1) + ": quantidade inteira > 0.");
     if (!isFinite(valor)) erros.push("Linha " + (i+1) + ": valor da operação inválido.");
     if (!dcValido(dc)) erros.push("Linha " + (i+1) + ": indicador D/C não informado.");
     if (!isFinite(taxa) || taxa < 0) erros.push("Linha " + (i+1) + ": taxa inválida.");
     if (modalidade !== "" && modalidade !== "common" && modalidade !== "day_trade") {
-      erros.push("Linha " + (i+1) + ": modalidade inválida.");
+      erros.push("Linha " + (i+1) + ": modalidade fiscal inválida.");
     }
-    linhas.push({
+    if (["swing_trade", "outra", "nao_informada"].indexOf(estrategia) < 0) {
+      erros.push("Linha " + (i+1) + ": estratégia operacional inválida.");
+    }
+    const linha = {
       id: uid(),
-      lado, mercadoria: g("mercadoria"), vencimento: g("vencimento"),
-      qtd: qtd, preco: g("preco"), tipo: g("tipo"), modalidade: modalidade,
+      lado, mercadoria: g("mercadoria"),
+      vencimento: modo === "day_trade_futuros" ? g("vencimento") : "",
+      qtd: qtd, preco: g("preco"),
+      tipo: modo === "day_trade_futuros" ? g("tipo") : "",
+      modalidade: modalidade, operational_strategy: estrategia,
       valor: valor, dc: dc, taxa: taxa,
       valor_signed: isFinite(valor) ? signedFrom(valor, dc) : NaN
-    });
-    if (idExistente) linhas[linhas.length - 1].id = idExistente;
+    };
+    if (idExistente) linha.id = idExistente;
+    linhas.push(linha);
   });
-  if (!linhas.length) erros.push("Nenhuma linha de negociação.");
+  if (!linhas.length) erros.push("Nenhuma linha de operação.");
   return { linhas, erros };
 }
 
 function lerResumo(){
   const r = {}, dc = {};
+  if (modoFormularioAtual() === "acoes_a_vista") {
+    const pdf = lerResumoPdfAvista();
+    const copiar = function(campo, item){
+      if (!item || !item.valor) return;
+      r[campo] = item.valor;
+      dc[campo + "_dc"] = item.dc || "";
+    };
+    copiar("valor_negocios", pdf.negocios.valor_operacoes);
+    copiar("total_liquido", pdf.liquidacao.liquido_para);
+    return { r: r, dc: dc, pdf_clear: pdf };
+  }
   document.querySelectorAll("#gridResumo [data-r]").forEach(el => { r[el.dataset.r] = el.value.trim(); });
   document.querySelectorAll("#gridResumo [data-rs]").forEach(el => { dc[el.dataset.rs] = el.value; });
   return { r, dc };
@@ -1363,7 +1807,7 @@ function salvarNota(){
   status.textContent = "";
   const erros = [];
 
-  const modo = document.getElementById("f_modo").value;
+  const modo = modoFormularioAtual();
   if (modo !== "day_trade_futuros" && modo !== "acoes_a_vista")
     erros.push("Modo da nota não informado.");
   const data = document.getElementById("f_data").value;
@@ -1373,7 +1817,8 @@ function salvarNota(){
   const { linhas, erros: le } = lerLinhas();
   erros.push(...le);
 
-  const { r, dc } = lerResumo();
+  const leituraResumo = lerResumo();
+  const { r, dc } = leituraResumo;
   const P = k => parseBR(r[k]);
   const total_liquido = P("total_liquido");
   if (!isFinite(total_liquido)) erros.push("Total líquido da nota inválido (obrigatório — é a base do DARF).");
@@ -1424,6 +1869,7 @@ function salvarNota(){
 
   const nota = {
     id: uid(),
+    origem_dados: origemNotaFormularioAtual,
     modo: modo,
     nr_nota: document.getElementById("f_nr_nota").value.trim(),
     folha: document.getElementById("f_folha").value.trim(),
@@ -1431,11 +1877,22 @@ function salvarNota(){
     corretora: document.getElementById("f_corretora").value.trim(),
     nr_corretora: document.getElementById("f_nr_corretora").value.trim(),
     linhas,
-    resumo: { r, dc },
+    resumo: leituraResumo.pdf_clear
+      ? { r, dc, pdf_clear: leituraResumo.pdf_clear }
+      : { r, dc },
     total_liquido: total_liquido_signed,
     total_conferencia: isFinite(total_conferencia) ? signedFrom(total_conferencia, dc.total_conferencia_dc) : null,
     salva_em: agora()
   };
+  const modeloEntrada = modo === "acoes_a_vista" ? "acoes_a_vista_v1" : "futuros_v1";
+  const classificacaoCanonica = FiscalNotaClassificacao.criarMetadadosNota(nota, modeloEntrada);
+  nota.classification_schema = classificacaoCanonica.classification_schema;
+  nota.market = classificacaoCanonica.market;
+  nota.entry_model = classificacaoCanonica.entry_model;
+  nota.linhas = nota.linhas.map(function (linha, indice) {
+    return Object.assign({}, linha, classificacaoCanonica.lines[indice]);
+  });
+  FiscalNotaClassificacao.validarNota(nota);
   state.notas.push(nota);
   reabrirCompetenciasAPartirDe(nota.data_pregao.slice(0,7));
   audit("Nota " + (nota.nr_nota || "(sem nr.)") + " de " + nota.data_pregao + " lançada — total líquido " + fmtSigned(nota.total_liquido));
@@ -1470,7 +1927,7 @@ function renderNotas(){
   }
   const notas = [...state.notas].sort((a,b) => a.data_pregao.localeCompare(b.data_pregao));
   tb.innerHTML = notas.map(n =>
-    "<tr><td>" + esc(n.data_pregao) + "</td><td>" + (n.modo === "day_trade_futuros" ? "DT futuros" : "Ações à vista") +
+    "<tr><td>" + esc(n.data_pregao) + "</td><td>" + (n.modo === "day_trade_futuros" ? "Futuros" : "Ações à vista") +
     "</td><td>" + esc(n.nr_nota || "—") + "</td><td class='num'>" + fmtSigned(n.total_liquido) +
     "</td><td class='num'>" + (n.total_conferencia == null ? "—" : fmtSigned(n.total_conferencia)) +
     "</td><td><button class='small ghost' data-del=\"" + esc(n.id) + "\">✕</button></td></tr>"
@@ -1618,43 +2075,130 @@ function formularioNotaTemDados(){
   if (["f_nr_nota", "f_folha", "f_nr_corretora"].some(id => document.getElementById(id).value.trim())) return true;
   const corretora = document.getElementById("f_corretora").value.trim();
   if (corretora && corretora.toLowerCase() !== "clear") return true;
-  const modo = document.getElementById("f_modo").value;
-  if (modo && modo !== "day_trade_futuros") return true;
   const hoje = new Date().toISOString().slice(0,10);
   const data = document.getElementById("f_data").value;
   if (data && data !== hoje) return true;
   if (Array.from(document.querySelectorAll("#gridResumo [data-r]")).some(el => el.value.trim())) return true;
-  return Array.from(document.querySelectorAll("#tLinhas tbody tr")).some(tr =>
-    ["mercadoria","qtd","preco","valor","taxa"].some(c => {
-      const el = tr.querySelector('[data-c="' + c + '"]');
-      return !!(el && el.value.trim());
-    }));
+  if (Array.from(document.querySelectorAll("#pdfResumoAcoesCampos input")).some(el => el.value.trim())) return true;
+  const tabelas = ["#tLinhas tbody tr", "#tLinhasAcoes tbody tr"];
+  return tabelas.some(function (seletor) {
+    return Array.from(document.querySelectorAll(seletor)).some(tr =>
+      ["mercadoria","qtd","preco","valor","taxa"].some(c => {
+        const el = tr.querySelector('[data-c="' + c + '"]');
+        return !!(el && el.value.trim());
+      }));
+  });
+}
+function atualizarStatusOrigemNota() {
+  const el = document.getElementById("origemNotaFormularioStatus");
+  if (!el) return;
+  if (origemNotaFormularioAtual === "pdf_import") {
+    el.textContent = "Origem desta entrada: PDF importado. O contrato V3 bloqueia notas PDF nesta fase por falta de document_imports/source_import_id.";
+    el.className = "muted warn";
+  } else {
+    el.textContent = "Origem desta entrada: manual (formulário).";
+    el.className = "muted";
+  }
+}
+
+function iniciarNovaNotaManualUI() {
+  if (!confirm("Limpar somente os campos não salvos do formulário e iniciar uma nova nota manual? As notas já salvas não serão alteradas.")) return;
+  ["f_nr_nota", "f_folha", "f_corretora", "f_nr_corretora"].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  const modo = document.getElementById("f_modo");
+  if (modo) modo.value = modoFormularioAtual();
+  limparCacheResumoMercado();
+  const data = document.getElementById("f_data");
+  if (data) data.value = new Date().toISOString().slice(0, 10);
+  ["#tLinhas tbody", "#tLinhasAcoes tbody"].forEach(function (seletor) {
+    const tbody = document.querySelector(seletor);
+    if (tbody) tbody.innerHTML = "";
+  });
+  addLinha();
+  document.querySelectorAll("#gridResumo [data-r]").forEach(function (el) { el.value = ""; });
+  document.querySelectorAll("#gridResumo [data-rs]").forEach(function (el) { el.value = ""; });
+  limparResumoPdfAvista();
+  limparCacheResumoMercado();
+  origemNotaFormularioAtual = "manual";
+  atualizarStatusOrigemNota();
+  const status = document.getElementById("notaStatus");
+  if (status) status.textContent = "Formulário limpo. Nova origem: manual.";
+  const alertas = document.getElementById("alertasNota");
+  if (alertas) alertas.innerHTML = "";
+  limparDiagnosticoPdf();
+  exibirStatusPdf("");
+  exibirAlertasPdf([]);
 }
 function aplicarImportacaoPdf(resultado){
+  origemNotaFormularioAtual = "pdf_import";
+  atualizarStatusOrigemNota();
   const dados = resultado.dadosGerais || {};
+  preparoUltimoPdfContext = { nr_nota: String(dados.nr_nota || ""), data_pregao: String(dados.data_pregao || ""), corretora: String(dados.corretora || "") };
   document.getElementById("f_nr_nota").value = dados.nr_nota || "";
   document.getElementById("f_folha").value = dados.folha || "";
   document.getElementById("f_data").value = dados.data_pregao || "";
   document.getElementById("f_corretora").value = dados.corretora || "";
   document.getElementById("f_nr_corretora").value = dados.nr_corretora || "";
-  document.getElementById("f_modo").value = resultado.modo || "";
+  limparCacheResumoMercado();
+  const seletorFormulario = document.getElementById("f_formulario");
+  if (seletorFormulario) {
+    seletorFormulario.value = resultado.modo === "acoes_a_vista" ? "acoes_a_vista" :
+      resultado.modo === "day_trade_futuros" ? "futuros" : "";
+  }
+  if (seletorFormulario) atualizarFormularioMercado();
+  else document.getElementById("f_modo").value = resultado.modo || "";
 
-  const tb = document.querySelector("#tLinhas tbody");
-  tb.innerHTML = "";
-  const linhas = resultado.linhas || [];
-  if (linhas.length) linhas.forEach(l => addLinha(l));
-  else addLinha();
-
+  ["#tLinhas tbody", "#tLinhasAcoes tbody"].forEach(function (seletor) {
+    const tabela = document.querySelector(seletor);
+    if (tabela) tabela.innerHTML = "";
+  });
   document.querySelectorAll("#gridResumo [data-r]").forEach(el => { el.value = ""; });
   document.querySelectorAll("#gridResumo [data-rs]").forEach(el => { el.value = ""; });
-  const resumo = resultado.resumo || {};
-  Object.keys(resumo).forEach(chave => {
-    const item = resumo[chave];
-    const campo = document.querySelector('#gridResumo [data-r="' + chave + '"]');
-    const dc = document.querySelector('#gridResumo [data-rs="' + chave + '_dc"]');
-    if (campo) campo.value = item && item.valor ? item.valor : "";
-    if (dc) dc.value = item && item.dc ? item.dc : "";
-  });
+  limparResumoPdfAvista();
+
+  if (resultado.perfil === "clear_avista_v1") {
+    (resultado.operacoes || []).forEach(function(op){
+      addLinha({
+        pdf_negociacao: op.negociacao,
+        lado: op.lado,
+        pdf_tipo_mercado: op.tipo_mercado,
+        pdf_prazo: op.prazo,
+        pdf_especificacao_titulo: op.especificacao_titulo,
+        pdf_observacao: op.observacao,
+        pdf_ticker_candidato: op.ticker_candidato,
+        qtd: op.quantidade,
+        preco: op.preco,
+        valor: op.valor,
+        dc: op.dc,
+        modalidade: "",
+        operational_strategy: "nao_informada"
+      });
+    });
+    const resumoPdf = resultado.resumo || {};
+    const financeiroPdf = resumoPdf.financeiro || {};
+    preencherResumoPdfAvista({
+      negocios: resumoPdf.negocios || {},
+      clearing: financeiroPdf.clearing || {},
+      bolsa: financeiroPdf.bolsa || {},
+      custos_operacionais: financeiroPdf.custos_operacionais || {},
+      liquidacao: financeiroPdf.liquidacao || {}
+    });
+  } else {
+    const linhas = resultado.linhas || [];
+    if (linhas.length) linhas.forEach(l => addLinha(l));
+    else if (modoFormularioAtual()) addLinha();
+
+    const resumo = resultado.resumo || {};
+    Object.keys(resumo).forEach(chave => {
+      const item = resumo[chave];
+      const campo = document.querySelector('#gridResumo [data-r="' + chave + '"]');
+      const dc = document.querySelector('#gridResumo [data-rs="' + chave + '_dc"]');
+      if (campo) campo.value = item && item.valor ? item.valor : "";
+      if (dc) dc.value = item && item.dc ? item.dc : "";
+    });
+  }
 
   const status = document.getElementById("notaStatus");
   status.innerHTML = '<span class="warn">PDF importado — nota ainda NÃO salva. Confira os campos e clique em "Salvar nota no mês".</span>';
@@ -1743,7 +2287,7 @@ function renderResultadoPdfAvista(resultado){
       '<h4>Negócios realizados</h4>' + tabelaOperacoes +
       '<h4>Resumo financeiro do PDF</h4>' + (tabelasResumo || '<p class="muted">Nenhum campo de resumo foi associado com segurança.</p>') +
       '<p class="warn">O ticker não é inferido a partir da descrição do papel. Confirme o instrumento no catálogo e revise cada coluna antes de salvar. O resumo específico da Clear fica nesta prévia e não é convertido para os campos legados de futuros, evitando mistura de conceitos.</p>' +
-      '<p class="muted">Esta prévia é temporária, não fica gravada na nota. Modalidade fiscal e estratégia operacional permanecem sem classificação.</p>';
+      '<p class="muted">Revise os campos editáveis do formulário. O ticker confirmado, modalidade fiscal e estratégia operacional são dados complementares; a classificação não é inferida pelo leitor.</p>';
   }
 
   const pendentes = resultado.pendentes || [];
@@ -1793,14 +2337,24 @@ async function importarPdf(file){
     if (!window.FiscalPdfImport) {
       throw new Error("Módulo de importação de PDF não carregado. Recarregue a página.");
     }
+    const modoSelecionado = modoFormularioAtual();
+    if (modoSelecionado !== "acoes_a_vista" && modoSelecionado !== "day_trade_futuros") {
+      throw new Error("Selecione Ações à vista ou Day Trade/Futuros antes de importar o PDF.");
+    }
     const layout = await window.FiscalPdfImport.lerPdf(file, {
       solicitarSenha: solicitarSenhaPdf
     });
     const leitorVista = window.FiscalPdfImportAvista;
     const layoutVista = leitorVista && typeof leitorVista.detectarLayout === "function"
       ? leitorVista.detectarLayout(layout) : null;
-    const leitorAtivo = layoutVista ? leitorVista : window.FiscalPdfImport;
-    const resultado = layoutVista
+    if (modoSelecionado === "acoes_a_vista" && !layoutVista) {
+      throw new Error("O PDF não corresponde ao formulário Clear de ações à vista. Confira o documento ou selecione Day Trade/Futuros.");
+    }
+    if (modoSelecionado === "day_trade_futuros" && layoutVista) {
+      throw new Error("Este PDF é de ações à vista. Selecione Ações à vista para usar os campos correspondentes ao documento.");
+    }
+    const leitorAtivo = modoSelecionado === "acoes_a_vista" ? leitorVista : window.FiscalPdfImport;
+    const resultado = modoSelecionado === "acoes_a_vista"
       ? leitorVista.interpretarNota(layout)
       : window.FiscalPdfImport.interpretarNota(layout);
     if (leitorAtivo && typeof leitorAtivo.diagnosticoEstrutural === "function") {
@@ -2498,12 +3052,20 @@ function exportar(){
   save(); renderAudit();
 }
 function exportarCsv(){
-  const head = ["data_pregao","modo","nr_nota","lado","mercadoria","vencimento","qtd","preco","tipo","modalidade","valor","dc","taxa"];
+  // Mantem as 13 colunas legadas nas mesmas posicoes e acrescenta a classificacao canonica ao final.
+  const head = ["data_pregao","modo","nr_nota","lado","mercadoria","vencimento","qtd","preco","tipo","modalidade","valor","dc","taxa","market","entry_model","tax_modality","operational_strategy"];
   const rows = [head.join(";")];
-  for (const n of state.notas) for (const l of n.linhas)
-    rows.push([n.data_pregao, n.modo, n.nr_nota, l.lado, l.mercadoria, l.vencimento,
-      l.qtd, l.preco, l.tipo, l.modalidade || "", (Math.abs(l.valor)/100).toFixed(2).replace(".",","), l.dc,
-      (l.taxa/100).toFixed(2).replace(".",",")].join(";"));
+  for (const n of state.notas) {
+    const classificacao = FiscalNotaClassificacao.classificarNota(n);
+    for (let i = 0; i < n.linhas.length; i++) {
+      const l = n.linhas[i];
+      const linhaClassificacao = classificacao.lines[i];
+      rows.push([n.data_pregao, n.modo, n.nr_nota, l.lado, l.mercadoria, l.vencimento,
+        l.qtd, l.preco, l.tipo, l.modalidade || "", (Math.abs(l.valor)/100).toFixed(2).replace(".",","), l.dc,
+        (l.taxa/100).toFixed(2).replace(".",","), classificacao.market, classificacao.entry_model,
+        linhaClassificacao.tax_modality, linhaClassificacao.operational_strategy].join(";"));
+    }
+  }
   const blob = new Blob(["﻿" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -2584,6 +3146,32 @@ function obterSidecarRemoto(owner) {
   return sidecarRemotoPagina;
 }
 
+let sidecarV2Pagina = null;
+let sidecarV2OwnerPagina = null;
+function obterSidecarV2(owner) {
+  if (!owner) throw new Error("Owner autenticado obrigatorio para abrir o Sidecar V2.");
+  if (!window.FiscalSidecarV2 || !window.FiscalSidecarV2Persistencia ||
+      typeof window.FiscalSidecarV2.criarSidecarV2 !== "function" ||
+      typeof window.FiscalSidecarV2Persistencia.criarBackendIndexedDB !== "function") {
+    throw new Error("Nucleo ou persistencia do Sidecar V2 indisponivel.");
+  }
+  if (sidecarV2Pagina && sidecarV2OwnerPagina !== owner) {
+    try {
+      const fechamento = sidecarV2Pagina.fechar();
+      if (fechamento && typeof fechamento.catch === "function") fechamento.catch(function () {});
+    } catch (_) {}
+    sidecarV2Pagina = null;
+    sidecarV2OwnerPagina = null;
+  }
+  if (!sidecarV2Pagina) {
+    if (!window.indexedDB) throw new Error("IndexedDB indisponivel neste navegador.");
+    const backend = window.FiscalSidecarV2Persistencia.criarBackendIndexedDB(window.indexedDB);
+    sidecarV2Pagina = window.FiscalSidecarV2.criarSidecarV2({ backend: backend });
+    sidecarV2OwnerPagina = owner;
+  }
+  return sidecarV2Pagina;
+}
+
 async function exportarIntegrado() {
   const owner = ownerPaginaAtual();
   if (!owner) { alert("Entre com sua conta para exportar o backup integrado."); return; }
@@ -2597,11 +3185,13 @@ async function exportarIntegrado() {
     validarBackup(state);
     const sidecar = obterSidecarRemoto(owner);
     const remoto = await sidecar.exportar();
-    const backup = await window.FiscalBackupIntegrado.montarBackup({
+    const sidecarV2 = obterSidecarV2(owner);
+    const backup = await window.FiscalBackupCompletoV2.montarBackup({
       owner: owner,
       fiscal: state,
       risco: risco,
       remoto: remoto,
+      sidecarV2: sidecarV2,
       exportedAt: agora(),
       validarSidecar: window.FiscalRemoto.validarSnapshot
     });
@@ -2689,7 +3279,55 @@ function importarIntegrado(file) {
     let obj;
     try { obj = JSON.parse(fr.result); }
     catch (_) { alert("Arquivo JSON inválido."); return; }
-    const tipo = window.FiscalBackupIntegrado.classificarBackup(obj);
+    const tipo = window.FiscalBackupCompletoV2.classificarBackup(obj);
+    if (tipo === "completo-v2") {
+      try {
+        const sidecarV2 = obterSidecarV2(owner);
+        const validacao = await window.FiscalBackupCompletoV2.validarQualquerBackup(obj, {
+          owner: owner,
+          sidecarV2: sidecarV2,
+          validarFiscal: validarBackup,
+          validarRisco: (x) => window.FiscalBackupIntegrado.validarRiscoBasico(x),
+          validarSidecar: window.FiscalRemoto.validarSnapshot
+        });
+        const substituir = confirm(
+          "Backup completo V2 validado.\n\nOK = SUBSTITUIR Fiscal, Risco e Sidecar V1.\n" +
+          "O Sidecar V2 sera sempre MESCLADO, sem apagar ou sobrescrever registros.\n" +
+          "Cancelar = escolher MERGE tambem para Fiscal/Risco/Sidecar V1."
+        );
+        let estrategia = "substituir";
+        if (!substituir) {
+          if (!confirm("Aplicar MERGE no modulo base e mesclar o Sidecar V2 de forma append-only?")) return;
+          estrategia = "merge";
+        } else {
+          if (!confirm("Confirma substituir Fiscal/Risco/V1 e mesclar o Sidecar V2? A etapa V1 exige outro backup para desfazer.")) return;
+        }
+        const plano = window.FiscalBackupCompletoV2.planejarRestauracao(validacao, {}, {
+          estrategia: estrategia,
+          decisaoHumana: true
+        });
+        if (geracao !== fiscalGeracao || owner !== ownerPaginaAtual()) {
+          alert("A sessao mudou durante a validacao. O backup nao foi aplicado.");
+          return;
+        }
+        const resultado = await window.FiscalBackupCompletoV2.aplicarRestauracao(
+          plano, portasRestauracaoIntegrada(owner), sidecarV2
+        );
+        preparoLimparResultado(true);
+        renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
+        const v2Inseridos = resultado.sidecar_v2 && resultado.sidecar_v2.inseridos
+          ? resultado.sidecar_v2.inseridos : {};
+        alert("Backup completo V2 importado (" + estrategia + ").\n" +
+          "Fiscal: " + resultado.base.plano.fiscal.notas.length + " nota(s).\n" +
+          "Risco: " + resultado.base.plano.risco.posicoes.length + " posicao(oes).\n" +
+          "Sidecar V2 mesclado: " + (v2Inseridos.envelopes || 0) + " envelope(s), " +
+          (v2Inseridos.journal || 0) + " evento(s) de journal.\n" +
+          "O journal V2 existente foi preservado.");
+      } catch (e) {
+        alert("Backup completo V2 invalido ou nao aplicado: " + (e && e.message ? e.message : "erro"));
+      }
+      return;
+    }
     if (tipo === "fiscal-legado" || tipo === "risco-legado") {
       if (tipo === "fiscal-legado") {
         try {
@@ -3017,8 +3655,13 @@ function preparoTickersDaNota(nota) {
 }
 
 function preparoLimparResultado(limparCatalogos, preservarIrrf) {
+  preparoResultadoGeracao++;
   preparoUltimoResultado = null;
   preparoResultadoContexto = null;
+  preparoUltimoPayloadV3 = null;
+  preparoUltimoPayloadV3Snapshot = null;
+  preparoUltimoPayloadV3Owner = null;
+  preparoEnvioResultado = null;
   const envelope = document.getElementById("prepEnvelope");
   if (envelope) { envelope.textContent = ""; envelope.hidden = true; }
   const conferencia = document.getElementById("prepConferencia");
@@ -3027,6 +3670,14 @@ function preparoLimparResultado(limparCatalogos, preservarIrrf) {
   if (avisos) avisos.innerHTML = "";
   const copiar = document.getElementById("btnPrepCopiar");
   if (copiar) { copiar.hidden = true; copiar.disabled = true; }
+  const enviarSupabase = document.getElementById("btnPrepEnviarSupabase");
+  if (enviarSupabase) { enviarSupabase.hidden = true; enviarSupabase.disabled = true; enviarSupabase.textContent = "Enviar nota ao Supabase"; }
+  const statusEnvio = document.getElementById("prepEnvioStatus");
+  if (statusEnvio) { statusEnvio.textContent = ""; statusEnvio.className = "muted"; }
+  const registrarV2 = document.getElementById("btnPrepRegistrarV2");
+  if (registrarV2) { registrarV2.hidden = true; registrarV2.disabled = true; registrarV2.textContent = "Registrar localmente no Sidecar V2 (sem envio)"; }
+  const statusV2 = document.getElementById("prepV2Status");
+  if (statusV2) statusV2.textContent = "";
   if (preservarIrrf !== true) {
     const irrfWrap = document.getElementById("prepIrrfWrap");
     if (irrfWrap) irrfWrap.hidden = true;
@@ -3306,6 +3957,302 @@ function preparoRenderResultado(resultado) {
   if (irrfZero) irrfZero.checked = resultado.irrfVazioComoZero === true;
 }
 
+function preparoEntradaAdaptadorV3(nota, owner) {
+  const notaV3 = JSON.parse(JSON.stringify(nota));
+  const resumo = notaV3 && notaV3.resumo && notaV3.resumo.r ? notaV3.resumo.r : {};
+  const irrf = resumo.irrf;
+  const irrfVazio = irrf === null || irrf === undefined || (typeof irrf === "string" && irrf.trim() === "");
+  const confirmadoAusente = !!(preparoUltimoResultado && preparoUltimoResultado.irrfVazio === true && preparoUltimoResultado.irrfVazioComoZero === true);
+  let irrfStatus = notaV3.irrf_section_status || (irrfVazio ? "nao_verificada" : "presente");
+  if (irrfVazio && confirmadoAusente) { notaV3.resumo.r.irrf = "0,00"; irrfStatus = "presente"; }
+  const origemPdf = nota.origem_dados === "pdf_import";
+  const opcoes = {
+    ownerId: owner, source: origemPdf ? "pdf_import" : "manual", version: 1,
+    broker: preparoCatalogosResolvidos.broker, conta: preparoCatalogosResolvidos.conta,
+    instrumentos: preparoCatalogosResolvidos.instrumentos,
+    costSource: origemPdf ? "pdf_clear" : (document.getElementById("dryCostSource").value === "line" ? "line" : "summary"),
+    irrfStatus: irrfStatus, irrfNetTreatment: irrfStatus === "presente" ? "separado" : undefined,
+    lineMap: []
+  };
+  if (origemPdf) {
+    const file = preparoUltimoPdfFile;
+    if (!file || file.type !== "application/pdf") throw new Error("O PDF original não está mais disponível nesta sessão. Importe o arquivo novamente.");
+    if (!preparoUltimoPdfContext || preparoUltimoPdfContext.nr_nota !== String(nota.nr_nota || "") || preparoUltimoPdfContext.data_pregao !== String(nota.data_pregao || "")) throw new Error("O PDF selecionado não corresponde ao número/data da nota escolhida. Reimporte o documento correto.");
+    if (!window.crypto || typeof window.crypto.randomUUID !== "function") throw new Error("Web Crypto indisponível para gerar IDs de proveniência.");
+    const documentId = window.crypto.randomUUID().toLowerCase();
+    const sourceImportId = window.crypto.randomUUID().toLowerCase();
+    const importRowIds = {};
+    ["cost:clearing:taxa_liquidacao","cost:clearing:taxa_registro","cost:bolsa:taxa_termo_opcoes","cost:bolsa:taxa_ana","cost:bolsa:emolumentos","cost:bolsa:taxa_transferencia_ativos","cost:custos_operacionais:taxa_operacional","cost:custos_operacionais:execucao","cost:custos_operacionais:taxa_custodia","cost:custos_operacionais:impostos","cost:custos_operacionais:outros","irrf:irrf_operacoes"].forEach(function(key){importRowIds[key]=window.crypto.randomUUID().toLowerCase();});
+    opcoes.sourceImportId=sourceImportId; opcoes.documentId=documentId; opcoes.importRowIds=importRowIds;
+    preparoUltimoPdfRegistro={file:file,filename:file.name,documentId:documentId,importId:sourceImportId,importRowIds:importRowIds,periodStart:nota.data_pregao,periodEnd:nota.data_pregao,report:{parser:"clear_avista_v1",parser_version:"1.0.1",user_reviewed:true,review_scope:"11 custos discriminados e IRRF separado"}};
+  } else { preparoUltimoPdfRegistro=null; }
+  return {nota:notaV3,opcoes:opcoes};
+}
+function preparoMostrarEnvioBloqueado(nota, mensagem) {
+  if (!nota || nota.modo !== "acoes_a_vista") return;
+  const botao = document.getElementById("btnPrepEnviarSupabase");
+  const status = document.getElementById("prepEnvioStatus");
+  if (!botao || !status) return;
+  botao.hidden = false;
+  botao.disabled = true;
+  botao.textContent = "Enviar nota ao Supabase";
+  status.className = "muted warn";
+  status.textContent = "Envio bloqueado: " + mensagem;
+}
+
+function preparoAtualizarDisponibilidadeV2(nota) {
+  const botao = document.getElementById("btnPrepRegistrarV2");
+  const status = document.getElementById("prepV2Status");
+  if (!botao || !status) return;
+  botao.hidden = false;
+  botao.disabled = true;
+
+  const pdfImport = !!(nota && nota.origem_dados === "pdf_import");
+  if (!nota || nota.origem_dados !== "manual") {
+    if (!pdfImport) {
+      const mensagem = "nota histórica sem proveniência registrada; a origem não será presumida como manual.";
+      status.textContent = "Bloqueado no V3: " + mensagem;
+      preparoMostrarEnvioBloqueado(nota, mensagem);
+      return;
+    }
+    const mensagem = "nota originada de PDF; proveniência será registrada pelo fluxo V3 autenticado.";
+    status.textContent = "Sidecar V2 permanece local; " + mensagem;
+  }
+  const owner = ownerPaginaAtual();
+  if (!owner || !window.FiscalAuth || typeof window.FiscalAuth.isAuthenticated !== "function" ||
+      !window.FiscalAuth.isAuthenticated()) {
+    const mensagem = "entre na conta autenticada antes de preparar a nota.";
+    status.textContent = "Bloqueado: " + mensagem;
+    preparoMostrarEnvioBloqueado(nota, mensagem);
+    return;
+  }
+  if (!preparoCatalogosCorrespondem(nota) || !preparoResultadoCorresponde(nota)) {
+    const mensagem = "prévia ou catálogos desatualizados. Resolva os catálogos e prepare novamente.";
+    status.textContent = "Bloqueado: " + mensagem;
+    preparoMostrarEnvioBloqueado(nota, mensagem);
+    return;
+  }
+  if (!window.FiscalNotaV3 || typeof window.FiscalNotaV3.adaptarNota !== "function") {
+    const mensagem = "adaptador FiscalNotaV3 indisponível.";
+    status.textContent = "Bloqueado: " + mensagem;
+    preparoMostrarEnvioBloqueado(nota, mensagem);
+    return;
+  }
+  const entradaV3 = preparoEntradaAdaptadorV3(nota, owner);
+  const adaptado = window.FiscalNotaV3.adaptarNota(entradaV3.nota, entradaV3.opcoes);
+  if (!adaptado || adaptado.ok !== true || !adaptado.payload) {
+    const motivos = adaptado && Array.isArray(adaptado.bloqueios)
+      ? adaptado.bloqueios.map(function (item) {
+          return item.codigo + (item.campo ? " (" + item.campo + ")" : "") + ": " + item.mensagem;
+        }).join(" | ")
+      : "nota não aprovada pelo contrato V3";
+    status.textContent = "Bloqueado pelo FiscalNotaV3: " + motivos;
+    preparoMostrarEnvioBloqueado(nota, "contrato V3 recusou a nota: " + motivos);
+    return;
+  }
+  if (nota.origem_dados === "pdf_import") {
+    if (!window.FiscalNotaPdfEnvio || !preparoUltimoPdfRegistro) { preparoMostrarEnvioBloqueado(nota, "módulo de proveniência PDF indisponível."); return; }
+    try { preparoUltimoPdfRegistro.rows = window.FiscalNotaPdfEnvio.montarLinhasImportacao(adaptado.payload); }
+    catch (e) { preparoMostrarEnvioBloqueado(nota, e.message); return; }
+  }
+  botao.disabled = false;
+  if (pdfImport) botao.disabled = true;
+  status.textContent = pdfImport ? "PDF aprovado para envio V3 com proveniência; Sidecar V2 permanece bloqueado/local." : "Aprovada pelo contrato V3. O registro local no Sidecar V2 continua sem envio.";
+
+  preparoUltimoPayloadV3 = adaptado.payload;
+  preparoUltimoPayloadV3Snapshot = JSON.stringify(nota);
+  preparoUltimoPayloadV3Owner = owner;
+  const enviar = document.getElementById("btnPrepEnviarSupabase");
+  const statusEnvio = document.getElementById("prepEnvioStatus");
+  if (enviar && statusEnvio) {
+    enviar.hidden = false;
+    enviar.disabled = false;
+    statusEnvio.className = "muted";
+    statusEnvio.textContent = nota.origem_dados === "pdf_import" ? "PDF Clear A Vista aprovado. O envio exige confirmação para armazenar o arquivo privado e registrar a proveniência." : "Nota manual A Vista aprovada. O envio remoto exige clique e confirmação adicionais.";
+  }
+}
+
+async function preparoEnviarSupabaseUI() {
+  const botao = document.getElementById("btnPrepEnviarSupabase");
+  const status = document.getElementById("prepEnvioStatus");
+  if (!botao || botao.disabled || preparoEnvioEmAndamento || preparoEnvioResultado) return;
+
+  let nota;
+  let owner;
+  let controlesTravados = [];
+  try {
+    nota = preparoNotaSelecionada();
+    owner = ownerPaginaAtual();
+    if (!owner || !window.FiscalAuth || typeof window.FiscalAuth.isAuthenticated !== "function" ||
+        !window.FiscalAuth.isAuthenticated() || window.FiscalAuth.getUserId() !== owner) {
+      throw new Error("Sessão autenticada ausente ou alterada. Entre novamente e prepare a nota.");
+    }
+    if (nota.modo !== "acoes_a_vista" || !["manual","pdf_import"].includes(nota.origem_dados)) {
+      throw new Error("Somente notas manuais ou PDF Clear de Ações à Vista podem ser enviadas nesta etapa.");
+    }
+    if (!preparoResultadoCorresponde(nota) || !preparoCatalogosCorrespondem(nota)) {
+      throw new Error("Prévia, confirmação de IRRF ou catálogos desatualizados. Prepare novamente.");
+    }
+    if (!preparoUltimoPayloadV3 ||
+        preparoUltimoPayloadV3Owner !== owner ||
+        preparoUltimoPayloadV3Snapshot !== JSON.stringify(nota)) {
+      throw new Error("O envelope V3 não corresponde mais à nota/conta selecionada. Prepare novamente.");
+    }
+    if (!window.FiscalNotaEnvio ||
+        typeof window.FiscalNotaEnvio.enviarNotaManualAvista !== "function") {
+      throw new Error("Módulo de envio V3 indisponível.");
+    }
+
+    if (nota.origem_dados === "manual") {
+      const entradaV3 = preparoEntradaAdaptadorV3(nota, owner);
+      const adaptado = window.FiscalNotaV3.adaptarNota(entradaV3.nota, entradaV3.opcoes);
+      if (!adaptado || adaptado.ok !== true || !adaptado.payload || JSON.stringify(adaptado.payload) !== JSON.stringify(preparoUltimoPayloadV3)) {
+        throw new Error("O payload V3 mudou desde a pré-visualização. Prepare novamente.");
+      }
+    } else if (!preparoUltimoPdfRegistro || !Array.isArray(preparoUltimoPdfRegistro.rows) ||
+               !preparoUltimoPdfFile || preparoUltimoPdfRegistro.file !== preparoUltimoPdfFile) {
+      throw new Error("O PDF original ou manifesto de proveniência não corresponde à prévia. Importe e prepare novamente.");
+    }
+
+    const total = fmt(nota.total_liquido);
+    const numero = nota.nr_nota || "(sem número)";
+    const data = nota.data_pregao || "";
+    const confirmar = window.confirm(
+      "Confirma o envio ao Supabase da nota " + (nota.origem_dados === "pdf_import" ? "importada do PDF " : "manual ") + numero + " (" + data + ")?\n\n" +
+      "Mercado: Ações à Vista\nTotal líquido: " + total + "\n\n" +
+      (nota.origem_dados === "pdf_import" ? "O PDF original será enviado ao bucket privado fiscal-documents; hash SHA-256, documento, importação e 12 linhas aceitas serão registrados. Depois, a nota será gravada pela RPC V3. " : "A gravação remota será executada agora. ") + "O registro local e o Sidecar V2 não serão marcados como sincronizados automaticamente."
+    );
+    if (!confirmar) return;
+
+    const geracao = preparoResultadoGeracao;
+    const idsControles = [
+      "prepNota", "prepCorretora", "prepConta", "prepIrrfZero",
+      "btnPrepResolver", "btnPrepPreview", "btnPrepCopiar", "btnPrepRegistrarV2"
+    ];
+    controlesTravados = idsControles.map(function (id) {
+      const elemento = document.getElementById(id);
+      if (!elemento) return null;
+      const anterior = elemento.disabled;
+      elemento.disabled = true;
+      return { elemento: elemento, disabled: anterior };
+    }).filter(Boolean);
+    preparoEnvioEmAndamento = true;
+    botao.disabled = true;
+    botao.textContent = "Enviando ao Supabase...";
+    status.textContent = "Enviando uma única chamada autenticada. Não feche a página durante a operação.";
+
+    const envioOpcoes = {
+      nota: nota,
+      notaSnapshot: JSON.stringify(nota),
+      previewValido: preparoResultadoCorresponde(nota) &&
+        preparoCatalogosCorrespondem(nota) &&
+        preparoUltimoPayloadV3Owner === owner,
+      ownerId: owner,
+      envelope: preparoUltimoPayloadV3,
+      bridge: window.FiscalAuthV3,
+      rpc: window.FiscalNotaV3Rpc
+    };
+    const resultado = nota.origem_dados === "pdf_import"
+      ? await window.FiscalNotaPdfEnvio.enviarNotaPdfClear(Object.assign({}, envioOpcoes, { registro: preparoUltimoPdfRegistro }))
+      : await window.FiscalNotaEnvio.enviarNotaManualAvista(envioOpcoes);
+
+    if (geracao !== preparoResultadoGeracao) return;
+    preparoEnvioResultado = resultado || null;
+    if (resultado && resultado.ok === true &&
+        (resultado.status === "created" || resultado.status === "replayed")) {
+      botao.textContent = "Enviada ao Supabase";
+      botao.disabled = true;
+      status.className = "muted ok";
+      status.textContent = (resultado.status === "replayed"
+        ? "O Supabase confirmou que esta mesma identidade já estava gravada (replay idempotente). "
+        : "Nota gravada e resposta V3 validada pelo Supabase. ") +
+        "ID remoto: " + resultado.id + "; client_id: " + resultado.client_id +
+        ". O Sidecar V2 permanece local e não foi marcado como sincronizado.";
+      return;
+    }
+
+    if (resultado && resultado.status === "indeterminate") {
+      botao.textContent = "Envio com resultado indeterminado";
+      botao.disabled = true;
+      status.className = "muted warn";
+      status.textContent = resultado.stage === "provenance"
+        ? "O PDF e sua proveniência podem ter sido registrados, mas a confirmação da operação foi perdida. A nota NÃO foi enviada nesta tentativa. Não repita; reconcilie o documento antes de continuar. " + ((resultado.error && resultado.error.message) || "")
+        : "O Supabase pode ter gravado a nota, mas não foi possível confirmar a resposta. Não repita o envio agora; é necessária reconciliação somente leitura. " + ((resultado.error && resultado.error.message) || "");
+      return;
+    }
+
+    botao.textContent = "Envio recusado — preparar novamente";
+    botao.disabled = true;
+    status.className = "muted err";
+    status.textContent = "O envio foi recusado e não foi confirmado: " +
+      ((resultado && resultado.error && resultado.error.message) || "erro não classificado") +
+      ". Corrija a causa e gere uma nova pré-visualização antes de tentar novamente.";
+  } catch (erro) {
+    botao.disabled = true;
+    botao.textContent = "Envio bloqueado — preparar novamente";
+    status.className = "muted err";
+    status.textContent = (erro && erro.message ? erro.message : "Não foi possível enviar.") +
+      " Nenhum novo envio foi iniciado.";
+  } finally {
+    controlesTravados.forEach(function (item) {
+      item.elemento.disabled = item.disabled;
+    });
+    preparoEnvioEmAndamento = false;
+  }
+}
+
+async function preparoRegistrarV2UI() {
+  const botao = document.getElementById("btnPrepRegistrarV2");
+  const status = document.getElementById("prepV2Status");
+  if (!botao || botao.disabled) return;
+  botao.disabled = true;
+  try {
+    const nota = preparoNotaSelecionada();
+    const owner = ownerPaginaAtual();
+    if (!owner || !window.FiscalAuth || typeof window.FiscalAuth.isAuthenticated !== "function" ||
+        !window.FiscalAuth.isAuthenticated()) {
+      throw new Error("Sessão autenticada ausente; nada foi gravado.");
+    }
+    if (nota.origem_dados !== "manual") {
+      throw new Error(nota.origem_dados === "pdf_import"
+        ? "Nota PDF bloqueada: proveniência source_import_id ainda não implementada."
+        : "Nota histórica sem proveniência manual registrada; registro V2 bloqueado.");
+    }
+    if (!preparoResultadoCorresponde(nota) || !preparoCatalogosCorrespondem(nota)) {
+      throw new Error("Prévia ou catálogos foram alterados; prepare novamente.");
+    }
+    const entradaV3 = preparoEntradaAdaptadorV3(nota, owner);
+    const adaptado = window.FiscalNotaV3.adaptarNota(entradaV3.nota, entradaV3.opcoes);
+    if (!adaptado || adaptado.ok !== true || !adaptado.payload) {
+      throw new Error("FiscalNotaV3 bloqueou a nota: " +
+        ((adaptado && adaptado.bloqueios || []).map(function (item) {
+          return item.codigo + ": " + item.mensagem;
+        }).join(" | ") || "payload inválido"));
+    }
+
+    const sidecar = obterSidecarV2(owner);
+    const registro = await sidecar.prepararEnvelope({
+      owner_id: owner,
+      local_id: nota.id,
+      note_version: 1,
+      esquema_identidade: "fiscal-v3-client",
+      envelope_json: JSON.stringify(adaptado.payload),
+      source_json: JSON.stringify(nota),
+      supersedes_id: null
+    });
+    const resultado = await sidecar.registrarEnvelope(registro);
+    if (!resultado || resultado.owner_id !== owner || resultado.estado !== "pending") {
+      throw new Error("Sidecar V2 não confirmou o estado pending local.");
+    }
+    status.textContent = resultado.idempotente
+      ? "Esta nota já estava registrada no Sidecar V2 local (pending). Nenhum envio ocorreu."
+      : "Nota registrada no Sidecar V2 local (pending). Nenhum envio, RPC ou acesso ao Supabase ocorreu.";
+    botao.textContent = "Registrada localmente";
+  } catch (erro) {
+    status.textContent = "Registro local não concluído: " + (erro && erro.message ? erro.message : "erro desconhecido");
+    botao.disabled = false;
+  }
+}
 function preparoPrepararUI() {
   let nota;
   try {
@@ -3345,6 +4292,7 @@ function preparoPrepararUI() {
     preparoUltimoResultado = resultado;
     preparoResultadoContexto = preparoContextoAtual(nota);
     preparoRenderResultado(resultado);
+    preparoAtualizarDisponibilidadeV2(nota);
     preparoStatus("Pré-visualização pronta. Nada foi enviado.", "ok");
   } catch (e) {
     preparoLimparResultado(false, true);
@@ -3425,9 +4373,22 @@ async function fiscalInicializar() {
 
 document.addEventListener("DOMContentLoaded", () => {
   renderRegras();
-  addLinha(); addLinha(); addLinha(); addLinha(); // amostra: 4 negociações
+  montarFormularioResumoPdfAvista();
+  atualizarFormularioMercado();
+  addLinha(); addLinha(); addLinha(); addLinha(); // quatro linhas iniciais no formulário selecionado
   document.getElementById("btnAddLinha").onclick = () => addLinha();
+  const btnAddLinhaAcoes = document.getElementById("btnAddLinhaAcoes");
+  if (btnAddLinhaAcoes) btnAddLinhaAcoes.onclick = () => addLinha();
+  const seletorFormulario = document.getElementById("f_formulario");
+  if (seletorFormulario) seletorFormulario.addEventListener("change", function () {
+    atualizarFormularioMercado();
+    const seletor = seletorTabelaLinhas(modoFormularioAtual());
+    const tbody = seletor ? document.querySelector(seletor) : null;
+    if (tbody && !tbody.querySelector("tr")) addLinha();
+  });
   document.getElementById("btnSalvarNota").onclick = salvarNota;
+  document.getElementById("btnNovaNotaManual").onclick = iniciarNovaNotaManualUI;
+  atualizarStatusOrigemNota();
   document.getElementById("btnApurar").onclick = apurar;
   document.getElementById("f_mes").addEventListener("change", atualizarPainelApuracao);
   document.getElementById("f_mes").addEventListener("input", atualizarPainelApuracao);
@@ -3452,7 +4413,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (btnDryRun) btnDryRun.onclick = executarDryRunUI;
   document.getElementById("btnImportPdf").onclick = () => document.getElementById("fileImportPdf").click();
   document.getElementById("fileImportPdf").onchange = e => {
-    if (e.target.files[0]) importarPdf(e.target.files[0]);
+    if (e.target.files[0]) { preparoUltimoPdfFile = e.target.files[0]; preparoUltimoPdfContext = null; importarPdf(e.target.files[0]); }
     e.target.value = "";
   };
   document.getElementById("pdfPasswordForm").addEventListener("submit", responderSenhaPdf);
@@ -3475,7 +4436,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const botoesPreparo = {
     btnPrepResolver: preparoResolverCatalogosUI,
     btnPrepPreview: preparoPrepararUI,
-    btnPrepCopiar: preparoCopiarUI
+    btnPrepCopiar: preparoCopiarUI,
+    btnPrepEnviarSupabase: preparoEnviarSupabaseUI,
+    btnPrepRegistrarV2: preparoRegistrarV2UI,
   };
   Object.keys(botoesPreparo).forEach(function (id) {
     const botao = document.getElementById(id);

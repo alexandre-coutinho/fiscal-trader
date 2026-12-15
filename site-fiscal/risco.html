@@ -56,6 +56,11 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
 
 <div id="appContent" hidden>
 <main>
+  <div id="persistenciaStatusRisco" class="card" role="status" aria-live="polite" hidden>
+    <strong>Alterações do Risco ainda não foram salvas neste navegador.</strong>
+    <p id="persistenciaTextoRisco" class="muted">Os dados permanecem na memória desta página. Não feche nem recarregue enquanto o aviso estiver ativo.</p>
+    <button id="btnTentarSalvarRisco" class="small" type="button">Tentar salvar novamente</button>
+  </div>
   <div class="card">
     <h2>Painel de Risco</h2>
     <div class="grid">
@@ -122,6 +127,63 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
   const fmt = (v) => "R$ " + (v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
   const fmtNum = (v) => (v==null?"—":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:6}));
 
+  const Risco = Object.freeze({ riscoSalvar: riscoSalvar });
+  let riscoPersistenciaPendente = false;
+
+  function mostrarAvisoPersistenciaRisco(mensagem, permiteRetry) {
+    const box = $("persistenciaStatusRisco");
+    const texto = $("persistenciaTextoRisco");
+    const botao = $("btnTentarSalvarRisco");
+    if (!box) return;
+    box.hidden = false;
+    if (texto) texto.textContent = mensagem;
+    if (botao) botao.hidden = !permiteRetry;
+  }
+
+  function salvarRisco() {
+    if (riscoDadosInvalidos) {
+      riscoPersistenciaPendente = false;
+      mostrarAvisoPersistenciaRisco(
+        "A gravação está bloqueada porque os dados existentes foram considerados inválidos. Os dados anteriores não foram sobrescritos.",
+        false
+      );
+      return false;
+    }
+    const ok = Risco.riscoSalvar();
+    riscoPersistenciaPendente = !ok;
+    if (ok) {
+      $("persistenciaStatusRisco").hidden = true;
+      return true;
+    }
+    mostrarAvisoPersistenciaRisco(
+      "Falha ao gravar no localStorage. A alteração permanece nesta página; tente salvar novamente antes de sair.",
+      true
+    );
+    return false;
+  }
+
+  function riscoTentarSalvarPendente() {
+    if (!riscoPersistenciaPendente) return true;
+    if (riscoDadosInvalidos) {
+      mostrarAvisoPersistenciaRisco(
+        "A gravação continua bloqueada porque os dados foram marcados como inválidos.",
+        false
+      );
+      return false;
+    }
+    const ok = Risco.riscoSalvar();
+    riscoPersistenciaPendente = !ok;
+    if (ok) {
+      $("persistenciaStatusRisco").hidden = true;
+      render();
+      return true;
+    }
+    mostrarAvisoPersistenciaRisco(
+      "O navegador ainda não permitiu gravar. Os dados continuam pendentes nesta página.",
+      true
+    );
+    return false;
+  }
   function render() {
     const s = window.riscoState;
     const sd = riscoSaldoDisponivel(s);
@@ -183,7 +245,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       if (!pos) return;
       const v = prompt("Nova cotação para " + pos.ativo + ":");
       if (v === null) return;
-      try { riscoAtualizarCotacao(window.riscoState, pos.ativo, pos.modalidade, Number(v)); riscoSalvar(); render(); }
+      try { riscoAtualizarCotacao(window.riscoState, pos.ativo, pos.modalidade, Number(v)); salvarRisco(); render(); }
       catch(e){ alert(e.message); }
     });
     tb.querySelectorAll("[data-stop]").forEach(b => b.onclick = () => {
@@ -192,7 +254,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       if (!pos) return;
       const v = prompt("Novo stop para " + pos.ativo + " (vazio para remover):");
       if (v === null) return;
-      try { riscoAtualizarStop(window.riscoState, pos.ativo, pos.modalidade, v.trim()===""?null:Number(v)); riscoSalvar(); render(); }
+      try { riscoAtualizarStop(window.riscoState, pos.ativo, pos.modalidade, v.trim()===""?null:Number(v)); salvarRisco(); render(); }
       catch(e){ alert(e.message); }
     });
 
@@ -215,22 +277,24 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     const v = pedir("Saldo inicial da corretora (R$):");
     if (v === null) return;
     if (v === "") { alert("Saldo inválido."); return; }
-    const anterior = window.riscoState.saldo_caixa;
     try {
       const valor = riscoParseValorMonetario(v);
       riscoDefinirSaldoInicial(window.riscoState, valor);
-      if (!riscoSalvar()) throw new Error("Não foi possível persistir o saldo.");
+      const persistiu = salvarRisco();
       render();
-      alert("Saldo inicial cadastrado: R$ " + valor.toFixed(2).replace(".", ","));
+      if (persistiu) {
+        alert("Saldo inicial cadastrado: R$ " + valor.toFixed(2).replace(".", ","));
+      } else {
+        alert("Saldo alterado nesta página, mas ainda não salvo. Use o aviso de persistência para tentar novamente.");
+      }
     } catch (e) {
-      window.riscoState.saldo_caixa = anterior;
       alert(e.message || "Saldo inválido.");
     }
   };
   $("btnPercLimite").onclick = () => {
     const v = $("inputPercLimite").value;
     if (v === null || v === "") return;
-    try { riscoDefinirPercentualLimite(window.riscoState, Number(v)); riscoSalvar(); render(); }
+    try { riscoDefinirPercentualLimite(window.riscoState, Number(v)); salvarRisco(); render(); }
     catch(e){ alert(e.message); }
   };
   $("btnPosicao").onclick = () => {
@@ -246,7 +310,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     const stop = pedir("Stop (vazio para nenhum):");
     try {
       riscoCadastrarPosicaoInicial(window.riscoState, ativo, mod, Number(q), Number(pm), cot===""?undefined:Number(cot), stop===""?undefined:Number(stop));
-      riscoSalvar(); render();
+      salvarRisco(); render();
     } catch(e){ alert(e.message); }
   };
   $("btnCompra").onclick = () => {
@@ -261,7 +325,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     const custo = pedir("Custos (vazio = 0):");
     try {
       riscoComprar(window.riscoState, ativo, mod, Number(q), Number(preco), custo===""?0:Number(custo));
-      riscoSalvar(); render();
+      salvarRisco(); render();
     } catch(e){ alert(e.message); }
   };
   $("btnVenda").onclick = () => {
@@ -276,18 +340,18 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     const custo = pedir("Custos (vazio = 0):");
     try {
       riscoVender(window.riscoState, ativo, mod, Number(q), Number(preco), custo===""?0:Number(custo));
-      riscoSalvar(); render();
+      salvarRisco(); render();
     } catch(e){ alert(e.message); }
   };
   $("btnDeposito").onclick = () => {
     const v = pedir("Valor do depósito:");
     if (v === null || v === "") return;
-    riscoDepositar(window.riscoState, Number(v)); riscoSalvar(); render();
+    riscoDepositar(window.riscoState, Number(v)); salvarRisco(); render();
   };
   $("btnRetirada").onclick = () => {
     const v = pedir("Valor da retirada:");
     if (v === null || v === "") return;
-    try { riscoRetirar(window.riscoState, Number(v)); riscoSalvar(); render(); }
+    try { riscoRetirar(window.riscoState, Number(v)); salvarRisco(); render(); }
     catch(e){ alert(e.message); }
   };
   $("btnCotacao").onclick = () => {
@@ -297,7 +361,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     if (!mod) return;
     const v = pedir("Cotação:");
     if (v === null || v === "") return;
-    try { riscoAtualizarCotacao(window.riscoState, ativo, mod, Number(v)); riscoSalvar(); render(); }
+    try { riscoAtualizarCotacao(window.riscoState, ativo, mod, Number(v)); salvarRisco(); render(); }
     catch(e){ alert(e.message); }
   };
   $("btnStop").onclick = () => {
@@ -307,7 +371,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     if (!mod) return;
     const v = pedir("Stop (vazio para remover):");
     if (v === null) return;
-    try { riscoAtualizarStop(window.riscoState, ativo, mod, v===""?null:Number(v)); riscoSalvar(); render(); }
+    try { riscoAtualizarStop(window.riscoState, ativo, mod, v===""?null:Number(v)); salvarRisco(); render(); }
     catch(e){ alert(e.message); }
   };
   $("btnExportar").onclick = () => {
@@ -328,6 +392,10 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       if (!confirm("Importar substitui TODOS os dados de risco. Continuar?")) return;
       try {
         riscoImportar(s);
+        window.riscoState = riscoState;
+        window.riscoDadosInvalidos = riscoDadosInvalidos;
+        riscoPersistenciaPendente = false;
+        $("persistenciaStatusRisco").hidden = true;
         render();
         alert("Importado com sucesso.");
       } catch(err) { alert("Backup inválido: " + err.message); }
@@ -336,7 +404,12 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     e.target.value = "";
   };
 
-  // Expor estado global para testes
+  $("btnTentarSalvarRisco").onclick = function () {
+    riscoTentarSalvarPendente();
+  };
+  window.salvarRisco = salvarRisco;
+  window.riscoTentarSalvarPendente = riscoTentarSalvarPendente;
+  window.riscoPersistenciaPendente = function () { return riscoPersistenciaPendente; };
   window.riscoState = riscoState;
   window.riscoDadosInvalidos = riscoDadosInvalidos;
 
@@ -349,6 +422,9 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     }
   });
   riscoCarregar();
+  if (riscoDadosInvalidos) {
+    mostrarAvisoPersistenciaRisco("Os dados salvos do Risco são inválidos. A gravação foi bloqueada para preservar o conteúdo original.", false);
+  }
   window.riscoState = riscoState;
   window.riscoDadosInvalidos = riscoDadosInvalidos;
   render();
