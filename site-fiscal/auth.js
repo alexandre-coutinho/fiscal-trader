@@ -836,6 +836,241 @@
     return resposta;
   }
 
+  function validarArgumentosCreateDayTradePdfNote(args) {
+    if (!ehObjetoSimples(args)) {
+      throw falhaPonte("22023", "Argumentos da RPC PDF Day Trade invalidos.", 400);
+    }
+    const chaves = Object.keys(args).sort();
+    const esperadas = ["p_client_id", "p_content", "p_supersedes_id", "p_source_import_id"].sort();
+    if (chaves.length !== esperadas.length ||
+        chaves.some(function (chave, i) { return chave !== esperadas[i]; })) {
+      throw falhaPonte("22023", "Argumentos da RPC PDF Day Trade contem chaves inesperadas ou ausentes.", 400);
+    }
+    if (typeof args.p_source_import_id !== "string" || !UUID_RE.test(args.p_source_import_id)) {
+      throw falhaPonte("22023", "p_source_import_id invalido.", 400);
+    }
+    validarArgumentosCreateDayTradeNote({
+      p_client_id: args.p_client_id,
+      p_content: args.p_content,
+      p_supersedes_id: args.p_supersedes_id
+    });
+  }
+
+  async function fiscalAuthCreateDayTradePdfNote(args, opcoes) {
+    if (state.ready !== true || state.configured !== true || !state.client) {
+      return respostaErroPonte("PGRST301", "Sessao autenticada e validada obrigatoria.", 401);
+    }
+    if (state.busy === true || state.validated !== true || !state.session || !state.user || !state.user.id) {
+      return respostaErroPonte("PGRST301", "Sessao autenticada e validada obrigatoria.", 401);
+    }
+    const usuario = state.user;
+    try {
+      validarOpcoesCreateNote(opcoes, usuario.id);
+      validarArgumentosCreateDayTradePdfNote(args);
+    } catch (e) {
+      return respostaErroPonte(e.codigo || "22023", e.message, e.status || 400);
+    }
+    const geracao = state.generation;
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("PGRST301", "Contexto autenticado alterado antes da RPC PDF Day Trade.", 401);
+    }
+    if (typeof state.client.schema !== "function") {
+      return respostaErroPonte("PGRST106", "Cliente Supabase nao oferece schema().", 500);
+    }
+    let clienteFiscal;
+    try {
+      clienteFiscal = state.client.schema("fiscal");
+    } catch (_) {
+      return respostaErroPonte("PGRST106", "Nao foi possivel selecionar o schema fiscal.", 500);
+    }
+    if (!clienteFiscal || typeof clienteFiscal.rpc !== "function") {
+      return respostaErroPonte("PGRST106", "Schema fiscal indisponivel para RPC PDF Day Trade.", 500);
+    }
+    let resposta;
+    try {
+      resposta = await clienteFiscal.rpc("create_daytrade_note_pdf", args);
+    } catch (e) {
+      if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Contexto de autenticacao alterado durante a RPC PDF Day Trade; resultado indeterminado.", 503);
+      }
+      throw e;
+    }
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Contexto de autenticacao alterado durante a RPC PDF Day Trade; resultado indeterminado.", 503);
+    }
+    return resposta;
+  }
+
+  function validarRegistroPdfDayTrade(args) {
+    if (!ehObjetoSimples(args)) throw falhaPonte("22023", "Registro PDF Day Trade invalido.", 400);
+    const chaves = Object.keys(args).sort();
+    const esperadas = ["documentId", "importId", "file", "filename", "tradeDate", "noteNumber", "report"].sort();
+    if (chaves.length !== esperadas.length || chaves.some(function (k, i) { return k !== esperadas[i]; })) {
+      throw falhaPonte("22023", "Registro PDF Day Trade contem chaves inesperadas ou ausentes.", 400);
+    }
+    if (typeof args.documentId !== "string" || !UUID_RE.test(args.documentId) ||
+        typeof args.importId !== "string" || !UUID_RE.test(args.importId)) {
+      throw falhaPonte("22023", "IDs de documento/importacao invalidos.", 400);
+    }
+    const file = args.file;
+    if (!file || typeof file.size !== "number" || file.size < 1 || file.size > 52428800 ||
+        file.type !== "application/pdf" || typeof file.arrayBuffer !== "function") {
+      throw falhaPonte("22023", "Arquivo deve ser PDF de 1 byte a 50 MiB.", 400);
+    }
+    if (typeof args.filename !== "string" || !args.filename.trim() || args.filename.length > 255 ||
+        /[\\/\u0000-\u001f]/.test(args.filename) || (file.name && file.name !== args.filename)) {
+      throw falhaPonte("22023", "Nome original do PDF invalido.", 400);
+    }
+    if (typeof args.tradeDate !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(args.tradeDate) ||
+        Number.isNaN(Date.parse(args.tradeDate + "T00:00:00Z"))) {
+      throw falhaPonte("22023", "Data da nota PDF invalida.", 400);
+    }
+    if (typeof args.noteNumber !== "string" || !/^[A-Za-z0-9./-]{1,32}$/.test(args.noteNumber)) {
+      throw falhaPonte("22023", "Numero da nota PDF invalido.", 400);
+    }
+    if (!ehObjetoSimples(args.report) ||
+        Object.keys(args.report).sort().join("|") !== ["mode", "note_number", "trade_date", "user_reviewed"].sort().join("|") ||
+        args.report.mode !== "day_trade_futuros" ||
+        args.report.note_number !== args.noteNumber ||
+        args.report.trade_date !== args.tradeDate ||
+        args.report.user_reviewed !== true) {
+      throw falhaPonte("22023", "Relatorio de revisao PDF Day Trade invalido.", 400);
+    }
+    return true;
+  }
+
+  async function fiscalAuthRegistrarPdfDayTrade(args, opcoes) {
+    if (state.ready !== true || state.configured !== true || !state.client ||
+        state.busy === true || state.validated !== true || !state.session || !state.user || !state.user.id) {
+      return respostaErroPonte("PGRST301", "Sessao autenticada e validada obrigatoria.", 401);
+    }
+    const usuario = state.user;
+    try {
+      validarOpcoesCreateNote(opcoes, usuario.id);
+      validarRegistroPdfDayTrade(args);
+    } catch (e) {
+      return respostaErroPonte(e.codigo || "22023", e.message, e.status || 400);
+    }
+    const geracao = state.generation;
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("PGRST301", "Contexto autenticado alterado antes do upload.", 401);
+    }
+    if (!window.crypto || !window.crypto.subtle || typeof window.crypto.randomUUID !== "function") {
+      return respostaErroPonte("CRYPTO_INDISPONIVEL", "Web Crypto indisponivel; upload bloqueado.", 500);
+    }
+
+    let hash;
+    try {
+      const buffer = await args.file.arrayBuffer();
+      if (buffer.byteLength !== args.file.size) throw new Error("Tamanho alterado");
+      const magic = new Uint8Array(buffer);
+      if (magic.length < 5 || magic[0] !== 37 || magic[1] !== 80 || magic[2] !== 68 || magic[3] !== 70 || magic[4] !== 45) {
+        throw new Error("Assinatura PDF invalida");
+      }
+      const digest = await window.crypto.subtle.digest("SHA-256", buffer);
+      hash = Array.from(new Uint8Array(digest)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+    } catch (_) {
+      return respostaErroPonte("PDF_HASH_FAILED", "Nao foi possivel validar e calcular SHA-256 do PDF.", 400);
+    }
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao mudou durante a leitura do PDF.", 503);
+    }
+
+    const safeName = args.filename.normalize("NFKC").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 180) || "nota.pdf";
+    const storagePath = usuario.id + "/" + args.documentId + "/" + safeName;
+    try {
+      await state.client.storage.from("fiscal-documents").upload(storagePath, args.file, {
+        contentType: "application/pdf",
+        upsert: false,
+        cacheControl: "3600"
+      });
+    } catch (_) {
+      // O registro remoto validará se o objeto já existe no bucket privado.
+    }
+    // Um upload anterior pode ter sido concluido mesmo sem a resposta (ou a
+    // chamada pode retornar conflito por caminho já existente). Prosseguimos
+    // somente para a RPC de registro, que valida a existencia do objeto no
+    // bucket privado antes de aceitar qualquer proveniencia.
+    // Se o objeto nao existir, a RPC recusara e o fluxo nao cria a nota.
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      try { await state.client.storage.from("fiscal-documents").remove([storagePath]); } catch (_) {}
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao mudou durante o upload; objeto removido quando possivel.", 503);
+    }
+
+    let resposta;
+    try {
+      resposta = await state.client.schema("fiscal").rpc("register_daytrade_pdf_import_v1", {
+        p_document_id: args.documentId,
+        p_import_id: args.importId,
+        p_original_filename: args.filename,
+        p_storage_path: storagePath,
+        p_sha256: hash,
+        p_byte_size: args.file.size,
+        p_mime_type: "application/pdf",
+        p_period_start: args.tradeDate,
+        p_period_end: args.tradeDate,
+        p_report: args.report
+      });
+    } catch (e) {
+      return {
+        data: null,
+        error: { code: "PDF_REGISTER_INDETERMINATE", message: e.message || "Registro PDF sem confirmacao." },
+        indeterminate: true,
+        reconciliation: { document_id: args.documentId, import_id: args.importId, storage_path: storagePath, sha256: hash }
+      };
+    }
+    if (!resposta || !resposta.data && !resposta.error) {
+      return {
+        data: null,
+        error: { code: "PDF_REGISTER_INDETERMINATE", message: "Resposta ausente ao registrar proveniencia; o registro pode ter sido concluido." },
+        indeterminate: true,
+        reconciliation: { document_id: args.documentId, import_id: args.importId, storage_path: storagePath, sha256: hash }
+      };
+    }
+    if (resposta.error) {
+      const httpStatus = Number(resposta.status || resposta.error.status || 0);
+      if (httpStatus >= 400 && httpStatus < 500) {
+        try { await state.client.storage.from("fiscal-documents").remove([storagePath]); } catch (_) {}
+        return resposta;
+      }
+      return {
+        data: null,
+        error: { code: "PDF_REGISTER_INDETERMINATE", message: "Registro de proveniencia sem confirmacao; reconcilie antes de repetir." },
+        indeterminate: true,
+        reconciliation: { document_id: args.documentId, import_id: args.importId, storage_path: storagePath, sha256: hash }
+      };
+    }
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Registro PDF pode ter sido concluido, mas a sessao mudou; reconcilie antes de repetir.", 503);
+    }
+    const registro = resposta.data;
+    if (!ehObjetoSimples(registro) || !["created", "replayed"].includes(registro.status) ||
+        typeof registro.document_id !== "string" || !UUID_RE.test(registro.document_id) ||
+        typeof registro.import_id !== "string" || !UUID_RE.test(registro.import_id) ||
+        typeof registro.storage_path !== "string" || !registro.storage_path.startsWith(usuario.id + "/")) {
+      return {
+        data: null,
+        error: { code: "PDF_REGISTER_INDETERMINATE", message: "Resposta de registro PDF fora do contrato; reconcilie antes de repetir." },
+        indeterminate: true,
+        reconciliation: { document_id: args.documentId, import_id: args.importId, storage_path: storagePath, sha256: hash }
+      };
+    }
+    if (registro.storage_path !== storagePath) {
+      try { await state.client.storage.from("fiscal-documents").remove([storagePath]); } catch (_) {}
+    }
+    return {
+      data: {
+        status: registro.status,
+        document_id: registro.document_id,
+        import_id: registro.import_id,
+        storage_path: registro.storage_path,
+        sha256: hash,
+        byte_size: args.file.size
+      },
+      error: null
+    };
+  }
+
   function obterValidadorV3() {
     try {
       const api = (typeof window !== "undefined" && window.FiscalNotaV3)
@@ -1187,7 +1422,9 @@
   });
 
   window.FiscalAuthDayTrade = Object.freeze({
-    createDayTradeNote: fiscalAuthCreateDayTradeNote
+    createDayTradeNote: fiscalAuthCreateDayTradeNote,
+    createDayTradePdfNote: fiscalAuthCreateDayTradePdfNote,
+    registrarPdfDayTrade: fiscalAuthRegistrarPdfDayTrade
   });
 
   document.addEventListener("DOMContentLoaded", init);

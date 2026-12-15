@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const webcrypto = require("node:crypto").webcrypto;
 const rpc = require("../site-fiscal/fiscal-nota-rpc.js");
 
 const RAIZ = path.resolve(__dirname, "..");
@@ -171,6 +172,8 @@ function criarSdk(opcoes) {
     loginSession: opcoes && opcoes.loginSession ? opcoes.loginSession : null,
     rpcHandler: opcoes && opcoes.rpcHandler ? opcoes.rpcHandler : null,
     catalogHandler: opcoes && opcoes.catalogHandler ? opcoes.catalogHandler : null,
+    storageHandler: opcoes && opcoes.storageHandler ? opcoes.storageHandler : null,
+    storageCalls: [],
     schemaCalls: [],
     rpcCalls: [],
     catalogCalls: [],
@@ -281,6 +284,22 @@ function criarSdk(opcoes) {
         return { data: { subscription: { unsubscribe: function () {} } } };
       }
     },
+    storage: {
+      from: function (bucket) {
+        return {
+          upload: function (storagePath, file, options) {
+            estado.storageCalls.push({ operation: "upload", bucket: bucket, path: storagePath, file: file, options: options });
+            if (estado.storageHandler) return Promise.resolve(estado.storageHandler("upload", bucket, storagePath, file, options));
+            return Promise.resolve({ data: { path: storagePath }, error: null });
+          },
+          remove: function (paths) {
+            estado.storageCalls.push({ operation: "remove", bucket: bucket, paths: paths });
+            if (estado.storageHandler) return Promise.resolve(estado.storageHandler("remove", bucket, paths));
+            return Promise.resolve({ data: paths, error: null });
+          }
+        };
+      }
+    },
     schema: function (nome) {
       estado.schemaCalls.push(nome);
       return {
@@ -320,6 +339,7 @@ function criarHarness(opcoes) {
     setTimeout: setTimeout,
     clearTimeout: clearTimeout,
     Promise: Promise,
+    crypto: webcrypto,
     Date: Date,
     Math: Math,
     JSON: JSON,
@@ -590,6 +610,42 @@ test("transmissor Day Trade chama somente create_daytrade_note", async function 
   assert.equal(chamadas[0].args.p_client_id, CLIENT_ID);
 });
 
+test("transmissor PDF Day Trade usa RPC dedicada e inclui source_import_id", async function () {
+  const chamadas = [];
+  const resultado = await rpc.transmitirNotaDayTradePdf({
+    client: {
+      rpc: function (nome, args) {
+        chamadas.push({ nome: nome, args: args });
+        return Promise.resolve({ data: respostaCriada(args), error: null, status: 201 });
+      }
+    },
+    envelope: argumentosValidos(),
+    sourceImportId: TRADE_ID,
+    timeoutMs: 1000
+  });
+  assert.equal(resultado.ok, true);
+  assert.equal(chamadas.length, 1);
+  assert.equal(chamadas[0].nome, "create_daytrade_note_pdf");
+  assert.equal(chamadas[0].args.p_source_import_id, TRADE_ID);
+});
+
+test("transmissor PDF Day Trade bloqueia import_id ausente antes da RPC", async function () {
+  let chamadas = 0;
+  const resultado = await rpc.transmitirNotaDayTradePdf({
+    client: {
+      rpc: function () {
+        chamadas += 1;
+        return Promise.resolve({ data: null, error: null });
+      }
+    },
+    envelope: argumentosValidos()
+  });
+  assert.equal(resultado.ok, false);
+  assert.equal(resultado.status, "rejected");
+  assert.equal(resultado.error.kind, "validacao_local");
+  assert.equal(chamadas, 0);
+});
+
 test("transmissor Day Trade bloqueia outros modos antes da RPC", async function () {
   let chamadas = 0;
   const envelope = argumentosValidos();
@@ -641,12 +697,159 @@ test("RPC Day Trade bloqueia expectedUserId ausente ou diferente", async functio
 
 test("API Day Trade permanece congelada e nao expoe cliente ou tokens", async function () {
   const harness = await harnessAutenticado();
-  assert.deepEqual(Array.from(Object.keys(harness.FiscalAuthDayTrade)), ["createDayTradeNote"]);
+  assert.deepEqual(Array.from(Object.keys(harness.FiscalAuthDayTrade)).sort(), ["createDayTradeNote", "createDayTradePdfNote", "registrarPdfDayTrade"].sort());
   assert.equal(Object.isFrozen(harness.FiscalAuthDayTrade), true);
+  assert.equal(typeof harness.FiscalAuthDayTrade.createDayTradePdfNote, "function");
+  assert.equal(typeof harness.FiscalAuthDayTrade.registrarPdfDayTrade, "function");
   assert.equal(harness.FiscalAuthDayTrade.rpc, undefined);
   assert.equal(harness.FiscalAuthDayTrade.client, undefined);
   assert.equal(harness.FiscalAuthDayTrade.access_token, undefined);
   assert.equal(harness.FiscalAuthDayTrade.refresh_token, undefined);
+});
+
+test("RPC PDF Day Trade usa endpoint dedicado e preserva source_import_id", async function () {
+  let respostaRegistrada = null;
+  const harness = await harnessAutenticado({
+    rpcHandler: function (funcao, args) {
+      respostaRegistrada = {
+        data: respostaCriada(args),
+        error: null,
+        status: 201
+      };
+      return Promise.resolve(respostaRegistrada);
+    }
+  });
+  const args = Object.assign(argumentosValidos(), { p_source_import_id: TRADE_ID });
+  const resultado = await harness.FiscalAuthDayTrade.createDayTradePdfNote(
+    args,
+    { expectedUserId: USER_A }
+  );
+  assert.equal(resultado, respostaRegistrada);
+  assert.equal(harness.estado.rpcCalls.at(-1).funcao, "create_daytrade_note_pdf");
+  assert.equal(harness.estado.rpcCalls.at(-1).args.p_source_import_id, TRADE_ID);
+});
+
+test("RPC PDF Day Trade bloqueia import_id invalido antes da RPC", async function () {
+  const harness = await harnessAutenticado();
+  const args = Object.assign(argumentosValidos(), { p_source_import_id: "nao-e-uuid" });
+  const resultado = await harness.FiscalAuthDayTrade.createDayTradePdfNote(
+    args,
+    { expectedUserId: USER_A }
+  );
+  assertBloqueado(resultado, harness, "22023");
+});
+
+test("registro PDF Day Trade envia ao bucket privado e registra proveniencia", async function () {
+  const storagePath = USER_A + "/" + REMOTE_ID + "/nota-daytrade.pdf";
+  const harness = await harnessAutenticado({
+    rpcHandler: function (funcao, args) {
+      assert.equal(funcao, "register_daytrade_pdf_import_v1");
+      assert.equal(args.p_storage_path, storagePath);
+      assert.equal(args.p_parser, undefined);
+      return Promise.resolve({
+        data: {
+          status: "created",
+          document_id: REMOTE_ID,
+          import_id: TRADE_ID,
+          storage_path: storagePath,
+          sha256: "a".repeat(64)
+        },
+        error: null,
+        status: 200
+      });
+    }
+  });
+  const bytes = Uint8Array.from([37, 80, 68, 70, 45, 49]).buffer;
+  const file = {
+    name: "nota-daytrade.pdf",
+    type: "application/pdf",
+    size: 6,
+    arrayBuffer: function () { return Promise.resolve(bytes); }
+  };
+  const args = {
+    documentId: REMOTE_ID,
+    importId: TRADE_ID,
+    file: file,
+    filename: file.name,
+    tradeDate: "2026-12-03",
+    noteNumber: "951.287",
+    report: {
+      mode: "day_trade_futuros",
+      note_number: "951.287",
+      trade_date: "2026-12-03",
+      user_reviewed: true
+    }
+  };
+  const resultado = await harness.FiscalAuthDayTrade.registrarPdfDayTrade(
+    args,
+    { expectedUserId: USER_A }
+  );
+  assert.equal(resultado.error, null);
+  assert.equal(resultado.data.document_id, REMOTE_ID);
+  assert.equal(resultado.data.import_id, TRADE_ID);
+  assert.equal(harness.estado.storageCalls.length, 1);
+  assert.equal(harness.estado.storageCalls[0].operation, "upload");
+  assert.equal(harness.estado.storageCalls[0].bucket, "fiscal-documents");
+  assert.equal(harness.estado.storageCalls[0].path, storagePath);
+  assert.equal(harness.estado.rpcCalls.length, 1);
+  assert.equal(harness.estado.rpcCalls[0].args.p_mime_type, "application/pdf");
+  assert.equal(harness.estado.rpcCalls[0].args.p_period_start, "2026-12-03");
+});
+
+test("registro PDF Day Trade reconcilia caminho ja enviado e retorna replay", async function () {
+  const storagePath = USER_A + "/" + REMOTE_ID + "/nota-daytrade.pdf";
+  const harness = await harnessAutenticado({
+    storageHandler: function (operation) {
+      if (operation === "upload") return { data: null, error: { statusCode: "409", message: "The resource already exists" } };
+      return { data: [], error: null };
+    },
+    rpcHandler: function (funcao, args) {
+      assert.equal(funcao, "register_daytrade_pdf_import_v1");
+      assert.equal(args.p_storage_path, storagePath);
+      return Promise.resolve({
+        data: { status: "replayed", document_id: REMOTE_ID, import_id: TRADE_ID, storage_path: storagePath, sha256: "a".repeat(64) },
+        error: null,
+        status: 200
+      });
+    }
+  });
+  const bytes = Uint8Array.from([37, 80, 68, 70, 45, 49]).buffer;
+  const file = {
+    name: "nota-daytrade.pdf",
+    type: "application/pdf",
+    size: 6,
+    arrayBuffer: function () { return Promise.resolve(bytes); }
+  };
+  const resultado = await harness.FiscalAuthDayTrade.registrarPdfDayTrade({
+    documentId: REMOTE_ID,
+    importId: TRADE_ID,
+    file: file,
+    filename: file.name,
+    tradeDate: "2026-12-03",
+    noteNumber: "951.287",
+    report: { mode: "day_trade_futuros", note_number: "951.287", trade_date: "2026-12-03", user_reviewed: true }
+  }, { expectedUserId: USER_A });
+  assert.equal(resultado.error, null);
+  assert.equal(resultado.data.status, "replayed");
+  assert.equal(harness.estado.rpcCalls.length, 1);
+  assert.equal(harness.estado.storageCalls.filter((call) => call.operation === "remove").length, 0);
+});
+
+test("registro PDF Day Trade bloqueia arquivo que nao e PDF antes do upload", async function () {
+  const harness = await harnessAutenticado();
+  const file = { name: "nota.txt", type: "text/plain", size: 6, arrayBuffer: function () { return Promise.resolve(new ArrayBuffer(6)); } };
+  const resultado = await harness.FiscalAuthDayTrade.registrarPdfDayTrade({
+    documentId: REMOTE_ID,
+    importId: TRADE_ID,
+    file: file,
+    filename: file.name,
+    tradeDate: "2026-12-03",
+    noteNumber: "951.287",
+    report: { mode: "day_trade_futuros", note_number: "951.287", trade_date: "2026-12-03", user_reviewed: true }
+  }, { expectedUserId: USER_A });
+  assert.equal(resultado.error.code, "22023");
+  assert.equal(harness.estado.storageCalls.length, 0);
+  assert.equal(harness.estado.rpcCalls.length, 0);
 });
 
 test("catalogo: listBrokers usa schema fiscal e somente id/name", async function () {

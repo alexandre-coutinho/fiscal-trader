@@ -1145,6 +1145,7 @@ let preparoUltimoPayloadDayTradeOwner = null;
 let preparoUltimoPdfFile = null;
 let preparoUltimoPdfContext = null;
 let preparoUltimoPdfRegistro = null;
+let preparoUltimoPdfRegistroDayTrade = null;
 let preparoEnvioEmAndamento = false;
 let preparoEnvioResultado = null;
 try {
@@ -4059,13 +4060,45 @@ function preparoAtualizarDisponibilidadeDayTrade(nota, resultado) {
     bloquear("modalidade diferente de Day Trade/Futuros.");
     return;
   }
-  if (nota.origem_dados === "pdf_import") {
-    bloquear("a nota veio de PDF. A proveniência documental de Day Trade ainda não foi implementada; o PDF não será classificado como manual.");
+  const origemPdfDayTrade = nota.origem_dados === "pdf_import";
+  if (origemPdfDayTrade) {
+    const file = preparoUltimoPdfFile;
+    if (!file || file.type !== "application/pdf" ||
+        !preparoUltimoPdfContext ||
+        String(preparoUltimoPdfContext.nr_nota || "") !== String(nota.nr_nota || "") ||
+        String(preparoUltimoPdfContext.data_pregao || "") !== String(nota.data_pregao || "")) {
+      bloquear("o PDF original não está disponível ou não corresponde ao número/data desta nota. Reimporte o documento correto.");
+      return;
+    }
+    if (!window.crypto || typeof window.crypto.randomUUID !== "function") {
+      bloquear("Web Crypto indisponível para registrar a proveniência documental.");
+      return;
+    }
+    if (!preparoUltimoPdfRegistroDayTrade ||
+        preparoUltimoPdfRegistroDayTrade.file !== file ||
+        preparoUltimoPdfRegistroDayTrade.noteNumber !== String(nota.nr_nota || "") ||
+        preparoUltimoPdfRegistroDayTrade.tradeDate !== String(nota.data_pregao || "")) {
+      preparoUltimoPdfRegistroDayTrade = {
+        file: file,
+        filename: file.name,
+        documentId: window.crypto.randomUUID().toLowerCase(),
+        importId: window.crypto.randomUUID().toLowerCase(),
+        noteNumber: String(nota.nr_nota || ""),
+        tradeDate: String(nota.data_pregao || ""),
+        report: {
+          mode: "day_trade_futuros",
+          note_number: String(nota.nr_nota || ""),
+          trade_date: String(nota.data_pregao || ""),
+          user_reviewed: true
+        }
+      };
+    }
+  } else if (nota.origem_dados !== "manual") {
+    preparoUltimoPdfRegistroDayTrade = null;
+    bloquear("a origem da nota não está registrada como manual ou PDF importado. Nenhuma origem será presumida.");
     return;
-  }
-  if (nota.origem_dados !== "manual") {
-    bloquear("a origem da nota não está registrada como manual; nenhuma origem será presumida.");
-    return;
+  } else {
+    preparoUltimoPdfRegistroDayTrade = null;
   }
 
   const owner = ownerPaginaAtual();
@@ -4090,9 +4123,12 @@ function preparoAtualizarDisponibilidadeDayTrade(nota, resultado) {
   }
   if (!window.FiscalNotaRpc ||
       typeof window.FiscalNotaRpc.transmitirNotaDayTrade !== "function" ||
+      typeof window.FiscalNotaRpc.transmitirNotaDayTradePdf !== "function" ||
       !window.FiscalAuthDayTrade ||
-      typeof window.FiscalAuthDayTrade.createDayTradeNote !== "function") {
-    bloquear("módulo de transmissão Day Trade indisponível.");
+      typeof window.FiscalAuthDayTrade.createDayTradeNote !== "function" ||
+      typeof window.FiscalAuthDayTrade.createDayTradePdfNote !== "function" ||
+      typeof window.FiscalAuthDayTrade.registrarPdfDayTrade !== "function") {
+    bloquear("módulo de transmissão/proveniência Day Trade indisponível.");
     return;
   }
 
@@ -4101,9 +4137,13 @@ function preparoAtualizarDisponibilidadeDayTrade(nota, resultado) {
   preparoUltimoPayloadDayTradeOwner = owner;
   botao.disabled = false;
   status.className = "muted";
-  status.textContent = "Nota manual Day Trade/Futuros aprovada pelo preparador V2. O envio exige clique e confirmação adicionais.";
+  status.textContent = origemPdfDayTrade
+    ? "Nota importada de PDF Day Trade/Futuros aprovada pelo preparador V2. O envio registrará o PDF privado e sua proveniência antes da nota."
+    : "Nota manual Day Trade/Futuros aprovada pelo preparador V2. O envio exige clique e confirmação adicionais.";
   if (statusV2) {
-    statusV2.textContent = "A transmissão remota usa a RPC dedicada create_daytrade_note. O Sidecar V2 permanece local e independente.";
+    statusV2.textContent = origemPdfDayTrade
+      ? "A transmissão remota usa registro documental e RPC dedicada create_daytrade_note_pdf. O Sidecar V2 permanece local e independente."
+      : "A transmissão remota usa a RPC dedicada create_daytrade_note. O Sidecar V2 permanece local e independente.";
   }
 }
 
@@ -4189,10 +4229,19 @@ async function preparoEnviarDayTradeSupabaseUI(botao, status, nota) {
     if (!nota || nota.modo !== "day_trade_futuros") {
       throw new Error("A nota selecionada não é Day Trade/Futuros.");
     }
-    if (nota.origem_dados !== "manual") {
-      throw new Error(nota.origem_dados === "pdf_import"
-        ? "Nota importada de PDF bloqueada: falta implementar e registrar a proveniência documental específica de Day Trade. Nenhum dado foi enviado."
-        : "Origem da nota não registrada como manual. Nenhuma origem será presumida.");
+    const origemPdfDayTrade = nota.origem_dados === "pdf_import";
+    if (!origemPdfDayTrade && nota.origem_dados !== "manual") {
+      throw new Error("Origem da nota não registrada como manual ou PDF importado. Nenhuma origem será presumida.");
+    }
+    const registroPdfDayTrade = origemPdfDayTrade ? preparoUltimoPdfRegistroDayTrade : null;
+    if (origemPdfDayTrade &&
+        (!registroPdfDayTrade || registroPdfDayTrade.file !== preparoUltimoPdfFile ||
+         registroPdfDayTrade.noteNumber !== String(nota.nr_nota || "") ||
+         registroPdfDayTrade.tradeDate !== String(nota.data_pregao || "") ||
+         !preparoUltimoPdfContext ||
+         preparoUltimoPdfContext.nr_nota !== String(nota.nr_nota || "") ||
+         preparoUltimoPdfContext.data_pregao !== String(nota.data_pregao || ""))) {
+      throw new Error("O PDF original ou a proveniência não corresponde mais à nota selecionada. Reimporte e prepare novamente.");
     }
     if (!owner || !window.FiscalAuth ||
         typeof window.FiscalAuth.isAuthenticated !== "function" ||
@@ -4210,9 +4259,12 @@ async function preparoEnviarDayTradeSupabaseUI(botao, status, nota) {
     }
     if (!window.FiscalNotaRpc ||
         typeof window.FiscalNotaRpc.transmitirNotaDayTrade !== "function" ||
+        typeof window.FiscalNotaRpc.transmitirNotaDayTradePdf !== "function" ||
         !window.FiscalAuthDayTrade ||
-        typeof window.FiscalAuthDayTrade.createDayTradeNote !== "function") {
-      throw new Error("Módulo autenticado de transmissão Day Trade indisponível.");
+        typeof window.FiscalAuthDayTrade.createDayTradeNote !== "function" ||
+        typeof window.FiscalAuthDayTrade.createDayTradePdfNote !== "function" ||
+        typeof window.FiscalAuthDayTrade.registrarPdfDayTrade !== "function") {
+      throw new Error("Módulo autenticado de transmissão/proveniência Day Trade indisponível.");
     }
 
     const irrfConfirmado = !!(preparoUltimoResultado &&
@@ -4234,14 +4286,17 @@ async function preparoEnviarDayTradeSupabaseUI(botao, status, nota) {
     const numero = nota.nr_nota || "(sem número)";
     const data = nota.data_pregao || "";
     const confirmar = window.confirm(
-      "Confirma o envio ao Supabase da nota manual Day Trade/Futuros " +
+      "Confirma o envio ao Supabase da nota " +
+      (origemPdfDayTrade ? "importada de PDF" : "manual") + " Day Trade/Futuros " +
       numero + " (" + data + ")?\n\n" +
       "Linhas: " + content.lines.length + "\n" +
       "Saldo líquido: " + total + "\n" +
       "Corretora: " + preparoCatalogosResolvidos.broker.name + "\n" +
       "Conta: " + preparoCatalogosResolvidos.conta.label + "\n\n" +
-      "A RPC dedicada validará a conta e os instrumentos futuros e gravará a nota e suas operações em uma única transação. " +
-      "O PDF não será enviado e o registro local/Sidecar V2 não será marcado como sincronizado."
+      (origemPdfDayTrade
+        ? "O PDF original será enviado ao bucket privado e registrado como pdf_import; depois, a RPC da nota validará essa importação e criará o vínculo documental com a nota. "
+        : "A RPC manual dedicada validará a conta e os instrumentos futuros e gravará a nota e suas operações em uma única transação. ") +
+      "O registro local/Sidecar V2 não será marcado como sincronizado."
     );
     if (!confirmar) return;
 
@@ -4260,24 +4315,72 @@ async function preparoEnviarDayTradeSupabaseUI(botao, status, nota) {
 
     preparoEnvioEmAndamento = true;
     botao.disabled = true;
-    botao.textContent = "Enviando Day Trade ao Supabase...";
+    botao.textContent = origemPdfDayTrade
+      ? "Registrando PDF Day Trade no Supabase..."
+      : "Enviando Day Trade ao Supabase...";
     status.className = "muted";
-    status.textContent = "Executando a RPC autenticada create_daytrade_note. Não repita a operação até a resposta.";
+    status.textContent = origemPdfDayTrade
+      ? "Validando o PDF original, enviando ao bucket privado e registrando sua proveniência. Não repita a operação até a resposta."
+      : "Executando a RPC autenticada create_daytrade_note. Não repita a operação até a resposta.";
 
+    let sourceImportId = null;
+    if (origemPdfDayTrade) {
+      const registro = await window.FiscalAuthDayTrade.registrarPdfDayTrade({
+        documentId: registroPdfDayTrade.documentId,
+        importId: registroPdfDayTrade.importId,
+        file: registroPdfDayTrade.file,
+        filename: registroPdfDayTrade.filename,
+        tradeDate: registroPdfDayTrade.tradeDate,
+        noteNumber: registroPdfDayTrade.noteNumber,
+        report: registroPdfDayTrade.report
+      }, { expectedUserId: owner });
+      if (!registro || registro.error || !registro.data || !registro.data.import_id) {
+        if (registro && registro.indeterminate) {
+          preparoEnvioResultado = { status: "indeterminate", stage: "pdf_registration", reconciliation: registro.reconciliation || null };
+          botao.textContent = "Proveniência PDF sem confirmação — não repetir";
+          botao.disabled = true;
+          status.className = "muted warn";
+          status.textContent = "O Supabase pode ter registrado o PDF, mas a confirmação não foi recebida. Não repita o upload/envio; faça reconciliação somente leitura. " +
+            ((registro && registro.error && registro.error.message) || "");
+          return;
+        }
+        throw new Error((registro && registro.error && registro.error.message) || "Não foi possível registrar a proveniência do PDF.");
+      }
+      sourceImportId = registro.data.import_id;
+      status.textContent = "PDF privado registrado. Gravando a nota com source=pdf_import e vínculo documental...";
+    }
+
+    const rpcEsperada = origemPdfDayTrade
+      ? window.FiscalNotaRpc.DAYTRADE_PDF_RPC_NAME
+      : window.FiscalNotaRpc.DAYTRADE_RPC_NAME;
     const clienteRpc = {
       rpc: function (nome, argumentos) {
-        if (nome !== window.FiscalNotaRpc.DAYTRADE_RPC_NAME) {
+        if (nome !== rpcEsperada) {
           throw new Error("Nome de RPC inesperado no fluxo Day Trade.");
+        }
+        if (origemPdfDayTrade) {
+          const argumentosPdf = Object.assign({}, argumentos, {
+            p_source_import_id: sourceImportId
+          });
+          return window.FiscalAuthDayTrade.createDayTradePdfNote(argumentosPdf, {
+            expectedUserId: owner
+          });
         }
         return window.FiscalAuthDayTrade.createDayTradeNote(argumentos, {
           expectedUserId: owner
         });
       }
     };
-    const resultado = await window.FiscalNotaRpc.transmitirNotaDayTrade({
-      client: clienteRpc,
-      envelope: preparoUltimoPayloadDayTrade
-    });
+    const resultado = origemPdfDayTrade
+      ? await window.FiscalNotaRpc.transmitirNotaDayTradePdf({
+          client: clienteRpc,
+          envelope: preparoUltimoPayloadDayTrade,
+          sourceImportId: sourceImportId
+        })
+      : await window.FiscalNotaRpc.transmitirNotaDayTrade({
+          client: clienteRpc,
+          envelope: preparoUltimoPayloadDayTrade
+        });
 
     if (geracao !== preparoResultadoGeracao) return;
     preparoEnvioResultado = resultado || null;
@@ -4291,7 +4394,8 @@ async function preparoEnviarDayTradeSupabaseUI(botao, status, nota) {
         : "Nota e operações gravadas e resposta validada pelo Supabase. ") +
         "ID remoto: " + resultado.id + "; client_id: " + resultado.client_id +
         "; linhas: " + resultado.line_count +
-        ". O registro local e o Sidecar V2 continuam independentes.";
+        (origemPdfDayTrade ? "; origem: pdf_import; importação: " + sourceImportId + "; PDF vinculado no bucket privado." : "; origem: manual.") +
+        " O registro local e o Sidecar V2 continuam independentes.";
       return;
     }
 

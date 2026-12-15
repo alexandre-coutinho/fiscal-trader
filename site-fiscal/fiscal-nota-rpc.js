@@ -38,6 +38,7 @@
   const DEFAULT_TIMEOUT_MS = 15000;
   const RPC_NAME = "create_note";
   const DAYTRADE_RPC_NAME = "create_daytrade_note";
+  const DAYTRADE_PDF_RPC_NAME = "create_daytrade_note_pdf";
 
   const MAX_FOLHA = 9999;
   const MAX_LINHAS = 2000;
@@ -546,7 +547,7 @@
     opcoes = opcoes || {};
     const client = opcoes.client;
     const rpcName = opcoes.rpcName === undefined ? RPC_NAME : opcoes.rpcName;
-    if (rpcName !== RPC_NAME && rpcName !== DAYTRADE_RPC_NAME) {
+    if (rpcName !== RPC_NAME && rpcName !== DAYTRADE_RPC_NAME && rpcName !== DAYTRADE_PDF_RPC_NAME) {
       return rejeitado(null, {
         kind: "configuracao",
         code: null,
@@ -584,7 +585,7 @@
       }, false);
     }
 
-    if (rpcName === DAYTRADE_RPC_NAME &&
+    if ((rpcName === DAYTRADE_RPC_NAME || rpcName === DAYTRADE_PDF_RPC_NAME) &&
         (envelope.p_content.schema !== "fiscal-nota-v2" ||
          !envelope.p_content.header ||
          envelope.p_content.header.mode !== "day_trade_futuros" ||
@@ -602,6 +603,17 @@
       p_content: envelope.p_content,
       p_supersedes_id: envelope.p_supersedes_id
     };
+    if (rpcName === DAYTRADE_PDF_RPC_NAME) {
+      if (typeof opcoes.sourceImportId !== "string" || !UUID_RE.test(opcoes.sourceImportId)) {
+        return rejeitado(envelope, {
+          kind: "validacao_local",
+          code: null,
+          campo: "p_source_import_id",
+          message: "PDF Day Trade exige ID de importacao documental valido."
+        }, false);
+      }
+      argumentos.p_source_import_id = opcoes.sourceImportId;
+    }
 
     let resultado;
     try {
@@ -723,15 +735,23 @@
     }));
   }
 
+  function transmitirNotaDayTradePdf(opcoes) {
+    return transmitirNotaFiscal(Object.assign({}, opcoes || {}, {
+      rpcName: DAYTRADE_PDF_RPC_NAME
+    }));
+  }
+
   return {
     RPC_NAME: RPC_NAME,
     DAYTRADE_RPC_NAME: DAYTRADE_RPC_NAME,
+    DAYTRADE_PDF_RPC_NAME: DAYTRADE_PDF_RPC_NAME,
     DEFAULT_TIMEOUT_MS: DEFAULT_TIMEOUT_MS,
     prepararEnvelopeFiscal: prepararEnvelopeFiscal,
     validarEnvelope: validarEnvelope,
     validarRespostaRpc: validarRespostaRpc,
     classificarErroRpc: classificarErroRpc,
     transmitirNotaFiscal: transmitirNotaFiscal,
-    transmitirNotaDayTrade: transmitirNotaDayTrade
+    transmitirNotaDayTrade: transmitirNotaDayTrade,
+    transmitirNotaDayTradePdf: transmitirNotaDayTradePdf
   };
 });

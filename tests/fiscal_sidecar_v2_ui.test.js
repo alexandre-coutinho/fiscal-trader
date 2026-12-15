@@ -173,7 +173,7 @@ test("V3 aceita uma nota manual à vista e bloqueia a mesma nota em Day Trade fu
   assert.ok(bloqueada.bloqueios.some((item) => item.codigo === "FUTUROS_BLOQUEADOS"));
 });
 
-test("UI Day Trade prepara somente manual V2 e bloqueia PDF/historico", function () {
+test("UI Day Trade prepara manual e PDF V2 com proveniencia e bloqueia historico sem origem", function () {
   const gate = functionSource(
     "preparoAtualizarDisponibilidadeDayTrade",
     "preparoAtualizarDisponibilidadeV2"
@@ -181,8 +181,12 @@ test("UI Day Trade prepara somente manual V2 e bloqueia PDF/historico", function
   assert.match(gate, /nota\.modo !== "day_trade_futuros"/);
   assert.match(gate, /nota\.origem_dados === "pdf_import"/);
   assert.match(gate, /nota\.origem_dados !== "manual"/);
+  assert.match(gate, /preparoUltimoPdfRegistroDayTrade/);
+  assert.match(gate, /transmitirNotaDayTradePdf/);
   assert.match(gate, /FiscalNotaRpc\.transmitirNotaDayTrade/);
   assert.match(gate, /FiscalAuthDayTrade\.createDayTradeNote/);
+  assert.match(gate, /createDayTradePdfNote/);
+  assert.match(gate, /registrarPdfDayTrade/);
   assert.match(gate, /fiscal-nota-v2/);
   assert.match(gate, /day_trade_futuros/);
   assert.match(gate, /preparoCatalogosCorrespondem\(nota\)/);
@@ -196,7 +200,11 @@ test("UI Day Trade exige confirmacao, usa RPC dedicada e nao repete resultado in
   );
   assert.match(action, /window\.confirm\(/);
   assert.match(action, /transmitirNotaDayTrade/);
+  assert.match(action, /transmitirNotaDayTradePdf/);
   assert.match(action, /create_daytrade_note/);
+  assert.match(action, /DAYTRADE_PDF_RPC_NAME/);
+  assert.match(action, /p_source_import_id/);
+  assert.match(action, /registrarPdfDayTrade/);
   assert.match(action, /status === "indeterminate"/);
   assert.match(action, /Não repita o envio/);
   assert.match(action, /preparoUltimoPayloadDayTradeSnapshot/);
