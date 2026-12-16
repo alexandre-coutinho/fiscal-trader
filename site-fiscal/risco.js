@@ -6,12 +6,19 @@ const RISCO_LS_KEY = "fiscal-risco-v1";
 const RISCO_SCHEMA = "fiscal-risco-v1";
 const RISCO_LIMITE_PERCENTUAL = 0.05;
 const RISCO_COTACAO_DESATUALIZADA_MINUTOS = 60;
+const RISCO_LIMITE_CENTAVOS = 100000000000000;
+const RISCO_PAINEL_SEMANAL_PADRAO = Object.freeze({
+  saldo_inicial_centavos: 200016,
+  semana_inicial: "2026-W49",
+  semana_visualizacao: "2026-W49"
+});
 
 const MODALIDADES_RISCO = ["day_trade", "swing_trade", "longo_prazo", "opcoes"];
 
 let riscoState = {
   schema: RISCO_SCHEMA,
   saldo_caixa: 0,
+  saldo_inicial_corretora_centavos: null,
   percentual_limite: 5,
   posicoes: [],        // { id, ativo, modalidade, quantidade, preco_medio, cotacao, horario_cotacao, stop, custo_total }
   movimentos: [],      // { id, tipo, ativo, modalidade, quantidade, preco, valor, custo, at }
@@ -21,7 +28,6 @@ let riscoState = {
 };
 
 let riscoDadosInvalidos = false;
-let riscoSaldoInicialPendente = false;
 
 function riscoUid() { return (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(16).slice(2)); }
 function riscoAgora() { return new Date().toISOString(); }
@@ -139,7 +145,7 @@ function riscoValidarPainelSemanal(painel) {
   if (!riscoEhObjetoSimples(painel) || riscoTemChavePerigosa(painel)) throw new Error("configuração do painel semanal inválida");
   const permitidas = new Set(["saldo_inicial_centavos", "semana_inicial", "semana_visualizacao"]);
   if (riscoChavesDesconhecidas(painel, permitidas)) throw new Error("configuração do painel semanal contém campos não permitidos");
-  const saldo = riscoValidarInteiro(painel.saldo_inicial_centavos, 0, 100000000000000, true);
+  const saldo = riscoValidarInteiro(painel.saldo_inicial_centavos, 0, RISCO_LIMITE_CENTAVOS, true);
   const inicial = riscoValidarTexto(painel.semana_inicial, 8, true);
   const visualizacao = riscoValidarTexto(painel.semana_visualizacao || inicial, 8, true);
   if (!riscoSemanaIsoValida(inicial) || !riscoSemanaIsoValida(visualizacao)) throw new Error("semana ISO da configuração é inválida");
@@ -185,9 +191,36 @@ function riscoValidarMovimento(m) {
   };
 }
 
+function riscoCentavosDeNumero(valor) {
+  if (typeof valor !== "number" || !Number.isFinite(valor)) throw new Error("valor monetário inválido");
+  const centavos = Math.round(valor * 100);
+  if (!Number.isSafeInteger(centavos)) throw new Error("valor monetário excede o limite seguro");
+  return centavos;
+}
+
+function riscoFluxoCaixaMovimentosCentavos(movimentos) {
+  if (!Array.isArray(movimentos)) throw new Error("movimentações inválidas");
+  let total = 0;
+  for (const mov of movimentos) {
+    const valor = riscoCentavosDeNumero(mov.valor);
+    const custo = riscoCentavosDeNumero(mov.custo === undefined ? 0 : mov.custo);
+    let delta;
+    if (mov.tipo === "compra") delta = -(valor + custo);
+    else if (mov.tipo === "venda") delta = valor - custo;
+    else if (mov.tipo === "deposito") delta = valor;
+    else if (mov.tipo === "retirada" || mov.tipo === "taxa") delta = -valor;
+    else throw new Error("tipo de movimento inválido");
+    if (!Number.isSafeInteger(delta) || !Number.isSafeInteger(total + delta)) {
+      throw new Error("movimentação excede o limite seguro");
+    }
+    total += delta;
+  }
+  return total;
+}
+
 function riscoValidarBackup(b) {
   if (!riscoEhObjetoSimples(b) || riscoTemChavePerigosa(b)) throw new Error("backup inválido");
-  const permitidas = new Set(["schema","saldo_caixa","saldo_disponivel","percentual_limite","posicoes","movimentos","abertura","painel_semanal","audit","exported_at"]);
+  const permitidas = new Set(["schema","saldo_caixa","saldo_disponivel","saldo_inicial_corretora_centavos","percentual_limite","posicoes","movimentos","abertura","painel_semanal","audit","exported_at"]);
   if (riscoChavesDesconhecidas(b, permitidas)) throw new Error("backup contém campos não permitidos");
   if (b.schema !== RISCO_SCHEMA) throw new Error("schema inválido");
   const saldoCaixa = riscoValidarNumero(b.saldo_caixa === undefined ? (b.saldo_disponivel === undefined ? 0 : b.saldo_disponivel) : b.saldo_caixa, 0, 1e15, true);
@@ -200,9 +233,42 @@ function riscoValidarBackup(b) {
   if (!Array.isArray(movimentos)) throw new Error("movimentos inválidos");
   if (movimentos.length > 100000) throw new Error("excesso de movimentos");
   const movimentosNorm = movimentos.map(riscoValidarMovimento);
+  const fluxoCentavos = riscoFluxoCaixaMovimentosCentavos(movimentosNorm);
+  let saldoInicialCentavos = null;
+  if (Object.prototype.hasOwnProperty.call(b, "saldo_inicial_corretora_centavos")) {
+    if (b.saldo_inicial_corretora_centavos !== null) {
+      saldoInicialCentavos = riscoValidarInteiro(
+        b.saldo_inicial_corretora_centavos, 0, RISCO_LIMITE_CENTAVOS, true
+      );
+    }
+  } else if (!(saldoCaixa === 0 && movimentosNorm.length === 0)) {
+    // Estado legado sem o campo explícito: tenta inferir o saldo inicial a
+    // partir do caixa e dos movimentos. Se a inferência for inválida (negativa
+    // ou fora do limite seguro), mantém o saldo inicial como não configurado
+    // em vez de bloquear a leitura inteira da página.
+    try {
+      const caixaCentavos = riscoCentavosDeNumero(saldoCaixa);
+      const inferido = caixaCentavos - fluxoCentavos;
+      if (Number.isSafeInteger(inferido) && inferido >= 0 &&
+          inferido <= RISCO_LIMITE_CENTAVOS &&
+          Number.isSafeInteger(inferido + fluxoCentavos) &&
+          inferido + fluxoCentavos === caixaCentavos) {
+        saldoInicialCentavos = inferido;
+      }
+    } catch (_) {
+      saldoInicialCentavos = null;
+    }
+  }
+  if (saldoInicialCentavos !== null) {
+    const caixaEsperado = saldoInicialCentavos + fluxoCentavos;
+    if (!Number.isSafeInteger(caixaEsperado) || caixaEsperado !== riscoCentavosDeNumero(saldoCaixa)) {
+      throw new Error("saldo de caixa inconsistente com o saldo inicial da corretora e as movimentações");
+    }
+  }
   return {
     schema: RISCO_SCHEMA,
     saldo_caixa: saldoCaixa,
+    saldo_inicial_corretora_centavos: saldoInicialCentavos,
     percentual_limite: percentual,
     posicoes: posicoesNorm,
     movimentos: movimentosNorm,
@@ -216,6 +282,7 @@ function riscoEstadoPadrao() {
   return {
     schema: RISCO_SCHEMA,
     saldo_caixa: 0,
+    saldo_inicial_corretora_centavos: null,
     percentual_limite: 5,
     posicoes: [],
     movimentos: [],
@@ -223,6 +290,17 @@ function riscoEstadoPadrao() {
     painel_semanal: null,
     audit: []
   };
+}
+
+function riscoAplicarPainelSemanalPadrao(state) {
+  if (!state || typeof state !== "object" || Array.isArray(state)) return false;
+  if (state.painel_semanal) return false;
+  state.painel_semanal = {
+    saldo_inicial_centavos: RISCO_PAINEL_SEMANAL_PADRAO.saldo_inicial_centavos,
+    semana_inicial: RISCO_PAINEL_SEMANAL_PADRAO.semana_inicial,
+    semana_visualizacao: RISCO_PAINEL_SEMANAL_PADRAO.semana_visualizacao
+  };
+  return true;
 }
 
 function riscoExportarEstado() {
@@ -235,7 +313,6 @@ function riscoAplicarEstadoRemoto(valor) {
     : riscoValidarBackup(valor);
   riscoState = novoEstado;
   riscoDadosInvalidos = false;
-  riscoSaldoInicialPendente = false;
   return riscoExportarEstado();
 }
 
@@ -243,7 +320,6 @@ function riscoImportar(obj) {
   const novoEstado = riscoValidarBackup(obj);
   riscoState = novoEstado;
   riscoDadosInvalidos = false;
-  riscoSaldoInicialPendente = false;
   return riscoExportarEstado();
 }
 
@@ -437,19 +513,90 @@ function riscoPatrimonioTotal(state) {
 
 function riscoSaldoDisponivel(state) {
   const saldoCaixa = (state && typeof state.saldo_caixa === "number" && Number.isFinite(state.saldo_caixa)) ? state.saldo_caixa : 0;
+  const saldoInicialCampo = state ? state.saldo_inicial_corretora_centavos : null;
+  const saldoInicialConfigurado = Number.isSafeInteger(saldoInicialCampo) && saldoInicialCampo >= 0;
   const posicoes = (state && Array.isArray(state.posicoes)) ? state.posicoes : [];
-  let vm = 0;
-  let completo = true;
+  let vmCentavos = 0;
+  let posicoesCompletas = true;
+  const posicoesSemCotacao = [];
   for (const p of posicoes) {
     const q = (typeof p.quantidade === "number" && Number.isFinite(p.quantidade)) ? p.quantidade : 0;
     const c = (typeof p.cotacao === "number" && Number.isFinite(p.cotacao) && p.cotacao > 0) ? p.cotacao : null;
-    if (c === null && q > 0) { completo = false; }
-    else if (c !== null) { vm += q * c; }
+    if (c === null && q > 0) {
+      posicoesCompletas = false;
+      posicoesSemCotacao.push((p.ativo || "?") + " (" + (p.modalidade || "?") + ")");
+    } else if (c !== null && q !== 0) {
+      const valorCentavos = Math.round(q * c * 100);
+      if (!Number.isSafeInteger(valorCentavos) || !Number.isSafeInteger(vmCentavos + valorCentavos)) {
+        posicoesCompletas = false;
+        posicoesSemCotacao.push((p.ativo || "?") + " (limite seguro excedido)");
+      } else {
+        vmCentavos += valorCentavos;
+      }
+    }
   }
   const fiscal = riscoLerDadosFiscais();
-  const fiscalResultado = fiscal.completo ? fiscal.resultado : 0;
-  const completoFinal = completo && fiscal.completo;
-  return { valor: saldoCaixa + vm + fiscalResultado, completo: completoFinal, saldoCaixa: saldoCaixa, valorMercado: vm, fiscal: fiscal };
+  const fiscalCompleto = !!(fiscal && fiscal.completo === true);
+  const dayTradeCentavos = fiscalCompleto && typeof fiscal.resultado_day_trade === "number" &&
+    Number.isFinite(fiscal.resultado_day_trade) ? Math.round(fiscal.resultado_day_trade * 100) : 0;
+  const swingNotasCentavos = fiscalCompleto && typeof fiscal.resultado_swing_trade === "number" &&
+    Number.isFinite(fiscal.resultado_swing_trade) ? Math.round(fiscal.resultado_swing_trade * 100) : 0;
+  let caixaCentavos = 0;
+  let fluxoCentavos = 0;
+  let consistente = true;
+  let erroSaldo = null;
+  try {
+    caixaCentavos = riscoCentavosDeNumero(saldoCaixa);
+    fluxoCentavos = riscoFluxoCaixaMovimentosCentavos(
+      state && Array.isArray(state.movimentos) ? state.movimentos : []
+    );
+    if (saldoInicialConfigurado) {
+      const caixaEsperado = saldoInicialCampo + fluxoCentavos;
+      if (!Number.isSafeInteger(caixaEsperado) || caixaEsperado !== caixaCentavos) {
+        consistente = false;
+        erroSaldo = "Saldo de caixa inconsistente com o saldo inicial da corretora e as movimentações.";
+      }
+    }
+  } catch (e) {
+    consistente = false;
+    erroSaldo = e && e.message ? e.message : "Saldo ou movimentações inválidos.";
+  }
+  let totalCentavos = null;
+  if (saldoInicialConfigurado && consistente) {
+    const calculado = saldoInicialCampo + fluxoCentavos + vmCentavos + dayTradeCentavos;
+    if (Number.isSafeInteger(calculado)) totalCentavos = calculado;
+    else {
+      consistente = false;
+      erroSaldo = "Saldo disponível excede o limite seguro.";
+    }
+  }
+  const completo = saldoInicialConfigurado && consistente && totalCentavos !== null &&
+    posicoesCompletas && fiscalCompleto;
+  const valorParcial = totalCentavos === null ? null : totalCentavos / 100;
+  const valor = completo ? valorParcial : null;
+  return {
+    valor: valor,
+    valorParcial: valorParcial,
+    completo: completo,
+    saldoCaixa: saldoCaixa,
+    saldoInicialConfigurado: saldoInicialConfigurado,
+    saldoInicialCentavos: saldoInicialConfigurado ? saldoInicialCampo : null,
+    saldoCaixaCentavos: caixaCentavos,
+    movimentacoesSwingCentavos: fluxoCentavos,
+    valorMercado: vmCentavos / 100,
+    valorMercadoCentavos: vmCentavos,
+    resultadoDayTrade: dayTradeCentavos / 100,
+    resultadoDayTradeCentavos: dayTradeCentavos,
+    resultadoSwingNotas: swingNotasCentavos / 100,
+    resultadoSwingNotasCentavos: swingNotasCentavos,
+    posicoesSemCotacao: posicoesSemCotacao,
+    motivoIncompleto: !saldoInicialConfigurado ? "saldo_inicial_nao_configurado" :
+      (!consistente || totalCentavos === null) ? "saldo_inconsistente" :
+      !posicoesCompletas ? "posicao_sem_cotacao" :
+      !fiscalCompleto ? "notas_incompletas" : null,
+    erro: erroSaldo,
+    fiscal: fiscal
+  };
 }
 
 function riscoPercentualLimite(state) {
@@ -511,7 +658,6 @@ function riscoCotacaoDesatualizada(horario, agoraReferenciaMs) {
 function riscoAgregado(state) {
   const sd = riscoSaldoDisponivel(state);
   const percentual = riscoPercentualLimite(state);
-  const limite = sd.valor * percentual / 100;
   const posicoes = (state && Array.isArray(state.posicoes)) ? state.posicoes : [];
   const abertas = posicoes.filter(p => (typeof p.quantidade === "number") && p.quantidade > 0);
   let somaRiscosEfetivos = 0;
@@ -523,7 +669,19 @@ function riscoAgregado(state) {
     if (riscoCotacaoDesatualizada(p.horario_cotacao)) { incompleto = true; if (r.alerta === null) r.alerta = "Cotacao desatualizada: risco nao confiavel."; }
     return { posicao: p, risco: r };
   });
-  return { limite: limite, percentual: percentual, somaRiscosEfetivos: somaRiscosEfetivos, incompleto: incompleto, detalhes: detalhes, quantidadePosicoes: abertas.length, saldoDisponivel: sd.valor, saldoCompleto: sd.completo };
+  const limite = sd.completo && sd.valor !== null && Number.isFinite(sd.valor * percentual / 100)
+    ? sd.valor * percentual / 100
+    : null;
+  return {
+    limite: limite,
+    percentual: percentual,
+    somaRiscosEfetivos: somaRiscosEfetivos,
+    incompleto: incompleto,
+    detalhes: detalhes,
+    quantidadePosicoes: abertas.length,
+    saldoDisponivel: sd.completo ? sd.valor : null,
+    saldoCompleto: sd.completo
+  };
 }
 
 function riscoLimite(patrimonio) {
@@ -557,6 +715,7 @@ function riscoValorEmCentavos(valor) {
 function riscoDefinirPainelSemanal(state, saldoInicial, semanaInicial) {
   const valor = typeof saldoInicial === "string" ? riscoParseValorMonetario(saldoInicial) : saldoInicial;
   const centavos = riscoValorEmCentavos(valor);
+  if (centavos > RISCO_LIMITE_CENTAVOS) throw new Error("Saldo inicial do demonstrativo excede o limite permitido.");
   if (!riscoSemanaIsoValida(semanaInicial)) throw new Error("Informe uma semana ISO válida (AAAA-Wnn).");
   state.painel_semanal = {
     saldo_inicial_centavos: centavos,
@@ -619,7 +778,7 @@ function riscoFluxoSemanalCentavos(state, fiscalInfo, semana) {
   };
 }
 
-function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao) {
+function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao, semanaFinal) {
   const config = state && state.painel_semanal;
   if (!config) return { ok: false, erro: "Configure o saldo inicial e a primeira semana do demonstrativo." };
   if (!fiscalInfo || fiscalInfo.completo !== true) {
@@ -629,6 +788,11 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao) {
   if (!riscoSemanaIsoValida(inicio) || inicio < config.semana_inicial) {
     return { ok: false, erro: "A semana selecionada é inválida ou anterior ao saldo inicial." };
   }
+  let fim = (semanaFinal === undefined || semanaFinal === null) ? riscoSemanaIsoAtual() : semanaFinal;
+  if (!riscoSemanaIsoValida(fim)) {
+    return { ok: false, erro: "A semana final do demonstrativo é inválida." };
+  }
+  if (fim < inicio) fim = inicio;
 
   let saldo = config.saldo_inicial_centavos;
   let semana = config.semana_inicial;
@@ -648,8 +812,9 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao) {
   let totalRetirada = 0;
   let totalTaxa = 0;
   let totalDeposito = 0;
-  for (let i = 0; i < 5; i++) {
-    const chave = riscoSomarSemanasIso(inicio, i);
+  let chave = inicio;
+  while (chave <= fim) {
+    if (++passos > 520) return { ok: false, erro: "O período selecionado excede o limite de dez anos do demonstrativo." };
     const fluxo = riscoFluxoSemanalCentavos(state, fiscalInfo, chave);
     const inicial = saldo;
     saldo = inicial + fluxo.resultado - fluxo.retirada - fluxo.taxa + fluxo.deposito;
@@ -674,9 +839,12 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao) {
     totalRetirada += fluxo.retirada;
     totalTaxa += fluxo.taxa;
     totalDeposito += fluxo.deposito;
+    chave = riscoSomarSemanasIso(chave, 1);
   }
-  const inicialGeral = semanas[0].inicial_centavos;
-  const finalGeral = semanas[4].saldo_centavos;
+  const primeira = semanas[0];
+  const ultima = semanas[semanas.length - 1];
+  const inicialGeral = primeira.inicial_centavos;
+  const finalGeral = ultima.saldo_centavos;
   return {
     ok: true,
     semanas,
@@ -703,8 +871,27 @@ function riscoComprar(state, ativo, modalidade, quantidade, preco, custo) {
   const valor = quantidade * preco;
   const total = valor + custo;
   const saldoDisp = riscoSaldoDisponivel(state);
+  if (!saldoDisp.saldoInicialConfigurado) {
+    throw new Error("Configure o saldo inicial da corretora antes de comprar.");
+  }
+  if (!saldoDisp.completo || saldoDisp.valor === null) {
+    throw new Error("Saldo disponível incompleto: " + (saldoDisp.erro || "dados insuficientes para calcular o saldo."));
+  }
   if (total > saldoDisp.valor + 1e-9) throw new Error("saldo insuficiente");
-  state.saldo_caixa -= total;
+  let valorCentavos;
+  let custoCentavos;
+  try {
+    valorCentavos = riscoValorEmCentavos(valor);
+    riscoValorEmCentavos(preco);
+    custoCentavos = riscoValorEmCentavos(custo);
+  } catch (_) {
+    throw new Error("preço e custo devem ter no máximo duas casas decimais");
+  }
+  const totalCentavos = valorCentavos + custoCentavos;
+  const caixaCentavos = riscoCentavosDeNumero(state.saldo_caixa);
+  if (!Number.isSafeInteger(totalCentavos) || !Number.isSafeInteger(caixaCentavos - totalCentavos) ||
+      caixaCentavos - totalCentavos < 0) throw new Error("saldo insuficiente");
+  state.saldo_caixa = (caixaCentavos - totalCentavos) / 100;
   let pos = riscoEncontrarPosicao(state, ativo, modalidade);
   if (!pos) {
     pos = { id: riscoUid(), ativo, modalidade, quantidade: 0, preco_medio: 0, cotacao: preco, horario_cotacao: riscoAgora(), stop: null, custo_total: 0 };
@@ -728,10 +915,29 @@ function riscoVender(state, ativo, modalidade, quantidade, preco, custo) {
   if (typeof preco !== "number" || !Number.isFinite(preco) || preco <= 0) throw new Error("preço inválido");
   if (custo === undefined || custo === null) custo = 0;
   if (typeof custo !== "number" || !Number.isFinite(custo) || custo < 0) throw new Error("custo inválido");
+  const valor = quantidade * preco;
+  const sd = riscoSaldoDisponivel(state);
+  if (!sd.saldoInicialConfigurado) {
+    throw new Error("Configure o saldo inicial da corretora antes de vender.");
+  }
+  if (!sd.completo || sd.valor === null) {
+    throw new Error("Saldo disponível incompleto para vender: " + (sd.erro || "dados insuficientes para calcular o saldo."));
+  }
   const pos = riscoEncontrarPosicao(state, ativo, modalidade);
   if (!pos || pos.quantidade < quantidade) throw new Error("quantidade insuficiente para venda");
-  const valor = quantidade * preco;
-  const liquido = valor - custo;
+  let valorCentavos;
+  let custoCentavos;
+  try {
+    valorCentavos = riscoValorEmCentavos(valor);
+    riscoValorEmCentavos(preco);
+    custoCentavos = riscoValorEmCentavos(custo);
+  } catch (_) {
+    throw new Error("preço e custo devem ter no máximo duas casas decimais");
+  }
+  const liquidoCentavos = valorCentavos - custoCentavos;
+  const caixaCentavos = riscoCentavosDeNumero(state.saldo_caixa);
+  if (!Number.isSafeInteger(liquidoCentavos) || !Number.isSafeInteger(caixaCentavos + liquidoCentavos) ||
+      caixaCentavos + liquidoCentavos < 0) throw new Error("saldo insuficiente para custos da venda");
   pos.quantidade -= quantidade;
   if (pos.quantidade === 0) {
     const idx = state.posicoes.indexOf(pos);
@@ -740,7 +946,7 @@ function riscoVender(state, ativo, modalidade, quantidade, preco, custo) {
     pos.cotacao = preco;
     pos.horario_cotacao = riscoAgora();
   }
-  state.saldo_caixa += liquido;
+  state.saldo_caixa = (caixaCentavos + liquidoCentavos) / 100;
   riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "venda", ativo, modalidade, quantidade, preco, valor, custo, at: riscoAgora() });
   return pos;
 }
@@ -748,29 +954,43 @@ function riscoVender(state, ativo, modalidade, quantidade, preco, custo) {
 function riscoDepositar(state, valor, semana) {
   const centavos = riscoValorEmCentavos(valor);
   if (centavos <= 0) throw new Error("valor do depósito deve ser positivo");
+  const sd = riscoSaldoDisponivel(state);
+  if (sd.erro) throw new Error("Não é possível registrar depósito com saldo de caixa ou movimentações inconsistentes: " + sd.erro);
+  if (!Number.isSafeInteger(sd.saldoCaixaCentavos) || sd.saldoCaixaCentavos < 0) {
+    throw new Error("Saldo de caixa inválido para depósito.");
+  }
+  const novoCaixaCentavos = sd.saldoCaixaCentavos + centavos;
+  if (!Number.isSafeInteger(novoCaixaCentavos)) throw new Error("Depósito excede o limite seguro.");
+  if (!Number.isSafeInteger(sd.movimentacoesSwingCentavos + centavos)) {
+    throw new Error("Movimentações excedem o limite seguro.");
+  }
   const competencia = semana || riscoSemanaIsoAtual();
   if (!riscoSemanaIsoValida(competencia)) throw new Error("semana do depósito inválida");
-  state.saldo_caixa += centavos / 100;
+  state.saldo_caixa = novoCaixaCentavos / 100;
   riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "deposito", ativo: null, modalidade: null, quantidade: 0, preco: 0, valor: centavos / 100, custo: 0, at: riscoAgora(), semana: competencia });
 }
 function riscoRetirar(state, valor, semana) {
   const centavos = riscoValorEmCentavos(valor);
   if (centavos <= 0) throw new Error("valor da retirada deve ser positivo");
   const sd = riscoSaldoDisponivel(state);
-  if (centavos / 100 > sd.valor + 1e-9) throw new Error("saldo insuficiente para retirada");
+  if (!sd.saldoInicialConfigurado) throw new Error("Configure o saldo inicial da corretora antes de registrar a retirada.");
+  if (!sd.completo || sd.valor === null) throw new Error("Saldo disponível incompleto para retirada.");
+  if (centavos > sd.saldoCaixaCentavos) throw new Error("saldo em caixa insuficiente para retirada");
   const competencia = semana || riscoSemanaIsoAtual();
   if (!riscoSemanaIsoValida(competencia)) throw new Error("semana da retirada inválida");
-  state.saldo_caixa -= centavos / 100;
+  state.saldo_caixa = (sd.saldoCaixaCentavos - centavos) / 100;
   riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "retirada", ativo: null, modalidade: null, quantidade: 0, preco: 0, valor: centavos / 100, custo: 0, at: riscoAgora(), semana: competencia });
 }
 function riscoRegistrarTaxa(state, valor, semana) {
   const centavos = riscoValorEmCentavos(valor);
   if (centavos <= 0) throw new Error("valor da taxa deve ser positivo");
   const sd = riscoSaldoDisponivel(state);
-  if (centavos / 100 > sd.valor + 1e-9) throw new Error("saldo insuficiente para registrar a taxa");
+  if (!sd.saldoInicialConfigurado) throw new Error("Configure o saldo inicial da corretora antes de registrar a taxa.");
+  if (!sd.completo || sd.valor === null) throw new Error("Saldo disponível incompleto para registrar a taxa.");
+  if (centavos > sd.saldoCaixaCentavos) throw new Error("saldo em caixa insuficiente para registrar a taxa");
   const competencia = semana || riscoSemanaIsoAtual();
   if (!riscoSemanaIsoValida(competencia)) throw new Error("semana da taxa inválida");
-  state.saldo_caixa -= centavos / 100;
+  state.saldo_caixa = (sd.saldoCaixaCentavos - centavos) / 100;
   riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "taxa", ativo: null, modalidade: null, quantidade: 0, preco: 0, valor: centavos / 100, custo: 0, at: riscoAgora(), semana: competencia });
 }
 
@@ -888,8 +1108,18 @@ function riscoDefinirSaldoInicial(state, valor) {
   if (typeof valor === "string") num = riscoParseValorMonetario(valor);
   if (typeof num !== "number" || !Number.isFinite(num) || num < 0) throw new Error("saldo inválido");
   if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-9) throw new Error("saldo com mais de duas casas decimais");
-  state.saldo_caixa = num;
-  riscoSaldoInicialPendente = false;
+  const centavos = Math.round(num * 100);
+  if (!Number.isSafeInteger(centavos) || centavos > RISCO_LIMITE_CENTAVOS) {
+    throw new Error("saldo excede o limite permitido");
+  }
+  const movimentos = Array.isArray(state.movimentos) ? state.movimentos : [];
+  const fluxo = riscoFluxoCaixaMovimentosCentavos(movimentos);
+  const caixaCentavos = centavos + fluxo;
+  if (!Number.isSafeInteger(caixaCentavos) || caixaCentavos < 0) {
+    throw new Error("saldo inicial insuficiente para as movimentações já registradas");
+  }
+  state.saldo_inicial_corretora_centavos = centavos;
+  state.saldo_caixa = caixaCentavos / 100;
 }
 
 /* ---------- Backup import/export ---------- */
@@ -899,9 +1129,10 @@ function riscoDefinirSaldoInicial(state, valor) {
 /* ---------- Exports para testes ---------- */
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    RISCO_LS_KEY, RISCO_SCHEMA, RISCO_LIMITE_PERCENTUAL,
+    RISCO_LS_KEY, RISCO_SCHEMA, RISCO_LIMITE_PERCENTUAL, RISCO_PAINEL_SEMANAL_PADRAO,
     riscoState, riscoDadosInvalidos,
     riscoValidarBackup, riscoEstadoPadrao, riscoExportarEstado, riscoAplicarEstadoRemoto,
+    riscoAplicarPainelSemanalPadrao, riscoFluxoCaixaMovimentosCentavos, riscoCentavosDeNumero,
     riscoPatrimonioTotal, riscoValorMercadoPosicao, riscoIndividualPosicao,
     riscoSaldoDisponivel, riscoPercentualLimite, riscoDefinirPercentualLimite,
     riscoCotacaoDesatualizada, riscoAgregado, riscoLimite, riscoPercentual,

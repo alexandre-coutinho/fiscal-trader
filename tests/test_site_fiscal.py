@@ -424,7 +424,32 @@ def test_persistencia_risco_expoe_aviso_e_retry() -> None:
     assert "riscoGeracaoBoot++;" in html
     assert "globalSemVinculo" in html
     assert "fiscal-risco-copias-legadas-v1" in html
-    assert "pacoteLegadoConferido" in html
+    assert "baixarBackupLegadoRisco" in html
+    # Seções e botões removidos da interface não podem voltar nem ser recriados.
+    for removido in [
+        'tPosicoes', 'alertasRisco', 'btnSaldo', 'btnPosicao', 'btnCompra',
+        'btnVenda', 'btnDeposito', 'btnRetirada', 'btnCotacao', 'btnStop',
+        'btnExportar', 'btnImportar', 'fileImportar',
+    ]:
+        assert f'id="{removido}"' not in html, removido
+    assert "<h2>Posições</h2>" not in html
+    assert "<h2>Cadastro e operações</h2>" not in html
+    assert "<h2>Alertas</h2>" not in html
+    assert "data-cot" not in html
+    assert "data-stop" not in html
+    assert "pacoteLegadoConferido" not in html
+    assert "riscoImportar(" not in html
+    # Demonstrativo semanal e Resumo de risco permanecem.
+    assert 'id="tPainelSemanal"' in html
+    assert 'id="kpiSaldo"' in html
+    assert 'id="kpiRisco"' in html
+    assert 'id="btnConfigurarPainelSemanal"' in html
+    assert 'id="btnRetiradaSemanal"' in html
+    assert 'id="btnTaxaSemanal"' in html
+    assert 'id="btnDepositoSemanal"' in html
+    assert '<button id="btnDepositoSemanal" type="button" class="small">Registrar depósito</button>' in html
+    assert 'riscoDepositar(window.riscoState, valor, $("semSemanaLancamento").value)' in html
+    assert '$("btnDepositoSemanal").onclick = async () => {' in html
 
 
 @pytest.mark.skipif(

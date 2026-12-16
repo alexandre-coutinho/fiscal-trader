@@ -20,20 +20,20 @@ main{max-width:1200px;margin:0 auto;padding:1.5rem}
 table{width:100%;border-collapse:collapse;font-size:.85rem}
 th,td{padding:.5rem;border-bottom:1px solid var(--border);text-align:left}
 th{color:var(--muted);font-weight:600}
-.num{text-align:right;font-variant-numeric:tabular-nums}
 .weekly-setup,.weekly-controls{display:flex;align-items:end;gap:.75rem;flex-wrap:wrap;margin:.75rem 0}
 .weekly-setup label,.weekly-controls label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted)}
 .weekly-setup input,.weekly-controls input{min-width:150px}
 .weekly-action{display:flex;align-items:end}
-.weekly-scroll{overflow-x:auto;margin:.75rem 0}
-.weekly-table{min-width:850px;font-variant-numeric:tabular-nums}
-.weekly-table th,.weekly-table td{text-align:right;white-space:nowrap}
-.weekly-table th:first-child,.weekly-table td:first-child{text-align:left}
+.weekly-scroll{overflow-x:auto;overflow-y:visible;max-width:100%;margin:.75rem 0;border:1px solid var(--border);border-radius:8px;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.weekly-table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.weekly-table th,.weekly-table td{text-align:right;white-space:nowrap;border-bottom:1px solid var(--border)}
+.weekly-table th:first-child,.weekly-table td:first-child{position:sticky;left:0;z-index:2;background:var(--card);min-width:230px;max-width:280px;text-align:left;white-space:normal;box-shadow:1px 0 0 var(--border)}
 .weekly-table thead th{background:#0b1220}
+.weekly-table thead th:first-child{background:#0b1220;z-index:3}
 .weekly-table th small{display:block;font-size:.7rem;font-weight:400}
 .weekly-table tr:last-child td{font-weight:700;border-top:1px solid var(--border)}
 .weekly-table .negative{color:#fca5a5}
-.actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem}
+.weekly-table .zero{color:#64748b}
 button{background:var(--accent);color:#0f172a;border:none;border-radius:6px;padding:.45rem .8rem;cursor:pointer;font-weight:600}
 button.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
 button.small{padding:.3rem .6rem;font-size:.8rem}
@@ -95,12 +95,13 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       <label>Primeira semana exibida
         <input id="semSemanaVisualizacao" type="week">
       </label>
-      <button id="btnVisualizarSemanas" type="button" class="small">Exibir cinco semanas</button>
+      <button id="btnVisualizarSemanas" type="button" class="small">Aplicar semana inicial</button>
       <label>Semana do lançamento manual
         <input id="semSemanaLancamento" type="week">
       </label>
       <button id="btnRetiradaSemanal" type="button" class="small">Registrar retirada</button>
       <button id="btnTaxaSemanal" type="button" class="small">Registrar taxa</button>
+      <button id="btnDepositoSemanal" type="button" class="small">Registrar depósito</button>
     </div>
     <p id="painelSemanalAviso" class="muted" role="status" aria-live="polite"></p>
     <div class="weekly-scroll">
@@ -122,43 +123,11 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       <button id="btnPercLimite" type="button" class="small">Aplicar</button>
     </div>
     <p id="situacaoGeral" class="muted" style="margin-top:.75rem">Situação: monitoramento inicial.</p>
-    <p id="avisoSaldoInicial" class="muted hidden" style="color:var(--warn)">Saldo inicial anterior inválido e normalizado provisoriamente para zero. Cadastre novamente o saldo inicial da corretora.</p>
+    <p id="avisoSaldoInicial" class="muted hidden" style="color:var(--warn)">Saldo inicial da corretora não configurado. O saldo disponível e o risco agregado ficam n/c; a base do demonstrativo semanal não substitui essa configuração.</p>
     <p id="resultadoDayTrade" class="muted" style="margin-top:.5rem">Resultado líquido Day Trade: R$ 0,00 (0 notas)</p>
-    <p id="composicaoSaldo" class="muted" style="margin-top:.25rem;font-size:.85rem">Composição: saldo inicial da corretora + resultado líquido Day Trade + movimentações Swing + valor de mercado Swing = saldo disponível.</p>
+    <p id="composicaoSaldo" class="muted" style="margin-top:.25rem;font-size:.85rem">Composição: saldo inicial da corretora + movimentações Swing + valor de mercado das posições Swing + resultado líquido Day Trade/Futuros = saldo disponível. O resultado Swing das notas não é somado para evitar duplicidade.</p>
     <p id="avisoIncompleto" class="muted hidden">Risco agregado incompleto: existem posições sem dados suficientes.</p>
     <p id="avisoSaldo" class="muted hidden">Saldo incompleto: existem posições sem cotação. Risco agregado não confiável.</p>
-  </div>
-
-  <div class="card">
-    <h2>Posições</h2>
-    <div style="overflow-x:auto">
-    <table id="tPosicoes">
-      <thead><tr><th>Ativo</th><th>Modalidade</th><th>Qtd</th><th>Preço médio</th><th>Cotação</th><th>Horário cotação</th><th>Stop</th><th>Valor mercado</th><th>Risco individual</th><th>Ações</th></tr></thead>
-      <tbody></tbody>
-    </table>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>Cadastro e operações</h2>
-    <div class="actions">
-      <button id="btnSaldo" type="button">Definir saldo inicial da corretora</button>
-      <button id="btnPosicao" type="button">Cadastrar posição inicial</button>
-      <button id="btnCompra" type="button">Registrar compra</button>
-      <button id="btnVenda" type="button">Registrar venda</button>
-      <button id="btnDeposito" type="button">Depósito</button>
-      <button id="btnRetirada" type="button">Retirada</button>
-      <button id="btnCotacao" type="button">Atualizar cotação</button>
-      <button id="btnStop" type="button">Ajustar stop</button>
-      <button id="btnExportar" type="button" class="ghost">Exportar backup</button>
-      <button id="btnImportar" type="button" class="ghost">Importar backup</button>
-    </div>
-    <input type="file" id="fileImportar" accept="application/json" hidden>
-  </div>
-
-  <div class="card">
-    <h2>Alertas</h2>
-    <ul id="alertasRisco" class="alertas"></ul>
   </div>
 </main>
 </div>
@@ -174,7 +143,6 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
   "use strict";
   const $ = (id) => document.getElementById(id);
   const fmt = (v) => "R$ " + (v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
-  const fmtNum = (v) => (v==null?"—":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:6}));
 
   let riscoPersistenciaPendente = false;
   let riscoPronto = false;
@@ -185,6 +153,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
   let riscoGeracaoBoot = 0;
   let riscoLegado = null;
   let riscoBackupLegadoBaixado = false;
+  let riscoPainelPadraoPendente = false;
 
   function mostrarAvisoPersistenciaRisco(mensagem, permiteRetry, titulo) {
     const box = $("persistenciaStatusRisco");
@@ -286,10 +255,12 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     if (concluir) {
       concluir.hidden = !riscoBackupLegadoBaixado;
       concluir.disabled = !riscoBackupLegadoBaixado ||
-        (!riscoLegado.estadoMigravel && riscoRevision === 0);
+        (!riscoLegado.estadoMigravel && !riscoLegado.globalSemVinculo && riscoRevision === 0);
       concluir.textContent = riscoRevision > 0
         ? "Confirmo o backup — remover cópia local antiga"
-        : "Confirmo o backup — migrar para o Supabase";
+        : (riscoLegado.globalSemVinculo
+          ? "Confirmo o backup — descartar cópia global sem vínculo"
+          : "Confirmo o backup — migrar para o Supabase");
     }
   }
 
@@ -321,7 +292,9 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
 
   async function concluirMigracaoOuLimpezaLegada() {
     if (!riscoLegado || !riscoLegado.copias.length || !riscoBackupLegadoBaixado) return;
-    if (riscoRevision === 0) {
+    if (riscoRevision === 0 && riscoLegado.globalSemVinculo) {
+      if (!confirm("Há apenas uma cópia global antiga sem vínculo comprovável com esta conta. Ela NÃO será importada nem mesclada; será removida somente deste navegador após o backup. Confirma?")) return;
+    } else if (riscoRevision === 0) {
       if (!riscoLegado.estadoMigravel) {
         mostrarAvisoPersistenciaRisco(
           "As cópias antigas são inválidas ou divergentes. O backup foi preparado, mas não vou escolher nem descartar dados automaticamente.",
@@ -356,6 +329,8 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       }
       riscoRevision = leitura.data.revision;
       riscoAplicarEstadoRemoto(leitura.data.state);
+      const aplicouPadraoNaMigracao = riscoAplicarPainelSemanalPadrao(riscoState);
+      riscoPainelPadraoPendente = riscoPainelPadraoPendente || aplicouPadraoNaMigracao;
       window.riscoState = riscoState;
     } else {
       const avisoGlobal = riscoLegado.globalSemVinculo
@@ -377,6 +352,13 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     riscoLegado = { copias: [], divergentes: false, estadoMigravel: null };
     riscoBackupLegadoBaixado = false;
     atualizarAvisoLegado();
+    if (riscoPainelPadraoPendente) {
+      const persistiu = await salvarRisco();
+      if (!persistiu) {
+        render();
+        return;
+      }
+    }
     mostrarAvisoPersistenciaRisco(
       "Estado do Risco conferido no Supabase. As cópias locais antigas foram removidas após backup e validação.",
       false,
@@ -391,6 +373,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     riscoRevision = 0;
     riscoLegado = null;
     riscoBackupLegadoBaixado = false;
+    riscoPainelPadraoPendente = false;
     riscoPersistenciaPendente = false;
     riscoGeracaoEdicao++;
     window.riscoState = riscoState;
@@ -441,11 +424,12 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       riscoRevision = resposta.data.revision;
       if (geracaoEdicao === riscoGeracaoEdicao) {
         riscoPersistenciaPendente = false;
+        riscoPainelPadraoPendente = false;
         if (!riscoLegado || !riscoLegado.copias.length) {
           $("persistenciaStatusRisco").hidden = true;
         } else {
           mostrarAvisoPersistenciaRisco(
-            "O estado atual já está no Supabase. Ainda existem cópias locais antigas; exporte-as e conclua a limpeza controlada.",
+            "O estado atual já está no Supabase. Ainda existem cópias locais antigas; baixe o backup legado e conclua a limpeza controlada.",
             false,
             "Estado remoto confirmado"
           );
@@ -471,8 +455,8 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       const conflito = e && (e.codigo === "40001" || /revis[aã]o|outra sess[aã]o|alterado em outra/i.test(e.message || ""));
       mostrarAvisoPersistenciaRisco(
         conflito
-          ? "Conflito de revisão: outra aba alterou o Risco. Não vou sobrescrever. Faça um backup desta tela e recarregue para buscar a versão atual."
-          : "Não foi possível confirmar a gravação no Supabase. Os dados permanecem nesta tela; não feche nem recarregue até resolver ou exportar um backup.",
+          ? "Conflito de revisão: outra aba alterou o Risco. Não vou sobrescrever. Recarregue a página para buscar a versão atual antes de continuar."
+          : "Não foi possível confirmar a gravação no Supabase. Os dados permanecem nesta tela; não feche nem recarregue até tentar novamente pelo aviso de persistência.",
         !conflito,
         conflito ? "Conflito entre sessões" : "Gravação remota não confirmada"
       );
@@ -492,23 +476,63 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     const sd = riscoSaldoDisponivel(s);
     const vm = sd.valorMercado;
     const agg = riscoAgregado(s);
-    $("kpiSaldo").textContent = fmt(sd.valor);
-    $("kpiVM").textContent = fmt(vm);
-    $("kpiRisco").textContent = (agg.incompleto || !sd.completo) ? "n/c" : fmt(agg.limite);
+    $("kpiSaldo").textContent = (sd.completo && sd.valor !== null) ? fmt(sd.valor) : "n/c";
+    $("kpiVM").textContent = (sd.posicoesSemCotacao && sd.posicoesSemCotacao.length) ? "n/c" : fmt(vm);
+    $("kpiRisco").textContent = (agg.incompleto || !sd.completo || agg.limite === null) ? "n/c" : fmt(agg.limite);
     const fiscalInfo = sd.fiscal || riscoLerDadosFiscais();
     const elRes = $("resultadoDayTrade");
-    if (elRes) elRes.textContent = "Resultado líquido Day Trade: " + fmt(fiscalInfo.resultado || 0) + " (" + (fiscalInfo.quantidade || 0) + " notas)";
+    if (elRes) elRes.textContent = (fiscalInfo && fiscalInfo.completo)
+      ? "Resultado líquido Day Trade: " + fmt(fiscalInfo.resultado_day_trade || 0) + " (" + (fiscalInfo.quantidade_day_trade || 0) + " notas)"
+      : "Resultado líquido Day Trade: n/c (notas indisponíveis)";
     renderPainelSemanal();
     const avisoSI = $("avisoSaldoInicial");
     if (avisoSI) {
-      const pendente = (typeof riscoSaldoInicialPendente !== "undefined") ? riscoSaldoInicialPendente : false;
-      avisoSI.classList.toggle("hidden", !pendente);
+      const semSaldoInicial = !sd.saldoInicialConfigurado;
+      const inconsistente = sd.motivoIncompleto === "saldo_inconsistente";
+      avisoSI.classList.toggle("hidden", !(semSaldoInicial || inconsistente));
+      if (semSaldoInicial) {
+        avisoSI.textContent = "Saldo inicial da corretora não configurado. O saldo disponível e o risco agregado ficam n/c; a base do demonstrativo semanal não substitui essa configuração.";
+      } else if (inconsistente) {
+        avisoSI.textContent = "Saldo de caixa inconsistente com o saldo inicial da corretora e as movimentações. O saldo disponível e o risco agregado ficam n/c até a conferência dos dados.";
+      }
+    }
+    const composicaoEl = $("composicaoSaldo");
+    if (composicaoEl) {
+      if (!sd.saldoInicialConfigurado) {
+        composicaoEl.textContent = "Composição indisponível: falta configurar o saldo inicial da corretora. O saldo inicial do demonstrativo semanal não é usado como substituto.";
+      } else if (sd.motivoIncompleto === "saldo_inconsistente" || sd.erro) {
+        composicaoEl.textContent = "Composição inconsistente: " + (sd.erro || "dados de caixa e movimentações divergentes.") + " Cálculo bloqueado.";
+      } else if (sd.motivoIncompleto === "notas_incompletas") {
+        composicaoEl.textContent = "Composição indisponível: leitura das notas fiscais incompleta; os resultados Day Trade e Swing não podem ser exibidos como zero. Cálculo bloqueado.";
+      } else if (sd.motivoIncompleto === "posicao_sem_cotacao") {
+        composicaoEl.textContent = "Composição indisponível: existem posições Swing sem cotação válida; o valor de mercado não pode ser exibido como zero. Cálculo bloqueado.";
+      } else if (!sd.completo) {
+        composicaoEl.textContent = "Composição indisponível: saldo disponível incompleto. Cálculo bloqueado.";
+      } else {
+        composicaoEl.textContent = "Composição: saldo inicial da corretora " + formatarCentavos(sd.saldoInicialCentavos) +
+          " + movimentações Swing " + formatarCentavos(sd.movimentacoesSwingCentavos) +
+          " + valor de mercado Swing " + formatarCentavos(sd.valorMercadoCentavos) +
+          " + resultado Day Trade " + formatarCentavos(sd.resultadoDayTradeCentavos) +
+          " = " + (sd.completo && sd.valor !== null ? formatarCentavos(Math.round(sd.valor * 100)) : "n/c") +
+          ". O resultado Swing das notas (" + formatarCentavos(sd.resultadoSwingNotasCentavos) + ") não é somado para evitar duplicidade.";
+      }
     }
     const inputPerc = $("inputPercLimite");
     if (inputPerc && document.activeElement !== inputPerc) inputPerc.value = agg.percentual;
     $("avisoIncompleto").classList.toggle("hidden", !(agg.incompleto || !sd.completo));
     const avisoSaldo = $("avisoSaldo");
-    if (avisoSaldo) avisoSaldo.classList.toggle("hidden", sd.completo);
+    if (avisoSaldo) {
+      avisoSaldo.classList.toggle("hidden", sd.completo);
+      if (!sd.completo) {
+        avisoSaldo.textContent = !sd.saldoInicialConfigurado
+          ? "Saldo disponível indisponível: configure o saldo inicial da corretora."
+          : (sd.motivoIncompleto === "saldo_inconsistente"
+            ? "Saldo incompleto ou inconsistente: risco agregado não confiável."
+            : (sd.fiscal && !sd.fiscal.completo
+              ? "Saldo incompleto: resultado das notas fiscais indisponível. Risco agregado não confiável."
+              : "Saldo incompleto: existem posições sem cotação. Risco agregado não confiável."));
+      }
+    }
     if (agg.incompleto || !sd.completo) {
       $("situacaoGeral").textContent = "Situação: monitoramento incompleto.";
     } else {
@@ -519,60 +543,6 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
         $("situacaoGeral").textContent = "Situação: risco efetivo dentro do limite configurado.";
       }
     }
-
-    const tb = document.querySelector("#tPosicoes tbody");
-    tb.innerHTML = s.posicoes.map(p => {
-      const r = riscoIndividualPosicao(p);
-      const desat = riscoCotacaoDesatualizada(p.horario_cotacao);
-      let riscoTxt = r.calculavel ? fmt(r.valor) : "n/c";
-      if (r.alerta) riscoTxt += " ⚠";
-      const vmP = riscoValorMercadoPosicao(p);
-      const vmTxt = vmP.conhecido ? fmt(vmP.valor) : "n/c";
-      return "<tr>" +
-        "<td>" + riscoEsc(p.ativo) + "</td>" +
-        "<td>" + riscoEsc(p.modalidade) + "</td>" +
-        "<td class='num'>" + fmtNum(p.quantidade) + "</td>" +
-        "<td class='num'>" + fmt(p.preco_medio) + "</td>" +
-        "<td class='num'>" + (p.cotacao==null?"—":fmt(p.cotacao)) + (desat&&p.cotacao!=null?" (desat.)":"") + "</td>" +
-        "<td>" + (p.horario_cotacao?new Date(p.horario_cotacao).toLocaleString("pt-BR"):"—") + "</td>" +
-        "<td class='num'>" + (p.stop==null?"—":fmt(p.stop)) + "</td>" +
-        "<td class='num'>" + vmTxt + "</td>" +
-        "<td class='num'>" + riscoTxt + "</td>" +
-        "<td><button class='small ghost' data-cot='" + riscoEsc(p.id) + "'>Cotação</button> " +
-        "<button class='small ghost' data-stop='" + riscoEsc(p.id) + "'>Stop</button></td>" +
-        "</tr>";
-    }).join("");
-
-    tb.querySelectorAll("[data-cot]").forEach(b => b.onclick = () => {
-      const id = b.dataset.cot;
-      const pos = window.riscoState.posicoes.find(p => p.id === id);
-      if (!pos) return;
-      const v = prompt("Nova cotação para " + pos.ativo + ":");
-      if (v === null) return;
-      try { riscoAtualizarCotacao(window.riscoState, pos.ativo, pos.modalidade, Number(v)); salvarRisco(); render(); }
-      catch(e){ alert(e.message); }
-    });
-    tb.querySelectorAll("[data-stop]").forEach(b => b.onclick = () => {
-      const id = b.dataset.stop;
-      const pos = window.riscoState.posicoes.find(p => p.id === id);
-      if (!pos) return;
-      const v = prompt("Novo stop para " + pos.ativo + " (vazio para remover):");
-      if (v === null) return;
-      try { riscoAtualizarStop(window.riscoState, pos.ativo, pos.modalidade, v.trim()===""?null:Number(v)); salvarRisco(); render(); }
-      catch(e){ alert(e.message); }
-    });
-
-    // alertas
-    const alertas = [];
-    s.posicoes.forEach(p => {
-      const r = riscoIndividualPosicao(p);
-      if (r.alerta) alertas.push(p.ativo + " (" + p.modalidade + "): " + r.alerta);
-      if (riscoCotacaoDesatualizada(p.horario_cotacao) && p.cotacao != null) alertas.push(p.ativo + ": cotação desatualizada.");
-    });
-    if (agg.incompleto) alertas.push("Risco agregado incompleto: existem posições sem dados suficientes.");
-    if (!agg.incompleto && agg.somaRiscosEfetivos > agg.limite) alertas.push("Risco efetivo (" + fmt(agg.somaRiscosEfetivos) + ") acima do limite (" + fmt(agg.limite) + ").");
-    const ul = $("alertasRisco");
-    ul.innerHTML = alertas.map(a => "<li class='warn'>" + riscoEsc(a) + "</li>").join("") || "<li class='ok'>Sem alertas.</li>";
   }
 
   function formatarCentavos(valor) {
@@ -622,23 +592,28 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       corpo.innerHTML = "<tr><td colspan='7' class='muted'>Resultado semanal indisponível até a leitura segura das notas da sessão atual.</td></tr>";
       return;
     }
-    const demonstrativo = riscoCalcularPainelSemanal(s, fiscal, config.semana_visualizacao);
+    const atual = semanaIsoAtualLocal();
+    const demonstrativo = riscoCalcularPainelSemanal(s, fiscal, config.semana_visualizacao, atual);
     if (!demonstrativo.ok) {
       aviso.textContent = demonstrativo.erro;
       corpo.innerHTML = "<tr><td colspan='7' class='muted'>Não foi possível calcular o demonstrativo.</td></tr>";
       return;
     }
+    const semanas = demonstrativo.semanas;
     aviso.textContent = "Base: " + formatarCentavos(config.saldo_inicial_centavos) +
       " em CW" + config.semana_inicial.slice(6,8) + "/" + config.semana_inicial.slice(0,4) +
-      ". A janela mostra cinco semanas consecutivas; o saldo é transportado de uma semana para a seguinte.";
-    const semanas = demonstrativo.semanas;
-    const atual = semanaIsoAtualLocal();
+      ". A tabela exibe todas as semanas a partir de " + config.semana_visualizacao +
+      " até a semana ISO atual (" + semanas.length + (semanas.length === 1 ? " semana" : " semanas") +
+      "); o saldo é transportado de uma semana para a seguinte.";
     const th = semanas.map(w => "<th>CW" + String(w.semana).padStart(2,"0") + "<small>" + w.ano + "</small></th>").join("");
     const tdSemanas = (fn, tipo) => semanas.map(w => {
-      const futuroSemMovimento = w.chave > atual &&
-        w.resultado_centavos === 0 && w.retirada_centavos === 0 &&
-        w.taxa_centavos === 0 && w.deposito_centavos === 0;
-      if (futuroSemMovimento && ["resultado","resultado_day_trade","resultado_swing_trade","retirada","taxa","deposito"].includes(tipo)) return "<td>—</td>";
+      const semMovimento = w.resultado_centavos === 0 &&
+        w.resultado_day_trade_centavos === 0 &&
+        w.resultado_swing_trade_centavos === 0 &&
+        w.retirada_centavos === 0 && w.taxa_centavos === 0 && w.deposito_centavos === 0;
+      if (semMovimento && tipo !== "inicial" && tipo !== "saldo") {
+        return "<td class='muted zero'>—</td>";
+      }
       const valor = fn(w);
       return "<td" + (valor < 0 ? " class='negative'" : "") + ">" + formatarCentavos(valor) + "</td>";
     }).join("");
@@ -647,6 +622,16 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       const semanasHtml = tdSemanas(fn, tipo);
       return "<tr><td>" + rotulo + "</td>" + semanasHtml +
         "<td" + (total < 0 ? " class='negative'" : "") + ">" + formatarCentavos(total) + "</td></tr>";
+    };
+    const alertaTotal = semanas.every(w => w.resultado_centavos === 0 &&
+      w.resultado_day_trade_centavos === 0 && w.resultado_swing_trade_centavos === 0 &&
+      w.retirada_centavos === 0 && w.taxa_centavos === 0 && w.deposito_centavos === 0);
+    const alcancadoTd = (w) => {
+      const semMovimento = w.resultado_centavos === 0 &&
+        w.resultado_day_trade_centavos === 0 && w.resultado_swing_trade_centavos === 0 &&
+        w.retirada_centavos === 0 && w.taxa_centavos === 0 && w.deposito_centavos === 0;
+      return semMovimento ? "<td class='muted zero'>—</td>"
+        : "<td>" + formatarPercentual(w.alcancado_percentual) + "</td>";
     };
     const linhas = [
       linha("Inicial", "inicial", w => w.inicial_centavos, geral.inicial_centavos),
@@ -658,8 +643,8 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       linha("Depósito / aporte", "deposito", w => w.deposito_centavos, geral.deposito_centavos),
       linha("Saldo", "saldo", w => w.saldo_centavos, geral.saldo_centavos),
       "<tr><td>Alcançado</td>" +
-        semanas.map(w => "<td>" + formatarPercentual(w.alcancado_percentual) + "</td>").join("") +
-        "<td>" + formatarPercentual(geral.alcancado_percentual) + "</td></tr>"
+        semanas.map(alcancadoTd).join("") +
+        "<td>" + (alertaTotal ? "—" : formatarPercentual(geral.alcancado_percentual)) + "</td></tr>"
     ];
     $("tPainelSemanal").querySelector("thead").innerHTML =
       "<tr><th>Movimento</th>" + th + "<th>GERAL</th></tr>";
@@ -668,86 +653,10 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
 
   function pedir(mensagem) { const v = prompt(mensagem); return v === null ? null : v.trim(); }
 
-  $("btnSaldo").onclick = async () => {
-    const v = pedir("Saldo inicial da corretora (R$):");
-    if (v === null) return;
-    if (v === "") { alert("Saldo inválido."); return; }
-    try {
-      const valor = riscoParseValorMonetario(v);
-      riscoDefinirSaldoInicial(window.riscoState, valor);
-      const persistiu = await salvarRisco();
-      render();
-      if (persistiu) {
-        alert("Saldo inicial cadastrado: R$ " + valor.toFixed(2).replace(".", ","));
-      } else {
-        alert("Saldo alterado nesta página, mas ainda não salvo. Use o aviso de persistência para tentar novamente.");
-      }
-    } catch (e) {
-      alert(e.message || "Saldo inválido.");
-    }
-  };
   $("btnPercLimite").onclick = () => {
     const v = $("inputPercLimite").value;
     if (v === null || v === "") return;
     try { riscoDefinirPercentualLimite(window.riscoState, Number(v)); salvarRisco(); render(); }
-    catch(e){ alert(e.message); }
-  };
-  $("btnPosicao").onclick = () => {
-    const ativo = pedir("Ativo:");
-    if (!ativo) return;
-    const mod = pedir("Modalidade (day_trade, swing_trade, longo_prazo, opcoes):");
-    if (!mod) return;
-    const q = pedir("Quantidade:");
-    if (q === null || q === "") return;
-    const pm = pedir("Preço médio:");
-    if (pm === null || pm === "") return;
-    const cot = pedir("Cotação atual (vazio = preço médio):");
-    const stop = pedir("Stop (vazio para nenhum):");
-    try {
-      riscoCadastrarPosicaoInicial(window.riscoState, ativo, mod, Number(q), Number(pm), cot===""?undefined:Number(cot), stop===""?undefined:Number(stop));
-      salvarRisco(); render();
-    } catch(e){ alert(e.message); }
-  };
-  $("btnCompra").onclick = () => {
-    const ativo = pedir("Ativo:");
-    if (!ativo) return;
-    const mod = pedir("Modalidade:");
-    if (!mod) return;
-    const q = pedir("Quantidade:");
-    if (q === null || q === "") return;
-    const preco = pedir("Preço:");
-    if (preco === null || preco === "") return;
-    const custo = pedir("Custos (vazio = 0):");
-    try {
-      riscoComprar(window.riscoState, ativo, mod, Number(q), Number(preco), custo===""?0:Number(custo));
-      salvarRisco(); render();
-    } catch(e){ alert(e.message); }
-  };
-  $("btnVenda").onclick = () => {
-    const ativo = pedir("Ativo:");
-    if (!ativo) return;
-    const mod = pedir("Modalidade:");
-    if (!mod) return;
-    const q = pedir("Quantidade:");
-    if (q === null || q === "") return;
-    const preco = pedir("Preço:");
-    if (preco === null || preco === "") return;
-    const custo = pedir("Custos (vazio = 0):");
-    try {
-      riscoVender(window.riscoState, ativo, mod, Number(q), Number(preco), custo===""?0:Number(custo));
-      salvarRisco(); render();
-    } catch(e){ alert(e.message); }
-  };
-  $("btnDeposito").onclick = () => {
-    const v = pedir("Valor do depósito:");
-    if (v === null || v === "") return;
-    try { riscoDepositar(window.riscoState, riscoParseValorMonetario(v)); salvarRisco(); render(); }
-    catch(e) { alert(e.message || "Não foi possível registrar o depósito."); }
-  };
-  $("btnRetirada").onclick = () => {
-    const v = pedir("Valor da retirada:");
-    if (v === null || v === "") return;
-    try { riscoRetirar(window.riscoState, riscoParseValorMonetario(v)); salvarRisco(); render(); }
     catch(e){ alert(e.message); }
   };
   $("btnConfigurarPainelSemanal").onclick = async () => {
@@ -755,7 +664,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     const semana = $("semSemanaInicial").value;
     if (saldo === "" || !semana) { alert("Informe o saldo inicial e a primeira semana ISO."); return; }
     if (window.riscoState.painel_semanal &&
-        !confirm("Alterar a base do demonstrativo recalculará todas as cinco semanas e as janelas seguintes. Os movimentos e as notas serão preservados. Continuar?")) return;
+        !confirm("Alterar a base do demonstrativo recalculará todas as semanas exibidas. Os movimentos e as notas serão preservados. Continuar?")) return;
     try {
       riscoDefinirPainelSemanal(window.riscoState, riscoParseValorMonetario(saldo), semana);
       if (!(await salvarRisco())) { render(); return; }
@@ -790,25 +699,15 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       render();
     } catch(e) { alert(e.message || "Não foi possível registrar a taxa."); }
   };
-  $("btnCotacao").onclick = () => {
-    const ativo = pedir("Ativo:");
-    if (!ativo) return;
-    const mod = pedir("Modalidade:");
-    if (!mod) return;
-    const v = pedir("Cotação:");
+  $("btnDepositoSemanal").onclick = async () => {
+    const v = pedir("Valor do depósito na semana " + $("semSemanaLancamento").value + ":");
     if (v === null || v === "") return;
-    try { riscoAtualizarCotacao(window.riscoState, ativo, mod, Number(v)); salvarRisco(); render(); }
-    catch(e){ alert(e.message); }
-  };
-  $("btnStop").onclick = () => {
-    const ativo = pedir("Ativo:");
-    if (!ativo) return;
-    const mod = pedir("Modalidade:");
-    if (!mod) return;
-    const v = pedir("Stop (vazio para remover):");
-    if (v === null) return;
-    try { riscoAtualizarStop(window.riscoState, ativo, mod, v===""?null:Number(v)); salvarRisco(); render(); }
-    catch(e){ alert(e.message); }
+    try {
+      const valor = riscoParseValorMonetario(v);
+      riscoDepositar(window.riscoState, valor, $("semSemanaLancamento").value);
+      if (!(await salvarRisco())) { render(); return; }
+      render();
+    } catch(e) { alert(e.message || "Não foi possível registrar o depósito."); }
   };
   async function carregarRiscoRemoto() {
     const auth = window.FiscalAuth;
@@ -879,6 +778,8 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
 
       const remoto = estadoResposta.data;
       riscoAplicarEstadoRemoto(remoto ? remoto.state : null);
+      const painelPadraoAplicado = riscoAplicarPainelSemanalPadrao(riscoState);
+      riscoPainelPadraoPendente = painelPadraoAplicado;
       riscoRevision = remoto ? remoto.revision : 0;
       riscoLegado = detectarDadosLegados(owner);
       riscoBackupLegadoBaixado = false;
@@ -893,12 +794,16 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
           ? (riscoLegado.estadoMigravel
             ? "Há uma cópia antiga vinculada a esta conta. Baixe o backup e confirme para migrá-la; a chave só será removida após releitura e comparação com o Supabase."
             : (riscoLegado.globalSemVinculo
-              ? "Foi encontrada apenas uma cópia global sem vínculo comprovável com esta conta. Ela não será atribuída automaticamente. Baixe o backup e, após conferir seu conteúdo, use Importar backup para decidir explicitamente."
+              ? "Foi encontrada apenas uma cópia global sem vínculo comprovável com esta conta. Ela não será atribuída automaticamente. Baixe o backup; depois você pode descartar a cópia local sem vínculo."
               : "Há cópias antigas inválidas ou divergentes. Elas não serão escolhidas, importadas ou apagadas automaticamente."))
           : "O Supabase é a fonte oficial. Há cópias antigas neste navegador; baixe o pacote de backup e confirme a limpeza. Elas não serão mescladas.";
         mostrarAvisoPersistenciaRisco(detalhe, false, "Cópias locais antigas detectadas");
       } else {
         $("persistenciaStatusRisco").hidden = true;
+      }
+      if (painelPadraoAplicado && !(riscoLegado && riscoLegado.copias.length)) {
+        await salvarRisco();
+        if (geracao !== riscoGeracaoBoot || auth.getUserId() !== owner) return;
       }
       render();
     } catch (e) {
@@ -926,55 +831,6 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     });
     return promessa;
   }
-
-  $("btnExportar").onclick = () => {
-    baixarJson("risco-backup-" + new Date().toISOString().slice(0,10) + ".json", riscoExportarEstado());
-  };
-  $("btnImportar").onclick = () => $("fileImportar").click();
-  $("fileImportar").onchange = (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    const fr = new FileReader();
-    fr.onload = async () => {
-      let s;
-      let pacoteLegadoConferido = false;
-      try { s = JSON.parse(fr.result); } catch(_) { alert("JSON inválido."); return; }
-      if (s && s.schema === "fiscal-risco-copias-legadas-v1") {
-        if (!Array.isArray(s.copias) || s.copias.length === 0 ||
-            !s.copias.every(c => c && c.valido === true &&
-              riscoEhObjetoSimples(c.estado_normalizado))) {
-          alert("O pacote legado contém cópias inválidas ou sem estado normalizado. Não é possível importar automaticamente.");
-          return;
-        }
-        const estados = s.copias.map(c => c.estado_normalizado);
-        if (estados.some(estado => canonicoJson(estado) !== canonicoJson(estados[0]))) {
-          alert("As cópias legadas divergem. Confira o arquivo e escolha manualmente um backup JSON individual; nenhuma cópia foi importada.");
-          return;
-        }
-        s = estados[0];
-        pacoteLegadoConferido = true;
-      }
-      const mensagemConfirmacao = pacoteLegadoConferido
-        ? "Você está escolhendo explicitamente importar o estado do pacote legado que acabou de conferir. Isso substituirá o estado atual do Risco no Supabase. Continuar?"
-        : "Importar substitui TODOS os dados de risco atualmente no Supabase. Continuar?";
-      if (!confirm(mensagemConfirmacao)) return;
-      try {
-        riscoImportar(s);
-        window.riscoState = riscoState;
-        window.riscoDadosInvalidos = riscoDadosInvalidos;
-        const ok = await salvarRisco();
-        if (ok) {
-          render();
-          alert("Backup importado e confirmado no Supabase.");
-        } else {
-          render();
-          alert("O backup foi carregado nesta tela, mas a gravação remota está pendente. Exporte um backup ou tente novamente antes de sair.");
-        }
-      } catch(err) { alert("Backup inválido: " + err.message); }
-    };
-    fr.readAsText(f);
-    e.target.value = "";
-  };
 
   $("btnTentarSalvarRisco").onclick = function () {
     riscoTentarSalvarPendente();

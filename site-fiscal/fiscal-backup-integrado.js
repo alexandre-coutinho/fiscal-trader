@@ -40,6 +40,7 @@
   ]);
   const RISCO_CHAVES = Object.freeze([
     "schema", "legado", "legado_classificado", "saldo_caixa",
+    "saldo_inicial_corretora_centavos",
     "saldo_disponivel", "percentual_limite", "posicoes", "movimentos",
     "abertura", "painel_semanal", "audit", "exported_at"
   ]);
