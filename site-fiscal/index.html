@@ -436,6 +436,18 @@ footer a{color:var(--accent)}
   <h3>Saldo de abertura — prejuízo de Day Trade disponível em 31/12/2025</h3>
   <div id="aberturaResumo"></div>
   <div id="aberturaStatus" class="info" hidden></div>
+  <p><button id="btnHomologarAbertura" class="small" hidden>Homologar Day Trade com evidência</button></p>
+
+  <h3>Saldo histórico de operações comuns (ações à vista)</h3>
+  <div class="info">Este saldo é independente do Day Trade. A importação da conciliação registra o valor em 31/12/2025 sem criar notas ou operações fictícias. Enquanto estiver pendente, não será usado para reduzir a base de cálculo de operações comuns.</div>
+  <div id="aberturaComumResumo"></div>
+  <div id="aberturaComumStatus" class="info" hidden></div>
+  <p><button id="btnHomologarAberturaComum" class="small" hidden>Homologar operações comuns com evidência</button></p>
+  <p style="display:flex;gap:10px;flex-wrap:wrap">
+    <button id="btnImportarSaldosHistoricos" class="primary">Importar conciliação histórica (Day Trade + Comum)</button>
+    <input type="file" id="fileSaldosHistoricos" accept="application/json,.json" hidden>
+  </p>
+  <p class="muted">A importação é aditiva: não substitui notas, lotes, conferências ou backups existentes. Os dois saldos entram como pendentes de conciliação e não são aplicados automaticamente.</p>
   <div class="info">Informe o saldo líquido de prejuízo de Day Trade ainda não compensado em 31/12/2025, conforme as declarações já apresentadas. O sistema registra a confirmação do responsável; não autentica nem verifica documentos automaticamente.</div>
   <div class="grid">
     <label>Saldo de prejuízo disponível em 31/12/2025 (R$) <input id="ab_valor" placeholder="0,00"></label>
@@ -1011,6 +1023,8 @@ function validarAbertura(abertura) {
   if (chavesDesconhecidas(abertura, permitidas)) throw new Error("saldo de abertura contém campos não permitidos");
   const status = validarTextoSeguro(abertura.status || "pendente_conciliacao", 50, true);
   if (STATUS_LOTE.indexOf(status) === -1) throw new Error("status de saldo de abertura inválido");
+  const modalidade = validarTextoSeguro(abertura.modalidade, 50, true);
+  if (["day_trade", "comum"].indexOf(modalidade) === -1) throw new Error("modalidade de saldo de abertura inválida");
   return {
     id: validarIdSeguro(abertura.id, true),
     valor: validarInteiroSeguro(abertura.valor, 1, 1000000000000, true),
@@ -1018,7 +1032,7 @@ function validarAbertura(abertura) {
     inicio_utilizacao: validarTextoSeguro(abertura.inicio_utilizacao, 20, true),
     ano_calendario: validarInteiroSeguro(abertura.ano_calendario, 1900, 2100, true),
     exercicio: validarInteiroSeguro(abertura.exercicio, 1900, 2100, true),
-    modalidade: validarTextoSeguro(abertura.modalidade, 50, true),
+    modalidade: modalidade,
     referencia: validarTextoSeguro(abertura.referencia || "", 1000, false),
     observacao: validarTextoSeguro(abertura.observacao || "", 2000, false),
     responsavel: validarTextoSeguro(abertura.responsavel || "", 200, false),
@@ -1092,12 +1106,17 @@ function validarArrayStrings(arr, max, maxItem) {
 
 function validarBackup(backup) {
   if (!ehObjetoSimples(backup) || temChavePerigosa(backup)) throw new Error("backup inválido");
-  const permitidasTopo = new Set(["schema", "notas", "lotes", "abertura", "conferencias", "comp", "audit", "exported_at", "regra"]);
+  const permitidasTopo = new Set(["schema", "notas", "lotes", "abertura", "abertura_comum", "conferencias", "comp", "audit", "exported_at", "regra"]);
   if (chavesDesconhecidas(backup, permitidasTopo)) throw new Error("backup contém campos não permitidos");
   if (backup.schema !== SCHEMA) throw new Error("schema do backup inválido");
   const notas = backup.notas === undefined ? [] : validarArray(backup.notas, MAX_NOTAS, validarNota);
   const lotes = backup.lotes === undefined ? [] : validarArray(backup.lotes, MAX_LOTES, validarLote);
   const abertura = validarAbertura(backup.abertura);
+  if (abertura && abertura.modalidade !== "day_trade") throw new Error("saldo de abertura Day Trade precisa ter modalidade day_trade");
+  const aberturaComum = validarAbertura(backup.abertura_comum);
+  if (aberturaComum && aberturaComum.modalidade !== "comum") {
+    throw new Error("saldo de abertura comum precisa ter modalidade comum");
+  }
   const conferencias = validarConferencias(backup.conferencias);
   const comp = validarComp(backup.comp);
   const audit = validarAudit(backup.audit);
@@ -1106,6 +1125,7 @@ function validarBackup(backup) {
     notas: notas,
     lotes: lotes,
     abertura: abertura,
+    abertura_comum: aberturaComum,
     conferencias: conferencias,
     comp: comp,
     audit: audit
@@ -1123,6 +1143,7 @@ let state = {
   notas: [],          // {id, modo, nr_nota, folha, data_pregao, corretora, nr_corretora, linhas[], resumo{}, total_liquido, total_conferencia}
   lotes: [],          // legados: {id, origin_year, valor_original, valor_ja_compensado, evidencias[], status, homologacao|null, movimentos[]}
   abertura: null,     // saldo consolidado de prejuízo Day Trade disponível em 31/12/2025
+  abertura_comum: null, // saldo consolidado de prejuízo comum disponível em 31/12/2025
   conferencias: {},   // "YYYY-MM" -> {status, at, who, note, reaberta_em?}
   comp: { comum_acum: 0 },   // prejuízo acumulado comum (centavos positivos = a compensar)
   audit: []           // {at, who, what}
@@ -1426,7 +1447,7 @@ function load(){
         migrarLinhasFiscais();
       } catch (e) {
         dadosLocaisInvalidos = true;
-        state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
+        state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, abertura_comum: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
         console.error(e);
         alert("Os dados locais não passaram na validação e não foram carregados: " + e.message + " Importe um backup válido ou limpe manualmente.");
       }
@@ -2578,22 +2599,54 @@ function apurarComum(mes){
    prejuízo do mês soma ao saldo; mês positivo abate o saldo primeiro.
    Derivado das notas — não muta estado (clicar "Apurar" N vezes é idempotente). */
 function simularComumAte(mes){
+  const abertura = state.abertura_comum;
+  const aberturaAtiva = !!(abertura && abertura.status === "homologado" &&
+    mes >= (abertura.inicio_utilizacao || "2026-01"));
+  const saldoAberturaInicial = aberturaAtiva ? abertura.valor : 0;
+  let saldoAbertura = saldoAberturaInicial;
+  let poolCorrente = 0;
   const datas = state.notas.filter(n => n.modo === "acoes_a_vista")
     .map(n => n.data_pregao.slice(0,7)).sort();
-  const ini = datas.length && datas[0] < mes ? datas[0] : mes;
+  // A abertura já representa todo o histórico até 31/12/2025; não reprocessar
+  // notas históricas anteriores ao corte e duplicar o saldo transportado.
+  const ini = mes >= "2026-01" ? "2026-01"
+    : (datas.length && datas[0] < mes ? datas[0] : mes);
   const meses = mesesEntre(ini, mes);
-  let pool = 0;
-  const aplic = {}; // mes -> cents aplicados
+  const aplic = {}; // total aplicado por competência (abertura + pool corrente)
+  const aplicAbertura = {};
+  const aplicCorrente = {};
   let ultimo = null;
   for (const m of meses) {
     const c = apurarComum(m);
     if (m === mes) ultimo = c;
-    if (c.ganho < 0) { pool += -c.ganho; continue; }
-    const a = Math.min(pool, c.ganho);
-    if (a > 0) { pool -= a; aplic[m] = a; }
+    if (c.ganho < 0) { poolCorrente += -c.ganho; continue; }
+    let disponivel = c.ganho;
+    const daAbertura = Math.min(saldoAbertura, disponivel);
+    if (daAbertura > 0) {
+      saldoAbertura -= daAbertura;
+      disponivel -= daAbertura;
+      aplicAbertura[m] = daAbertura;
+      aplic[m] = (aplic[m] || 0) + daAbertura;
+    }
+    const doPeriodo = Math.min(poolCorrente, disponivel);
+    if (doPeriodo > 0) {
+      poolCorrente -= doPeriodo;
+      aplicCorrente[m] = doPeriodo;
+      aplic[m] = (aplic[m] || 0) + doPeriodo;
+    }
   }
-  return { ganho: ultimo ? ultimo.ganho : 0, vendas: ultimo ? ultimo.vendas : 0,
-    sem_alocacao: ultimo ? ultimo.sem_alocacao : 0, aplic, pool };
+  return {
+    ganho: ultimo ? ultimo.ganho : 0,
+    vendas: ultimo ? ultimo.vendas : 0,
+    sem_alocacao: ultimo ? ultimo.sem_alocacao : 0,
+    aplic,
+    aplic_abertura: aplicAbertura,
+    aplic_corrente: aplicCorrente,
+    saldo_abertura_inicial: saldoAberturaInicial,
+    saldo_abertura: saldoAbertura,
+    pool_corrente: poolCorrente,
+    pool: saldoAbertura + poolCorrente
+  };
 }
 
 function vencimentoDarf(mes){
@@ -2620,7 +2673,10 @@ function calcularApuracao(mes){
       }
     }
   }
-  const resultadoProvisorio = mesesAnterioresPendentes.length > 0;
+  const saldosHistoricosPendentes = [];
+  if (state.abertura && state.abertura.status === "pendente_conciliacao") saldosHistoricosPendentes.push("Day Trade");
+  if (state.abertura_comum && state.abertura_comum.status === "pendente_conciliacao") saldosHistoricosPendentes.push("operações comuns");
+  const resultadoProvisorio = mesesAnterioresPendentes.length > 0 || saldosHistoricosPendentes.length > 0;
 
   const resDt = resultadoDtMes(mes);
   const irrfDt = irrfDtMes(mes);
@@ -2651,6 +2707,7 @@ function calcularApuracao(mes){
   return {
     notasMes: notasMes,
     mesesAnterioresPendentes: mesesAnterioresPendentes,
+    saldosHistoricosPendentes: saldosHistoricosPendentes,
     resultadoProvisorio: resultadoProvisorio,
     resDt: resDt,
     irrfDt: irrfDt,
@@ -2719,9 +2776,11 @@ function atualizarPainelApuracao(){
   }
   if (elAviso) {
     if (ap.resultadoProvisorio) {
+      const motivos = [];
+      if (ap.mesesAnterioresPendentes.length) motivos.push("Competências anteriores pendentes: " + ap.mesesAnterioresPendentes.join(", "));
+      if (ap.saldosHistoricosPendentes.length) motivos.push("Saldos históricos pendentes de homologação: " + ap.saldosHistoricosPendentes.join(" e "));
       elAviso.hidden = false;
-      elAviso.innerHTML = '<b>Resultado provisório.</b> Competências anteriores pendentes: ' +
-        ap.mesesAnterioresPendentes.join(", ") + '.';
+      elAviso.innerHTML = '<b>Resultado provisório.</b> ' + esc(motivos.join(" · ")) + '.';
     } else {
       elAviso.hidden = true;
       elAviso.innerHTML = "";
@@ -2741,13 +2800,15 @@ function apurar(){
     return;
   }
 
-  const { resultadoProvisorio, mesesAnterioresPendentes, resDt, irrfDt, sim, aplicadoLotes, aplicadoPool, aplicadoTotal, positivo, base, impostoAntes, imposto, darfDt, comSim, temComum, poolComumAplic, ganhoPosComum, baseComum, tributavel, motivoIsencao, impostoComum, irrfComum, venc, temDarf } = ap;
+  const { resultadoProvisorio, mesesAnterioresPendentes, saldosHistoricosPendentes, resDt, irrfDt, sim, aplicadoLotes, aplicadoPool, aplicadoTotal, positivo, base, impostoAntes, imposto, darfDt, comSim, temComum, poolComumAplic, ganhoPosComum, baseComum, tributavel, motivoIsencao, impostoComum, irrfComum, venc, temDarf } = ap;
 
   /* ---- montagem da tela ---- */
   let html = "";
   if (resultadoProvisorio) {
-    html += '<div class="info err"><b>Resultado provisório.</b> Competências anteriores pendentes: ' +
-      mesesAnterioresPendentes.join(", ") + '. Confira os meses anteriores antes de tratar como resultado fiscal definitivo.</div>';
+    const motivos = [];
+    if (mesesAnterioresPendentes.length) motivos.push("competências anteriores pendentes: " + mesesAnterioresPendentes.join(", "));
+    if (saldosHistoricosPendentes.length) motivos.push("saldos históricos pendentes de homologação: " + saldosHistoricosPendentes.join(" e "));
+    html += '<div class="info err"><b>Resultado provisório.</b> ' + esc(motivos.join(" · ")) + '. Confira as pendências antes de tratar como resultado fiscal definitivo.</div>';
   }
   html += '<div class="res">';
   html += card("Resultado day trade do mês", fmtSigned(resDt) + (resDt < 0 ? " — sem DARF" : ""), resDt < 0 ? "warn" : "");
@@ -2760,7 +2821,9 @@ function apurar(){
   if (temComum) {
     html += card("Resultado comum (ações à vista)", fmtSigned(comSim.ganho), comSim.ganho < 0 ? "warn" : "");
     html += card("Vendas do mês (ações)", "R$ " + fmt(comSim.vendas) + (tributavel ? "" : " — isento"), "");
-    html += card("Saldo comum aplicado", fmt(poolComumAplic) + (comSim.pool && !poolComumAplic ? " (saldo anterior R$ " + fmt(comSim.pool) + ")" : ""), "");
+    html += card("Prejuízo comum anterior utilizado", fmt(comSim.aplic_abertura[mes] || 0), "");
+    html += card("Prejuízo comum do ano utilizado", fmt(comSim.aplic_corrente[mes] || 0), "");
+    html += card("Saldo comum ainda disponível", fmt(comSim.pool), "");
     html += card("DARF comum (6015)", impostoComum > 0 ? "R$ " + fmt(impostoComum) : "R$ 0,00" + (motivoIsencao ? " · " + motivoIsencao : ""), impostoComum > 0 ? "darf" : "");
     html += card("IRRF comum (0,005% antecipação)", fmt(irrfComum) + " — retido, não abate este DARF", "");
   }
@@ -2771,6 +2834,9 @@ function apurar(){
     '<span class="warn">calendário de feriados nacionais ainda não incluído — item em aberto</span>).' +
     (temDarf ? "" : " Nenhum DARF a pagar neste mês.") + '</div>';
 
+  if (state.abertura_comum && state.abertura_comum.status !== "homologado" && mes >= (state.abertura_comum.inicio_utilizacao || "2026-01")) {
+    html += '<div class="info warn"><b>Saldo histórico de operações comuns pendente.</b> O valor de 31/12/2025 não foi usado nesta apuração. Regularize e homologue com evidência documental antes de considerar a compensação.</div>';
+  }
   if (temComum && comSim.sem_alocacao > 0)
     html += '<div class="info warn">Aviso: ' + comSim.sem_alocacao + ' unidade(s) de venda sem compra correspondente (posição aberta) — fora do ganho apurado.</div>';
 
@@ -2954,30 +3020,170 @@ function renderAbertura(){
   const resp = document.getElementById("ab_responsavel");
   if (resp) resp.value = responsavelAbertura();
   const box = document.getElementById("aberturaResumo");
+  const boxComum = document.getElementById("aberturaComumResumo");
+  const btnHomologar = document.getElementById("btnHomologarAbertura");
+  const btnHomologarComum = document.getElementById("btnHomologarAberturaComum");
+  const statusDt = document.getElementById("aberturaStatus");
+  const statusComum = document.getElementById("aberturaComumStatus");
   const a = state.abertura;
+  const c = state.abertura_comum;
   if (!a) {
-    box.innerHTML = '<p class="muted">Nenhum saldo de abertura cadastrado.</p>';
+    box.innerHTML = '<p class="muted">Nenhum saldo de abertura de Day Trade cadastrado.</p>';
+    if (statusDt) { statusDt.hidden = true; statusDt.textContent = ""; }
+    if (btnHomologar) btnHomologar.hidden = true;
+  } else {
+    const st = a.status === "homologado" ? "homologado" : a.status === "rejeitado" ? "rejeitado" : "pendente de conciliação";
+    box.innerHTML = '<div class="res">' +
+      card("Saldo Day Trade em 31/12/2025", fmt(a.valor), "") +
+      card("Data-base", "31/12/2025", "") +
+      card("Início de utilização", "Janeiro/2026", "") +
+      card("Status", st, st === "homologado" ? "ok" : st === "rejeitado" ? "err" : "warn") +
+      '</div>' +
+      '<div class="res abertura-cards-wide">' +
+      card("Responsável", esc(a.responsavel || "—"), "") +
+      card("Referência", esc(a.referencia || "—"), "") +
+      '</div>' +
+      (a.observacao ? '<p class="muted">' + esc(a.observacao) + '</p>' : '') +
+      (a.homologacao ? '<p class="muted">Homologado por ' + esc(a.homologacao.who) + ' em ' + a.homologacao.at.slice(0,16).replace("T"," ") +
+        (a.homologacao.evidence ? ' — evidência: ' + esc(a.homologacao.evidence) : '') + '</p>' : '');
+    if (statusDt) {
+      statusDt.hidden = false;
+      statusDt.textContent = st === "homologado"
+        ? "Saldo Day Trade homologado e disponível para a simulação a partir de janeiro/2026."
+        : "Saldo Day Trade pendente: não será utilizado até homologação com evidência documental independente.";
+    }
+    if (btnHomologar) btnHomologar.hidden = a.status !== "pendente_conciliacao";
+  }
+  if (!c) {
+    boxComum.innerHTML = '<p class="muted">Nenhum saldo de abertura de operações comuns cadastrado.</p>';
+    if (statusComum) { statusComum.hidden = true; statusComum.textContent = ""; }
+    if (btnHomologarComum) btnHomologarComum.hidden = true;
+  } else {
+    const st = c.status === "homologado" ? "homologado" : c.status === "rejeitado" ? "rejeitado" : "pendente de conciliação";
+    const simComum = simularComumAte(mesAtual());
+    const saldoRestante = c.status === "homologado" ? simComum.saldo_abertura : c.valor;
+    boxComum.innerHTML = '<div class="res">' +
+      card("Prejuízo comum em 31/12/2025", fmt(c.valor), "") +
+      card("Saldo de abertura ainda disponível", c.status === "homologado" ? fmt(saldoRestante) : "bloqueado até homologação", "") +
+      card("Status", st, st === "homologado" ? "ok" : st === "rejeitado" ? "err" : "warn") +
+      '</div><div class="res abertura-cards-wide">' +
+      card("Responsável", esc(c.responsavel || "—"), "") +
+      card("Referência", esc(c.referencia || "—"), "") +
+      '</div>' +
+      (c.observacao ? '<p class="muted">' + esc(c.observacao) + '</p>' : '') +
+      (c.homologacao ? '<p class="muted">Homologado por ' + esc(c.homologacao.who) + ' em ' + c.homologacao.at.slice(0,16).replace("T"," ") +
+        (c.homologacao.evidence ? ' — evidência: ' + esc(c.homologacao.evidence) : '') + '</p>' : '');
+    if (statusComum) {
+      statusComum.hidden = false;
+      statusComum.textContent = st === "homologado"
+        ? "Saldo comum homologado e disponível para compensar apenas ganhos de operações comuns."
+        : "Saldo comum pendente: não será utilizado até homologação com evidência documental independente.";
+    }
+    if (btnHomologarComum) btnHomologarComum.hidden = c.status !== "pendente_conciliacao";
+  }
+}
+function criarAberturaHistorica(valor, modalidade, referencia, observacao, responsavel){
+  return {
+    id: uid(),
+    valor: valor,
+    data_base: "31/12/2025",
+    inicio_utilizacao: "2026-01",
+    ano_calendario: 2025,
+    exercicio: 2026,
+    modalidade: modalidade,
+    referencia: referencia,
+    observacao: observacao,
+    responsavel: responsavel,
+    evidencias: [],
+    status: "pendente_conciliacao",
+    homologacao: null,
+    created_at: agora()
+  };
+}
+
+function importarSaldosHistoricos(file){
+  if (!file) return;
+  if (file.size > 100000) { alert("Arquivo de conciliação excede o limite permitido."); return; }
+  const fr = new FileReader();
+  fr.onload = function(){
+    let patch;
+    try { patch = JSON.parse(fr.result); }
+    catch (_) { alert("Arquivo de conciliação inválido."); return; }
+    try {
+      if (!ehObjetoSimples(patch) || temChavePerigosa(patch) ||
+          chavesDesconhecidas(patch, new Set(["schema","data_base","day_trade","comum"])) ||
+          patch.schema !== "fiscal-opening-balances-v1" ||
+          patch.data_base !== "31/12/2025") {
+        throw new Error("formato ou data-base não reconhecidos");
+      }
+      if (state.abertura || state.abertura_comum) {
+        throw new Error("já existe saldo de abertura cadastrado; a importação não substitui nem combina registros existentes");
+      }
+      function validarEntrada(item, nome){
+        if (!ehObjetoSimples(item) || temChavePerigosa(item) ||
+            chavesDesconhecidas(item, new Set(["amount_cents","reference","notes"])) ||
+            !Number.isSafeInteger(item.amount_cents) || item.amount_cents <= 0 ||
+            typeof item.reference !== "string" || !item.reference.trim() ||
+            typeof item.notes !== "string") {
+          throw new Error("saldo " + nome + " inválido");
+        }
+        return item;
+      }
+      const dt = validarEntrada(patch.day_trade, "Day Trade");
+      const comum = validarEntrada(patch.comum, "comum");
+      if (!confirm("Importar os dois saldos históricos de 31/12/2025 como PENDENTES de conciliação? Nenhum saldo será usado no cálculo e nenhuma nota ou outro dado existente será substituído.")) return;
+      const anterior = state;
+      const responsavel = responsavelAbertura();
+      state.abertura = criarAberturaHistorica(dt.amount_cents, "day_trade", dt.reference, dt.notes, responsavel);
+      state.abertura_comum = criarAberturaHistorica(comum.amount_cents, "comum", comum.reference, comum.notes, responsavel);
+      audit("Conciliação histórica importada: Day Trade e operações comuns registrados como pendentes em 31/12/2025", responsavel);
+      if (!save()) {
+        state = anterior;
+        alert("Não foi possível salvar a conciliação. Os dados anteriores foram preservados.");
+        return;
+      }
+      renderAbertura(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
+      alert("Conciliação importada. Os saldos foram registrados separadamente como pendentes; não serão usados até homologação documental.");
+    } catch (erro) {
+      alert("Conciliação não importada: " + (erro && erro.message ? erro.message : "arquivo inválido"));
+    }
+  };
+  fr.readAsText(file);
+}
+
+function homologarAbertura(modalidade){
+  const abertura = modalidade === "comum" ? state.abertura_comum : state.abertura;
+  if (!abertura || abertura.status !== "pendente_conciliacao") return;
+  const evidencia = prompt("Informe uma evidência documental independente que confirme este saldo (ex.: declaração retificadora, demonstrativo fiscal ou parecer do contador com data e referência). O próprio relato do responsável não basta:");
+  if (!evidencia || evidencia.trim().length < 10) {
+    alert("Homologação cancelada: informe evidência independente com pelo menos 10 caracteres.");
     return;
   }
-  const st = a.status === "homologado" ? "homologado" : a.status === "rejeitado" ? "rejeitado" : "pendente";
-  box.innerHTML = '<div class="res">' +
-    card("Saldo disponível em 01/01/2026", fmt(a.valor), st === "homologado" ? "ok" : "") +
-    card("Data-base", "31/12/2025", "") +
-    card("Início de utilização", "Janeiro/2026", "") +
-    card("Status", st, st === "homologado" ? "ok" : st === "rejeitado" ? "err" : "warn") +
-    '</div>' +
-    '<div class="res abertura-cards-wide">' +
-    card("Responsável", esc(a.responsavel || "—"), "") +
-    card("Referência", esc(a.referencia || "—"), "") +
-    '</div>' +
-    (a.homologacao ? '<p class="muted">Homologado por ' + esc(a.homologacao.who) + ' em ' + a.homologacao.at.slice(0,16).replace("T"," ") +
-      (a.homologacao.fonte ? ' — fonte: ' + esc(a.homologacao.fonte) : '') +
-      (a.homologacao.tipo_documento ? ', tipo: ' + esc(a.homologacao.tipo_documento) : '') +
-      (a.homologacao.referencia ? ', referência: ' + esc(a.homologacao.referencia) : '') +
-      (a.homologacao.data_documento ? ', data do documento: ' + esc(a.homologacao.data_documento) : '') +
-      (a.homologacao.confirmacao_independencia ? ', independência declarada.' : '') +
-      '</p>' : '');
+  if (!confirm("Confirmar que a evidência informada foi consultada e que o saldo pode ser utilizado somente na modalidade " +
+      (modalidade === "comum" ? "comum" : "Day Trade") + "?")) return;
+  const snapshot = JSON.stringify(abertura);
+  const auditLength = state.audit.length;
+  abertura.status = "homologado";
+  abertura.evidencias = (abertura.evidencias || []).concat(["homologação: " + evidencia.trim()]);
+  abertura.homologacao = {
+    who: responsavelAbertura(),
+    at: agora(),
+    what: "Saldo de abertura " + modalidade + " confirmado com evidência independente",
+    evidence: evidencia.trim(),
+    confirmacao_independencia: true
+  };
+  audit("Saldo de abertura " + modalidade + " homologado com evidência documental independente: " + evidencia.trim());
+  if (!save()) {
+    const restaurado = JSON.parse(snapshot);
+    if (modalidade === "comum") state.abertura_comum = restaurado;
+    else state.abertura = restaurado;
+    state.audit.length = auditLength;
+    alert("Não foi possível salvar a homologação; o saldo permanece pendente.");
+    return;
+  }
+  renderAbertura(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
 }
+
 function responsavelAbertura(){
   const el = document.getElementById("authEmailShow");
   const texto = el ? String(el.textContent || "").trim() : "";
@@ -2994,29 +3200,21 @@ function cadastrarAbertura(){
   if (!isFinite(valor) || valor <= 0) { st.innerHTML = '<span class="err">Saldo inválido.</span>'; return; }
   if (!confirmacao) { st.innerHTML = '<span class="err">Confirme o saldo antes de cadastrar.</span>'; return; }
   const responsavel = responsavelAbertura();
-  state.abertura = {
-    id: uid(), valor: valor, data_base: "31/12/2025", inicio_utilizacao: "2026-01",
-    ano_calendario: 2025, exercicio: 2026, modalidade: "day_trade",
-    referencia: "Declarações apresentadas pelo usuário", observacao: "",
-    responsavel: responsavel,
-    evidencias: ["Saldo conferido pelo responsável com base nas declarações já apresentadas."],
-    status: "homologado",
-    homologacao: {
-      who: responsavel,
-      at: agora(),
-      evidence: "Saldo conferido pelo responsável com base nas declarações já apresentadas; valor líquido de Day Trade disponível em 31/12/2025.",
-      confirmacao_responsavel: true
-    },
-    created_at: agora()
-  };
-  audit("Saldo de abertura de Day Trade confirmado por " + responsavel + ": " + fmt(valor) + " (base 31/12/2025)", responsavel);
+  state.abertura = criarAberturaHistorica(
+    valor,
+    "day_trade",
+    "Saldo informado pelo responsável; origem e transporte histórico ainda em conciliação documental.",
+    "Registro provisório em 31/12/2025. A confirmação do responsável não substitui homologação com evidência independente.",
+    responsavel
+  );
+  audit("Saldo de abertura de Day Trade registrado como pendente por " + responsavel + ": " + fmt(valor) + " (base 31/12/2025)", responsavel);
   const salvo = save();
   renderAbertura(); renderEvolucao(); atualizarPainelApuracao();
   if (!salvo) {
     st.innerHTML = '<span class="err">Saldo mantido apenas na memória; não foi salvo no navegador. Use “Tentar salvar novamente”.</span>';
     return;
   }
-  st.innerHTML = '<span class="ok">Saldo de abertura confirmado e liberado a partir de janeiro de 2026.</span>';
+  st.innerHTML = '<span class="ok">Saldo de abertura registrado como pendente. A utilização exige homologação com evidência documental independente.</span>';
   document.getElementById("ab_valor").value = "";
   document.getElementById("ab_confirmacao").checked = false;
 }
@@ -3117,7 +3315,7 @@ function exportar(){
   const payload = {
     schema: SCHEMA, exported_at: agora(),
     regra: { versao: VERSAO_REGRA, data_base: DATA_BASE },
-    notas: state.notas, lotes: state.lotes, abertura: state.abertura, conferencias: state.conferencias, comp: state.comp, audit: state.audit
+    notas: state.notas, lotes: state.lotes, abertura: state.abertura, abertura_comum: state.abertura_comum, conferencias: state.conferencias, comp: state.comp, audit: state.audit
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
@@ -5114,6 +5312,19 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("f_mes").addEventListener("input", atualizarPainelApuracao);
   document.getElementById("btnAddLote").onclick = addLote;
   document.getElementById("btnConfirmarAbertura").onclick = cadastrarAbertura;
+  const btnImportarSaldosHistoricos = document.getElementById("btnImportarSaldosHistoricos");
+  const fileSaldosHistoricos = document.getElementById("fileSaldosHistoricos");
+  if (btnImportarSaldosHistoricos && fileSaldosHistoricos) {
+    btnImportarSaldosHistoricos.onclick = () => fileSaldosHistoricos.click();
+    fileSaldosHistoricos.onchange = e => {
+      if (e.target.files[0]) importarSaldosHistoricos(e.target.files[0]);
+      e.target.value = "";
+    };
+  }
+  const btnHomologarAbertura = document.getElementById("btnHomologarAbertura");
+  if (btnHomologarAbertura) btnHomologarAbertura.onclick = () => homologarAbertura("day_trade");
+  const btnHomologarAberturaComum = document.getElementById("btnHomologarAberturaComum");
+  if (btnHomologarAberturaComum) btnHomologarAberturaComum.onclick = () => homologarAbertura("comum");
   document.getElementById("btnExport").onclick = exportar;
   document.getElementById("btnExportCsv").onclick = exportarCsv;
   document.getElementById("btnImport").onclick = () => document.getElementById("fileImport").click();
@@ -5187,7 +5398,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (btnTentarSalvar) btnTentarSalvar.onclick = () => tentarSalvarPendente();
   document.getElementById("btnLimpar").onclick = () => {
     if (!confirm("APAGAR todos os dados fiscais deste navegador? Exporte um backup antes.")) return;
-    state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
+    state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, abertura_comum: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
     preparoLimparResultado(true);
     audit("Dados locais apagados");
     save(); renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao();

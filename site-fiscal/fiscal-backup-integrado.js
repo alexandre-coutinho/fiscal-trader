@@ -35,7 +35,7 @@
   ]);
   const MODULOS = Object.freeze(["fiscal", "risco", "remoto"]);
   const FISCAL_CHAVES = Object.freeze([
-    "schema", "notas", "lotes", "abertura", "conferencias", "comp", "audit",
+    "schema", "notas", "lotes", "abertura", "abertura_comum", "conferencias", "comp", "audit",
     "exported_at", "regra"
   ]);
   const RISCO_CHAVES = Object.freeze([

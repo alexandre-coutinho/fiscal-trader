@@ -19,6 +19,7 @@ function fiscal(overrides) {
     notas: [],
     lotes: [],
     abertura: null,
+    abertura_comum: null,
     conferencias: {},
     comp: { comum_acum: 0 },
     audit: [],
@@ -151,6 +152,23 @@ test("backup integrado contem os tres modulos, journal e envelope pending", asyn
   assert.equal(backup.modules.remoto.counts.pendentes, 1);
   const validado = await Backup.validarBackupIntegrado(backup, { owner: OWNER });
   assert.equal(validado.ok, true);
+});
+
+test("backup integrado preserva abertura de operaç?es comuns", async () => {
+  const sidecar = await sidecarComPending();
+  const remoto = await sidecar.exportar();
+  const aberturaComum = {
+    id: "abertura-comum-1", valor: 70646, data_base: "31/12/2025",
+    inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+    modalidade: "comum", status: "pendente_conciliacao", homologacao: null
+  };
+  const backup = await Backup.montarBackup({
+    owner: OWNER, fiscal: fiscal({ abertura_comum: aberturaComum }),
+    risco: risco(), remoto: remoto, exportedAt: "2026-12-16T12:00:00.000Z"
+  });
+  assert.deepEqual(backup.modules.fiscal.data.abertura_comum, aberturaComum);
+  const validado = await Backup.validarBackupIntegrado(backup, { owner: OWNER });
+  assert.deepEqual(validado.backup.modules.fiscal.data.abertura_comum, aberturaComum);
 });
 
 test("exportacao falha se Fiscal, Risco ou sidecar estiver ausente", async () => {

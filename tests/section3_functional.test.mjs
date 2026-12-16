@@ -587,7 +587,7 @@ test("saldo de abertura: confirmação com valor e checkbox", () => {
   `);
   valorContexto(contexto, "cadastrarAbertura();");
 
-  assert.equal(valorContexto(contexto, 'state.abertura.status'), "homologado");
+  assert.equal(valorContexto(contexto, 'state.abertura.status'), "pendente_conciliacao");
   assert.equal(valorContexto(contexto, "state.abertura.valor"), 1000000);
   assert.equal(valorContexto(contexto, 'state.abertura.data_base'), "31/12/2025");
   assert.equal(valorContexto(contexto, 'state.abertura.inicio_utilizacao'), "2026-01");
@@ -596,7 +596,8 @@ test("saldo de abertura: confirmação com valor e checkbox", () => {
   assert.ok(valorContexto(contexto, 'state.abertura.created_at'));
 
   const sim = valorContexto(contexto, 'simularCreditosAte("2026-01")');
-  assert.equal(sim.saldos.abertura, 1000000);
+  assert.equal(sim.saldos.abertura, undefined);
+  assert.equal(sim.aplic.abertura, undefined);
 });
 
 test("saldo de abertura: bloqueio sem confirmação", () => {
@@ -651,11 +652,9 @@ test("saldo de abertura registra responsável e data/hora", () => {
   `);
   valorContexto(contexto, "cadastrarAbertura();");
 
-  assert.equal(valorContexto(contexto, 'state.abertura.status'), "homologado");
+  assert.equal(valorContexto(contexto, 'state.abertura.status'), "pendente_conciliacao");
   assert.equal(valorContexto(contexto, 'state.abertura.responsavel'), "operador");
-  assert.equal(valorContexto(contexto, 'state.abertura.homologacao.who'), "operador");
-  assert.equal(valorContexto(contexto, 'state.abertura.homologacao.confirmacao_responsavel'), true);
-  assert.ok(valorContexto(contexto, 'state.abertura.homologacao.at'));
+  assert.equal(valorContexto(contexto, 'state.abertura.homologacao'), null);
   assert.ok(valorContexto(contexto, 'state.abertura.created_at'));
 });
 
@@ -673,6 +672,11 @@ test("saldo de abertura liberado apenas após confirmação", () => {
     document.getElementById("ab_confirmacao").checked = true;
   `);
   valorContexto(contexto, "cadastrarAbertura();");
+  assert.equal(valorContexto(contexto, 'state.abertura.status'), "pendente_conciliacao");
+  assert.equal(valorContexto(contexto, 'simularCreditosAte("2026-01").saldos.abertura'), undefined);
+
+  valorContexto(contexto, 'prompt = () => "contador conferiu a declaracao retificadora 16/12/2026"; confirm = () => true;');
+  valorContexto(contexto, 'homologarAbertura("day_trade");');
   assert.equal(valorContexto(contexto, 'state.abertura.status'), "homologado");
 
   const sim = valorContexto(contexto, 'simularCreditosAte("2026-01")');
@@ -715,10 +719,10 @@ test("compatibilidade de backups antigos e novos com saldo simplificado", () => 
   console.error("DEBUG lotes:", valorContexto(contexto, "state.lotes.length"));
   console.error("DEBUG abertura:", valorContexto(contexto, "state.abertura"));
 
-  assert.equal(valorContexto(contexto, "state.abertura.status"), "homologado");
+  assert.equal(valorContexto(contexto, "state.abertura.status"), "pendente_conciliacao");
   assert.equal(valorContexto(contexto, "state.abertura.valor"), 1000000);
   assert.equal(valorContexto(contexto, "state.abertura.responsavel"), "operador");
-  assert.ok(valorContexto(contexto, "state.abertura.homologacao.at"));
+  assert.equal(valorContexto(contexto, "state.abertura.homologacao"), null);
   assert.equal(valorContexto(contexto, "state.notas.length"), 1);
   assert.equal(valorContexto(contexto, "state.lotes.length"), 1);
 });
@@ -763,6 +767,118 @@ test("preservação do FIFO e da simulação cronológica após simplificação"
   assert.equal((marco.saldos.abertura || 0) + marco.pool, 500000);
 });
 
+
+
+test("importação histórica é aditiva e cria os dois saldos como pendentes", () => {
+  const { contexto } = criarContexto();
+  valorContexto(contexto, `
+    state.notas = [{ id: "nota-preservada", modo: "day_trade_futuros", data_pregao: "2026-12-03", total_liquido: -1876 }];
+    state.lotes = [{ id: "lote-preservado", origin_year: 2024, valor_original: 10000, valor_ja_compensado: 0, status: "pendente_conciliacao", movimentos: [] }];
+    state.conferencias = { "2026-01": { status: "sem_operacoes", at: new Date().toISOString(), who: "Teste", note: "ok" } };
+  `);
+  const patch = JSON.stringify({
+    schema: "fiscal-opening-balances-v1",
+    data_base: "31/12/2025",
+    day_trade: { amount_cents: 3158937, reference: "IRPF exercícios 2020 a 2025", notes: "Saldo agregado; origem inicial e divergências anuais pendentes." },
+    comum: { amount_cents: 70646, reference: "IRPF exercício 2021", notes: "Prejuízo comum omitido nos exercícios seguintes; retificação pendente." }
+  });
+  valorContexto(contexto, `importarSaldosHistoricos({ content: ${JSON.stringify(patch)}, size: 500 });`);
+
+  assert.equal(valorContexto(contexto, "state.abertura.valor"), 3158937);
+  assert.equal(valorContexto(contexto, "state.abertura.modalidade"), "day_trade");
+  assert.equal(valorContexto(contexto, "state.abertura.status"), "pendente_conciliacao");
+  assert.equal(valorContexto(contexto, "state.abertura_comum.valor"), 70646);
+  assert.equal(valorContexto(contexto, "state.abertura_comum.modalidade"), "comum");
+  assert.equal(valorContexto(contexto, "state.abertura_comum.status"), "pendente_conciliacao");
+  assert.equal(valorContexto(contexto, "state.abertura_comum.homologacao"), null);
+  assert.equal(valorContexto(contexto, 'state.notas[0].id'), "nota-preservada");
+  assert.equal(valorContexto(contexto, 'state.lotes[0].id'), "lote-preservado");
+  assert.equal(valorContexto(contexto, 'state.conferencias["2026-01"].status'), "sem_operacoes");
+  assert.match(valorContexto(contexto, "globalThis.__ultimoAlerta"), /pendentes/);
+});
+
+test("saldo comum pendente não compensa; homologado compensa somente ganhos comuns", () => {
+  const { contexto } = criarContexto();
+  valorContexto(contexto, `
+    state.abertura_comum = {
+      id: "ab-comum-1", valor: 70646, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "comum", referencia: "Conciliação IRPF", observacao: "",
+      responsavel: "Teste", evidencias: [], status: "pendente_conciliacao",
+      homologacao: null, created_at: new Date().toISOString()
+    };
+    apurarComum = function(m) {
+      if (m === "2026-01") return { ganho: 10000, vendas: 5000000, sem_alocacao: 0 };
+      if (m === "2026-02") return { ganho: -5000, vendas: 0, sem_alocacao: 0 };
+      return { ganho: 0, vendas: 0, sem_alocacao: 0 };
+    };
+  `);
+
+  const pendente = valorContexto(contexto, 'simularComumAte("2026-02")');
+  assert.equal(pendente.saldo_abertura, 0);
+  assert.equal(pendente.aplic_abertura["2026-01"], undefined);
+  assert.equal(pendente.pool_corrente, 5000);
+  assert.equal(pendente.pool, 5000);
+
+  valorContexto(contexto, 'state.abertura_comum.status = "homologado";');
+  const homologado = valorContexto(contexto, 'simularComumAte("2026-02")');
+  assert.equal(homologado.aplic_abertura["2026-01"], 10000);
+  assert.equal(homologado.saldo_abertura, 60646);
+  assert.equal(homologado.pool_corrente, 5000);
+  assert.equal(homologado.pool, 65646);
+  assert.equal(valorContexto(contexto, 'simularCreditosAte("2026-02").saldos.abertura'), undefined);
+});
+
+test("saldos historicos pendentes tornam a apuracao provisoria e nao compensam", () => {
+  const { contexto } = criarContexto();
+  valorContexto(contexto, `
+    state.abertura = {
+      id: "ab-dt-1", valor: 3158937, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "day_trade", referencia: "Concilia??o IRPF", observacao: "",
+      responsavel: "Teste", evidencias: [], status: "pendente_conciliacao",
+      homologacao: null, created_at: new Date().toISOString()
+    };
+    state.abertura_comum = {
+      id: "ab-comum-1", valor: 70646, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "comum", referencia: "Concilia??o IRPF", observacao: "",
+      responsavel: "Teste", evidencias: [], status: "pendente_conciliacao",
+      homologacao: null, created_at: new Date().toISOString()
+    };
+    state.notas = [{ id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 300000 }];
+    document.getElementById("f_mes").value = "2026-01";
+  `);
+  const ap = valorContexto(contexto, 'calcularApuracao("2026-01")');
+  assert.equal(ap.resultadoProvisorio, true);
+  assert.deepEqual(Array.from(ap.saldosHistoricosPendentes), ["Day Trade", "operações comuns"]);
+  assert.equal(ap.aplicadoLotes, 0);
+  valorContexto(contexto, "apurar();");
+  const html = valorContexto(contexto, 'document.getElementById("apuraRes").innerHTML');
+  assert.ok(html.includes("Resultado provisório"));
+  assert.ok(html.includes("Day Trade"));
+  assert.ok(html.includes("operações comuns"));
+});
+
+test("backup preserva saldo de abertura comum e compatibiliza backup antigo", () => {
+  const { contexto } = criarContexto();
+  valorContexto(contexto, `
+    state.abertura_comum = {
+      id: "ab-comum-1", valor: 70646, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "comum", referencia: "Conciliação IRPF", observacao: "pendente",
+      responsavel: "Teste", evidencias: [], status: "pendente_conciliacao",
+      homologacao: null, created_at: new Date().toISOString()
+    };
+    exportar();
+  `);
+  const backup = valorContexto(contexto, "JSON.parse(__ultimoExport)");
+  assert.equal(backup.abertura_comum.valor, 70646);
+  assert.equal(backup.abertura_comum.status, "pendente_conciliacao");
+  const normalizado = valorContexto(contexto, "validarBackup(JSON.parse(__ultimoExport))");
+  assert.equal(normalizado.abertura_comum.valor, 70646);
+  assert.equal(valorContexto(contexto, 'validarBackup({ schema: "fiscal-site-v1", notas: [], lotes: [], comp: { comum_acum: 0 }, audit: [] }).abertura_comum'), null);
+});
 
 test("painel-resumo exibe DARF e saldo acumulado", () => {
   const { contexto } = criarContexto();
