@@ -585,7 +585,7 @@ test("risco: falha de persistencia faz rollback", () => {
   assert.ok(lancou);
 });
 test("risco: preservacao de resultado day trade ao alterar saldo", () => {
-  const arm = JSON.stringify({ schema:"fiscal-site-v1", notas:[{ modo:"day_trade_futuros", total_liquido: 10000 }] });
+  const arm = JSON.stringify({ schema:"fiscal-site-v1", notas:[{ modo:"day_trade_futuros", data_pregao:"2026-12-03", total_liquido: 10000 }] });
   const risco = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: 100, percentual_limite:5, posicoes:[], movimentos:[], abertura:null, audit:[] });
   const { contexto } = criarContexto({ armazenamentoInicial: risco });
   contexto.localStorage.setItem("fiscal-robosinais-v1", arm);
@@ -680,9 +680,105 @@ test("risco: recuperacao preserva resultado fiscal unico", () => {
   const legacy = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: null, percentual_limite: 7, posicoes:[], movimentos:[], abertura:null, audit:[] });
   const risco = legacy;
   const { contexto } = criarContexto({ armazenamentoInicial: risco });
-  contexto.localStorage.setItem("fiscal-robosinais-v1", JSON.stringify({ schema:"fiscal-site-v1", notas:[{ modo:"day_trade_futuros", total_liquido: 7821 }] }));
+  contexto.localStorage.setItem("fiscal-robosinais-v1", JSON.stringify({ schema:"fiscal-site-v1", notas:[{ modo:"day_trade_futuros", data_pregao:"2026-12-03", total_liquido: 7821 }] }));
   valor(contexto, "riscoCarregar();");
   valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
   const sd = valor(contexto, "riscoSaldoDisponivel(riscoState);");
   assert.equal(sd.valor, 2078.37);
+});
+
+
+test("risco: semanas ISO e virada do ano", () => {
+  const { contexto } = criarContexto();
+  assert.equal(valor(contexto, 'riscoSemanaIsoDaData("2026-12-03");'), "2026-W49");
+  assert.equal(valor(contexto, 'riscoSemanaIsoDaData("2026-12-16");'), "2026-W51");
+  assert.equal(valor(contexto, 'riscoSemanaIsoDaData("2027-01-01");'), "2026-W53");
+  assert.equal(valor(contexto, 'riscoSemanaIsoValida("2026-W53");'), true);
+  assert.equal(valor(contexto, 'riscoSemanaIsoValida("2025-W53");'), false);
+  assert.equal(valor(contexto, 'riscoSomarSemanasIso("2026-W53", 1);'), "2027-W01");
+  assert.equal(
+    valor(contexto, 'riscoSemanaMovimento({ at: new Date().toISOString() });'),
+    valor(contexto, "riscoSemanaIsoAtual();")
+  );
+});
+
+test("risco: demonstrativo semanal reconcilia notas Day Trade e taxa manual", () => {
+  const { contexto } = criarContexto();
+  contexto.localStorage.setItem("fiscal-robosinais-v1", JSON.stringify({
+    schema: "fiscal-site-v1",
+    notas: [
+      { modo: "day_trade_futuros", data_pregao: "2026-12-03", total_liquido: 7821 },
+      { modo: "day_trade_futuros", data_pregao: "2026-12-10", total_liquido: 1996 },
+      { modo: "day_trade_futuros", data_pregao: "2026-12-16", total_liquido: -7666 }
+    ]
+  }));
+  valor(contexto, 'riscoDefinirPainelSemanal(riscoState, 2000.16, "2026-W49");');
+  valor(contexto, 'riscoRegistrarTaxa(riscoState, 16.45, "2026-W50");');
+  const fiscal = valor(contexto, "riscoLerDadosFiscais();");
+  const painel = valor(contexto, "riscoCalcularPainelSemanal(riscoState, riscoLerDadosFiscais());");
+  assert.equal(fiscal.semanas_centavos["2026-W49"], 7821);
+  assert.equal(fiscal.semanas_centavos["2026-W50"], 1996);
+  assert.equal(fiscal.semanas_centavos["2026-W51"], -7666);
+  assert.equal(painel.ok, true);
+  assert.deepEqual(Array.from(painel.semanas, x => x.chave), [
+    "2026-W49", "2026-W50", "2026-W51", "2026-W52", "2026-W53"
+  ]);
+  assert.deepEqual(Array.from(painel.semanas, x => x.saldo_centavos), [
+    207837, 208188, 200522, 200522, 200522
+  ]);
+  assert.equal(painel.geral.inicial_centavos, 200016);
+  assert.equal(painel.geral.resultado_centavos, 2151);
+  assert.equal(painel.geral.retirada_centavos, 0);
+  assert.equal(painel.geral.taxa_centavos, 1645);
+  assert.equal(painel.geral.saldo_centavos, 200522);
+  assert.ok(Math.abs(painel.geral.alcancado_percentual - 0.252) < 0.001);
+});
+
+test("risco: movimentos de caixa sem ativo/modalidade sobrevivem ao reload e backup", () => {
+  const { contexto, armazenamento } = criarContexto();
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 1000);");
+  valor(contexto, 'riscoDepositar(riscoState, 200, "2026-W49");');
+  valor(contexto, 'riscoRetirar(riscoState, 20, "2026-W49");');
+  valor(contexto, 'riscoRegistrarTaxa(riscoState, 5, "2026-W49");');
+  assert.equal(valor(contexto, "riscoState.movimentos.length;"), 3);
+  assert.equal(valor(contexto, "riscoState.movimentos[1].ativo;"), null);
+  assert.equal(valor(contexto, "riscoState.movimentos[1].modalidade;"), null);
+  assert.equal(valor(contexto, "riscoSalvar();"), true);
+  const raw = armazenamento.get("fiscal-risco-v1");
+  const novo = criarContexto({ armazenamentoInicial: raw });
+  valor(novo.contexto, "riscoCarregar();");
+  assert.equal(valor(novo.contexto, "riscoDadosInvalidos;"), false);
+  assert.equal(valor(novo.contexto, "riscoState.movimentos.length;"), 3);
+  assert.equal(valor(novo.contexto, 'riscoState.movimentos[2].tipo;'), "taxa");
+  assert.equal(valor(novo.contexto, 'riscoState.movimentos[2].semana;'), "2026-W49");
+  assert.equal(valor(novo.contexto, "riscoState.painel_semanal;"), null);
+});
+
+test("risco: demonstrativo lê somente a chave Fiscal do usuário autenticado", () => {
+  const { contexto } = criarContexto();
+  contexto.FiscalAuth = { getUserId() { return "usuario-a"; } };
+  contexto.localStorage.setItem("fiscal-robosinais-v1", JSON.stringify({
+    schema: "fiscal-site-v1",
+    notas: [{ modo: "day_trade_futuros", data_pregao: "2026-12-03", total_liquido: 999999 }]
+  }));
+  contexto.localStorage.setItem("fiscal-robosinais-v1:usuario-a", JSON.stringify({
+    schema: "fiscal-site-v1",
+    notas: [{ modo: "day_trade_futuros", data_pregao: "2026-12-03", total_liquido: 250 }]
+  }));
+  const fiscal = valor(contexto, "riscoLerDadosFiscais();");
+  assert.equal(fiscal.resultado, 2.5);
+  assert.equal(fiscal.semanas_centavos["2026-W49"], 250);
+});
+
+test("risco: painel semanal rejeita semana anterior à base e backup preserva configuração", () => {
+  const { contexto } = criarContexto();
+  valor(contexto, 'riscoDefinirPainelSemanal(riscoState, 2000.16, "2026-W49");');
+  assert.throws(() => valor(contexto, 'riscoDefinirSemanaVisualizacao(riscoState, "2026-W48");'));
+  valor(contexto, 'riscoDefinirSemanaVisualizacao(riscoState, "2026-W51");');
+  valor(contexto, "riscoSalvar();");
+  const raw = JSON.parse(contexto.localStorage.getItem("fiscal-risco-v1"));
+  const normalizado = valor(contexto, "riscoValidarBackup(" + JSON.stringify(raw) + ");");
+  assert.equal(normalizado.painel_semanal.saldo_inicial_centavos, 200016);
+  assert.equal(normalizado.painel_semanal.semana_inicial, "2026-W49");
+  assert.equal(normalizado.painel_semanal.semana_visualizacao, "2026-W51");
 });

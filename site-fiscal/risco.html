@@ -21,6 +21,18 @@ table{width:100%;border-collapse:collapse;font-size:.85rem}
 th,td{padding:.5rem;border-bottom:1px solid var(--border);text-align:left}
 th{color:var(--muted);font-weight:600}
 .num{text-align:right;font-variant-numeric:tabular-nums}
+.weekly-setup,.weekly-controls{display:flex;align-items:end;gap:.75rem;flex-wrap:wrap;margin:.75rem 0}
+.weekly-setup label,.weekly-controls label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted)}
+.weekly-setup input,.weekly-controls input{min-width:150px}
+.weekly-action{display:flex;align-items:end}
+.weekly-scroll{overflow-x:auto;margin:.75rem 0}
+.weekly-table{min-width:850px;font-variant-numeric:tabular-nums}
+.weekly-table th,.weekly-table td{text-align:right;white-space:nowrap}
+.weekly-table th:first-child,.weekly-table td:first-child{text-align:left}
+.weekly-table thead th{background:#0b1220}
+.weekly-table th small{display:block;font-size:.7rem;font-weight:400}
+.weekly-table tr:last-child td{font-weight:700;border-top:1px solid var(--border)}
+.weekly-table .negative{color:#fca5a5}
 .actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem}
 button{background:var(--accent);color:#0f172a;border:none;border-radius:6px;padding:.45rem .8rem;cursor:pointer;font-weight:600}
 button.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
@@ -62,7 +74,40 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     <button id="btnTentarSalvarRisco" class="small" type="button">Tentar salvar novamente</button>
   </div>
   <div class="card">
-    <h2>Painel de Risco</h2>
+    <h2>Demonstrativo semanal do capital</h2>
+    <p class="muted">Resultado bruto = soma do total líquido das notas Day Trade na semana ISO. Retiradas, taxas e depósitos são lançamentos manuais do Risco. O saldo inicial desta tabela é uma base própria do demonstrativo e não altera o saldo de caixa da corretora.</p>
+    <div class="grid weekly-setup">
+      <label>Saldo inicial do demonstrativo (R$)
+        <input id="semSaldoInicial" type="text" inputmode="decimal" placeholder="Ex.: 2.000,16">
+      </label>
+      <label>Semana em que começa o saldo inicial
+        <input id="semSemanaInicial" type="week">
+      </label>
+      <div class="weekly-action">
+        <button id="btnConfigurarPainelSemanal" type="button">Salvar saldo inicial</button>
+      </div>
+    </div>
+    <div class="weekly-controls">
+      <label>Primeira semana exibida
+        <input id="semSemanaVisualizacao" type="week">
+      </label>
+      <button id="btnVisualizarSemanas" type="button" class="small">Exibir cinco semanas</button>
+      <label>Semana do lançamento manual
+        <input id="semSemanaLancamento" type="week">
+      </label>
+      <button id="btnRetiradaSemanal" type="button" class="small">Registrar retirada</button>
+      <button id="btnTaxaSemanal" type="button" class="small">Registrar taxa</button>
+    </div>
+    <p id="painelSemanalAviso" class="muted" role="status" aria-live="polite"></p>
+    <div class="weekly-scroll">
+      <table id="tPainelSemanal" class="weekly-table">
+        <thead><tr><th>Movimento</th><th>CW</th><th>CW</th><th>CW</th><th>CW</th><th>CW</th><th>GERAL</th></tr></thead>
+        <tbody><tr><td colspan="7" class="muted">Configure o saldo inicial para montar o demonstrativo.</td></tr></tbody>
+      </table>
+    </div>
+    <p class="muted">O resultado das notas é somente leitura. Aportes/depósitos, retiradas e taxas manuais são mantidos no histórico e no backup do Risco.</p>
+
+    <h3>Resumo de risco atual</h3>
     <div class="grid">
       <div class="kpi"><div class="label">Saldo disponível</div><div class="value" id="kpiSaldo">R$ 0,00</div></div>
       <div class="kpi"><div class="label">Saldo em Ações</div><div class="value" id="kpiVM">R$ 0,00</div></div>
@@ -195,6 +240,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     const fiscalInfo = sd.fiscal || riscoLerDadosFiscais();
     const elRes = $("resultadoDayTrade");
     if (elRes) elRes.textContent = "Resultado líquido Day Trade: " + fmt(fiscalInfo.resultado || 0) + " (" + (fiscalInfo.quantidade || 0) + " notas)";
+    renderPainelSemanal();
     const avisoSI = $("avisoSaldoInicial");
     if (avisoSI) {
       const pendente = (typeof riscoSaldoInicialPendente !== "undefined") ? riscoSaldoInicialPendente : false;
@@ -269,6 +315,95 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     if (!agg.incompleto && agg.somaRiscosEfetivos > agg.limite) alertas.push("Risco efetivo (" + fmt(agg.somaRiscosEfetivos) + ") acima do limite (" + fmt(agg.limite) + ").");
     const ul = $("alertasRisco");
     ul.innerHTML = alertas.map(a => "<li class='warn'>" + riscoEsc(a) + "</li>").join("") || "<li class='ok'>Sem alertas.</li>";
+  }
+
+  function formatarCentavos(valor) {
+    const v = valor / 100;
+    return v < 0 ? "-R$ " + Math.abs(v).toLocaleString("pt-BR", {minimumFractionDigits:2, maximumFractionDigits:2}) : fmt(v);
+  }
+  function formatarPercentual(valor) {
+    return valor === null || valor === undefined
+      ? "—"
+      : Number(valor).toLocaleString("pt-BR", {minimumFractionDigits:1, maximumFractionDigits:1}) + "%";
+  }
+  function semanaIsoAtualLocal() {
+    const d = new Date();
+    const data = d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+    return riscoSemanaIsoDaData(data);
+  }
+  function renderPainelSemanal() {
+    const s = window.riscoState;
+    const config = s && s.painel_semanal;
+    const fiscal = riscoLerDadosFiscais();
+    const saldoInput = $("semSaldoInicial");
+    const semanaInicialInput = $("semSemanaInicial");
+    const semanaVisaoInput = $("semSemanaVisualizacao");
+    const semanaLancamentoInput = $("semSemanaLancamento");
+    const aviso = $("painelSemanalAviso");
+    const corpo = document.querySelector("#tPainelSemanal tbody");
+    if (saldoInput && document.activeElement !== saldoInput) {
+      saldoInput.value = config ? (config.saldo_inicial_centavos / 100).toFixed(2) : "";
+    }
+    if (semanaInicialInput && document.activeElement !== semanaInicialInput) {
+      semanaInicialInput.value = config ? config.semana_inicial : semanaIsoAtualLocal();
+    }
+    if (semanaVisaoInput && document.activeElement !== semanaVisaoInput) {
+      semanaVisaoInput.value = config ? config.semana_visualizacao : "";
+    }
+    if (semanaLancamentoInput && document.activeElement !== semanaLancamentoInput &&
+        !semanaLancamentoInput.value) {
+      semanaLancamentoInput.value = config ? config.semana_visualizacao : semanaIsoAtualLocal();
+    }
+    if (!config) {
+      aviso.textContent = "Defina o capital inicial e a semana ISO correspondente para iniciar o demonstrativo.";
+      corpo.innerHTML = "<tr><td colspan='7' class='muted'>Configure o saldo inicial para montar o demonstrativo.</td></tr>";
+      return;
+    }
+    if (!fiscal.completo) {
+      aviso.textContent = "Não foi possível atualizar os resultados das notas: " + (fiscal.erro || "leitura fiscal indisponível") + ".";
+      corpo.innerHTML = "<tr><td colspan='7' class='muted'>Resultado semanal indisponível até a leitura segura das notas da sessão atual.</td></tr>";
+      return;
+    }
+    const demonstrativo = riscoCalcularPainelSemanal(s, fiscal, config.semana_visualizacao);
+    if (!demonstrativo.ok) {
+      aviso.textContent = demonstrativo.erro;
+      corpo.innerHTML = "<tr><td colspan='7' class='muted'>Não foi possível calcular o demonstrativo.</td></tr>";
+      return;
+    }
+    aviso.textContent = "Base: " + formatarCentavos(config.saldo_inicial_centavos) +
+      " em CW" + config.semana_inicial.slice(6,8) + "/" + config.semana_inicial.slice(0,4) +
+      ". A janela mostra cinco semanas consecutivas; o saldo é transportado de uma semana para a seguinte.";
+    const semanas = demonstrativo.semanas;
+    const atual = semanaIsoAtualLocal();
+    const th = semanas.map(w => "<th>CW" + String(w.semana).padStart(2,"0") + "<small>" + w.ano + "</small></th>").join("");
+    const tdSemanas = (fn, tipo) => semanas.map(w => {
+      const futuroSemMovimento = w.chave > atual &&
+        w.resultado_centavos === 0 && w.retirada_centavos === 0 &&
+        w.taxa_centavos === 0 && w.deposito_centavos === 0;
+      if (futuroSemMovimento && ["resultado","retirada","taxa","deposito"].includes(tipo)) return "<td>—</td>";
+      const valor = fn(w);
+      return "<td" + (valor < 0 ? " class='negative'" : "") + ">" + formatarCentavos(valor) + "</td>";
+    }).join("");
+    const geral = demonstrativo.geral;
+    const linha = (rotulo, tipo, fn, total) => {
+      const semanasHtml = tdSemanas(fn, tipo);
+      return "<tr><td>" + rotulo + "</td>" + semanasHtml +
+        "<td" + (total < 0 ? " class='negative'" : "") + ">" + formatarCentavos(total) + "</td></tr>";
+    };
+    const linhas = [
+      linha("Inicial", "inicial", w => w.inicial_centavos, geral.inicial_centavos),
+      linha("Resultado bruto", "resultado", w => w.resultado_centavos, geral.resultado_centavos),
+      linha("Retirada", "retirada", w => w.retirada_centavos, geral.retirada_centavos),
+      linha("Taxas", "taxa", w => w.taxa_centavos, geral.taxa_centavos),
+      linha("Depósito / aporte", "deposito", w => w.deposito_centavos, geral.deposito_centavos),
+      linha("Saldo", "saldo", w => w.saldo_centavos, geral.saldo_centavos),
+      "<tr><td>Alcançado</td>" +
+        semanas.map(w => "<td>" + formatarPercentual(w.alcancado_percentual) + "</td>").join("") +
+        "<td>" + formatarPercentual(geral.alcancado_percentual) + "</td></tr>"
+    ];
+    $("tPainelSemanal").querySelector("thead").innerHTML =
+      "<tr><th>Movimento</th>" + th + "<th>GERAL</th></tr>";
+    corpo.innerHTML = linhas.join("");
   }
 
   function pedir(mensagem) { const v = prompt(mensagem); return v === null ? null : v.trim(); }
@@ -346,13 +481,54 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
   $("btnDeposito").onclick = () => {
     const v = pedir("Valor do depósito:");
     if (v === null || v === "") return;
-    riscoDepositar(window.riscoState, Number(v)); salvarRisco(); render();
+    try { riscoDepositar(window.riscoState, riscoParseValorMonetario(v)); salvarRisco(); render(); }
+    catch(e) { alert(e.message || "Não foi possível registrar o depósito."); }
   };
   $("btnRetirada").onclick = () => {
     const v = pedir("Valor da retirada:");
     if (v === null || v === "") return;
-    try { riscoRetirar(window.riscoState, Number(v)); salvarRisco(); render(); }
+    try { riscoRetirar(window.riscoState, riscoParseValorMonetario(v)); salvarRisco(); render(); }
     catch(e){ alert(e.message); }
+  };
+  $("btnConfigurarPainelSemanal").onclick = () => {
+    const saldo = $("semSaldoInicial").value;
+    const semana = $("semSemanaInicial").value;
+    if (saldo === "" || !semana) { alert("Informe o saldo inicial e a primeira semana ISO."); return; }
+    if (window.riscoState.painel_semanal &&
+        !confirm("Alterar a base do demonstrativo recalculará todas as cinco semanas e as janelas seguintes. Os movimentos e as notas serão preservados. Continuar?")) return;
+    try {
+      riscoDefinirPainelSemanal(window.riscoState, riscoParseValorMonetario(saldo), semana);
+      if (!salvarRisco()) return;
+      render();
+    } catch(e) { alert(e.message || "Não foi possível configurar o painel semanal."); }
+  };
+  $("btnVisualizarSemanas").onclick = () => {
+    const semana = $("semSemanaVisualizacao").value;
+    try {
+      riscoDefinirSemanaVisualizacao(window.riscoState, semana);
+      if (!salvarRisco()) return;
+      render();
+    } catch(e) { alert(e.message || "Semana inválida."); }
+  };
+  $("btnRetiradaSemanal").onclick = () => {
+    const v = pedir("Valor da retirada na semana " + $("semSemanaLancamento").value + ":");
+    if (v === null || v === "") return;
+    try {
+      const valor = riscoParseValorMonetario(v);
+      riscoRetirar(window.riscoState, valor, $("semSemanaLancamento").value);
+      if (!salvarRisco()) return;
+      render();
+    } catch(e) { alert(e.message || "Não foi possível registrar a retirada."); }
+  };
+  $("btnTaxaSemanal").onclick = () => {
+    const v = pedir("Valor das taxas na semana " + $("semSemanaLancamento").value + ":");
+    if (v === null || v === "") return;
+    try {
+      const valor = riscoParseValorMonetario(v);
+      riscoRegistrarTaxa(window.riscoState, valor, $("semSemanaLancamento").value);
+      if (!salvarRisco()) return;
+      render();
+    } catch(e) { alert(e.message || "Não foi possível registrar a taxa."); }
   };
   $("btnCotacao").onclick = () => {
     const ativo = pedir("Ativo:");
@@ -414,13 +590,23 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
   window.riscoDadosInvalidos = riscoDadosInvalidos;
 
   window.addEventListener("storage", function (e) {
-    if (e.key === "fiscal-robosinais-v1" || e.key === "fiscal-risco-v1") {
+    if (e.key === "fiscal-robosinais-v1" || (typeof e.key === "string" && e.key.startsWith("fiscal-robosinais-v1:")) || e.key === "fiscal-risco-v1") {
       riscoCarregar();
       window.riscoState = riscoState;
       window.riscoDadosInvalidos = riscoDadosInvalidos;
       try { render(); } catch (_) {}
     }
   });
+  if (window.FiscalAuth && typeof window.FiscalAuth.onAuthChange === "function") {
+    window.FiscalAuth.onAuthChange(function () {
+      try { render(); } catch (_) {}
+    });
+  }
+  if (window.FiscalAuth && typeof window.FiscalAuth.whenReady === "function") {
+    window.FiscalAuth.whenReady().then(function () {
+      try { render(); } catch (_) {}
+    }).catch(function () {});
+  }
   riscoCarregar();
   if (riscoDadosInvalidos) {
     mostrarAvisoPersistenciaRisco("Os dados salvos do Risco são inválidos. A gravação foi bloqueada para preservar o conteúdo original.", false);

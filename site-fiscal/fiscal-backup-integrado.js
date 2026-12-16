@@ -41,7 +41,7 @@
   const RISCO_CHAVES = Object.freeze([
     "schema", "legado", "legado_classificado", "saldo_caixa",
     "saldo_disponivel", "percentual_limite", "posicoes", "movimentos",
-    "abertura", "audit", "exported_at"
+    "abertura", "painel_semanal", "audit", "exported_at"
   ]);
   const REMOTO_CHAVES = Object.freeze([
     "schema", "schema_version", "owner", "chave_logica", "revision",

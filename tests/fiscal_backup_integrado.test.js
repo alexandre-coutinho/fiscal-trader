@@ -38,6 +38,7 @@ function risco(overrides) {
     posicoes: [],
     movimentos: [],
     abertura: null,
+    painel_semanal: null,
     audit: [],
     exported_at: null
   }, overrides || {});
@@ -169,6 +170,31 @@ test("backup integrado preserva abertura de operaç?es comuns", async () => {
   assert.deepEqual(backup.modules.fiscal.data.abertura_comum, aberturaComum);
   const validado = await Backup.validarBackupIntegrado(backup, { owner: OWNER });
   assert.deepEqual(validado.backup.modules.fiscal.data.abertura_comum, aberturaComum);
+});
+
+test("backup integrado preserva configuracao e lancamentos do painel semanal Risco", async () => {
+  const sidecar = await sidecarComPending();
+  const remoto = await sidecar.exportar();
+  const painel = {
+    saldo_inicial_centavos: 200016,
+    semana_inicial: "2026-W49",
+    semana_visualizacao: "2026-W51"
+  };
+  const movimentos = [{
+    id: "mov-taxa-1", tipo: "taxa", ativo: null, modalidade: null,
+    quantidade: 0, preco: 0, valor: 16.45, custo: 0,
+    at: "2026-12-16T12:00:00.000Z", semana: "2026-W50"
+  }];
+  const backup = await Backup.montarBackup({
+    owner: OWNER, fiscal: fiscal(),
+    risco: risco({ painel_semanal: painel, movimentos: movimentos }),
+    remoto: remoto, exportedAt: "2026-12-16T12:00:00.000Z"
+  });
+  assert.deepEqual(backup.modules.risco.data.painel_semanal, painel);
+  assert.deepEqual(backup.modules.risco.data.movimentos, movimentos);
+  const validado = await Backup.validarBackupIntegrado(backup, { owner: OWNER });
+  assert.deepEqual(validado.backup.modules.risco.data.painel_semanal, painel);
+  assert.deepEqual(validado.backup.modules.risco.data.movimentos, movimentos);
 });
 
 test("exportacao falha se Fiscal, Risco ou sidecar estiver ausente", async () => {

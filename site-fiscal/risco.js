@@ -17,6 +17,7 @@ let riscoState = {
   posicoes: [],        // { id, ativo, modalidade, quantidade, preco_medio, cotacao, horario_cotacao, stop, custo_total }
   movimentos: [],      // { id, tipo, ativo, modalidade, quantidade, preco, valor, custo, at }
   abertura: null,
+  painel_semanal: null,
   audit: []
 };
 
@@ -81,26 +82,113 @@ function riscoValidarPosicao(p) {
   return { id, ativo, modalidade, quantidade, preco_medio: precoMedio, cotacao, horario_cotacao: horario, stop, custo_total: custoTotal };
 }
 
+function riscoSemanaIsoValida(semana) {
+  if (typeof semana !== "string" || !/^\d{4}-W\d{2}$/.test(semana)) return false;
+  const ano = Number(semana.slice(0, 4));
+  const numero = Number(semana.slice(6, 8));
+  if (ano < 1900 || ano > 2100 || numero < 1 || numero > 53) return false;
+  const inicio = riscoDataInicioSemanaIso(ano, numero);
+  return inicio !== null && riscoChaveSemanaIso(inicio) === semana;
+}
+
+function riscoDataInicioSemanaIso(ano, semana) {
+  if (!Number.isInteger(ano) || !Number.isInteger(semana) || semana < 1 || semana > 53) return null;
+  const quatroJaneiro = new Date(Date.UTC(ano, 0, 4));
+  const dia = (quatroJaneiro.getUTCDay() + 6) % 7;
+  const segunda = new Date(Date.UTC(ano, 0, 4 - dia + (semana - 1) * 7));
+  const quinta = new Date(segunda.getTime() + 3 * 86400000);
+  if (quinta.getUTCFullYear() !== ano) return null;
+  return segunda;
+}
+
+function riscoChaveSemanaIso(data) {
+  const segunda = new Date(Date.UTC(data.getUTCFullYear(), data.getUTCMonth(), data.getUTCDate()));
+  const dia = (segunda.getUTCDay() + 6) % 7;
+  segunda.setUTCDate(segunda.getUTCDate() - dia);
+  const quinta = new Date(segunda.getTime() + 3 * 86400000);
+  const ano = quinta.getUTCFullYear();
+  const inicio = riscoDataInicioSemanaIso(ano, 1);
+  const semana = Math.floor((segunda.getTime() - inicio.getTime()) / (7 * 86400000)) + 1;
+  return ano + "-W" + String(semana).padStart(2, "0");
+}
+
+function riscoSemanaIsoDaData(dataIso) {
+  if (typeof dataIso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dataIso)) return null;
+  const data = new Date(dataIso + "T12:00:00Z");
+  if (Number.isNaN(data.getTime()) || data.toISOString().slice(0, 10) !== dataIso) return null;
+  return riscoChaveSemanaIso(data);
+}
+
+function riscoSemanaIsoAtual() {
+  const d = new Date();
+  const data = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" +
+    String(d.getDate()).padStart(2, "0");
+  return riscoSemanaIsoDaData(data);
+}
+
+function riscoSomarSemanasIso(chave, quantidade) {
+  if (!riscoSemanaIsoValida(chave) || !Number.isInteger(quantidade)) throw new Error("semana ISO inválida");
+  const ano = Number(chave.slice(0, 4));
+  const semana = Number(chave.slice(6, 8));
+  const data = riscoDataInicioSemanaIso(ano, semana);
+  data.setUTCDate(data.getUTCDate() + quantidade * 7);
+  return riscoChaveSemanaIso(data);
+}
+
+function riscoValidarPainelSemanal(painel) {
+  if (painel === null || painel === undefined) return null;
+  if (!riscoEhObjetoSimples(painel) || riscoTemChavePerigosa(painel)) throw new Error("configuração do painel semanal inválida");
+  const permitidas = new Set(["saldo_inicial_centavos", "semana_inicial", "semana_visualizacao"]);
+  if (riscoChavesDesconhecidas(painel, permitidas)) throw new Error("configuração do painel semanal contém campos não permitidos");
+  const saldo = riscoValidarInteiro(painel.saldo_inicial_centavos, 0, 100000000000000, true);
+  const inicial = riscoValidarTexto(painel.semana_inicial, 8, true);
+  const visualizacao = riscoValidarTexto(painel.semana_visualizacao || inicial, 8, true);
+  if (!riscoSemanaIsoValida(inicial) || !riscoSemanaIsoValida(visualizacao)) throw new Error("semana ISO da configuração é inválida");
+  if (visualizacao < inicial) throw new Error("a visualização não pode começar antes do saldo inicial");
+  return { saldo_inicial_centavos: saldo, semana_inicial: inicial, semana_visualizacao: visualizacao };
+}
+
 function riscoValidarMovimento(m) {
   if (!riscoEhObjetoSimples(m) || riscoTemChavePerigosa(m)) throw new Error("movimento inválido");
-  const permitidas = new Set(["id","tipo","ativo","modalidade","quantidade","preco","valor","custo","at"]);
+  const permitidas = new Set(["id","tipo","ativo","modalidade","quantidade","preco","valor","custo","at","semana"]);
   if (riscoChavesDesconhecidas(m, permitidas)) throw new Error("movimento contém campos não permitidos");
+  const tipo = riscoValidarTexto(m.tipo, 30, true);
+  if (!["compra", "venda", "deposito", "retirada", "taxa"].includes(tipo)) throw new Error("tipo de movimento inválido");
+  const caixa = ["deposito", "retirada", "taxa"].includes(tipo);
+  let ativo;
+  let modalidade;
+  if (caixa) {
+    if (m.ativo !== null || m.modalidade !== null) throw new Error("movimento de caixa não pode ter ativo ou modalidade");
+    ativo = null;
+    modalidade = null;
+  } else {
+    ativo = riscoValidarTexto(m.ativo, 30, true);
+    modalidade = riscoValidarTexto(m.modalidade, 30, true);
+    if (modalidade !== "swing_trade") throw new Error("movimento de negociação deve ser Swing Trade");
+  }
+  const quantidade = riscoValidarInteiro(m.quantidade, 0, 1000000000, true);
+  if (caixa && quantidade !== 0) throw new Error("movimento de caixa deve ter quantidade zero");
+  const semana = m.semana === undefined || m.semana === null ? null : riscoValidarTexto(m.semana, 8, true);
+  if (semana !== null && !riscoSemanaIsoValida(semana)) throw new Error("competência semanal inválida");
+  const valor = riscoValidarNumero(m.valor, 0, 1e15, true);
+  if (caixa && valor <= 0) throw new Error("movimento de caixa deve ter valor positivo");
   return {
     id: riscoValidarTexto(m.id, 128, true),
-    tipo: riscoValidarTexto(m.tipo, 30, true),
-    ativo: riscoValidarTexto(m.ativo, 30, true),
-    modalidade: riscoValidarTexto(m.modalidade, 30, true),
-    quantidade: riscoValidarInteiro(m.quantidade, 0, 1000000000, true),
+    tipo,
+    ativo,
+    modalidade,
+    quantidade,
     preco: riscoValidarNumero(m.preco, 0, 1e12, true),
-    valor: riscoValidarNumero(m.valor, 0, 1e15, true),
+    valor,
     custo: riscoValidarNumero(m.custo === undefined ? 0 : m.custo, 0, 1e12, true),
-    at: riscoValidarDataHora(m.at)
+    at: riscoValidarDataHora(m.at),
+    semana
   };
 }
 
 function riscoValidarBackup(b) {
   if (!riscoEhObjetoSimples(b) || riscoTemChavePerigosa(b)) throw new Error("backup inválido");
-  const permitidas = new Set(["schema","saldo_caixa","saldo_disponivel","percentual_limite","posicoes","movimentos","abertura","audit","exported_at"]);
+  const permitidas = new Set(["schema","saldo_caixa","saldo_disponivel","percentual_limite","posicoes","movimentos","abertura","painel_semanal","audit","exported_at"]);
   if (riscoChavesDesconhecidas(b, permitidas)) throw new Error("backup contém campos não permitidos");
   if (b.schema !== RISCO_SCHEMA) throw new Error("schema inválido");
   const saldoCaixa = riscoValidarNumero(b.saldo_caixa === undefined ? (b.saldo_disponivel === undefined ? 0 : b.saldo_disponivel) : b.saldo_caixa, 0, 1e15, true);
@@ -120,6 +208,7 @@ function riscoValidarBackup(b) {
     posicoes: posicoesNorm,
     movimentos: movimentosNorm,
     abertura: null,
+    painel_semanal: riscoValidarPainelSemanal(b.painel_semanal),
     audit: []
   };
 }
@@ -160,7 +249,7 @@ function riscoCarregar() {
         if (!recuperado) {
           riscoDadosInvalidos = true;
           riscoSaldoInicialPendente = false;
-          riscoState = { schema: RISCO_SCHEMA, saldo_caixa: 0, percentual_limite: 5, posicoes: [], movimentos: [], abertura: null, audit: [] };
+          riscoState = { schema: RISCO_SCHEMA, saldo_caixa: 0, percentual_limite: 5, posicoes: [], movimentos: [], abertura: null, painel_semanal: null, audit: [] };
         }
       }
     }
@@ -169,16 +258,39 @@ function riscoCarregar() {
 
 /* ---------- Leitura somente leitura do armazenamento fiscal ---------- */
 
+function riscoObterFiscalStorageKey() {
+  try {
+    if (typeof window !== "undefined" && window.FiscalAuth &&
+        typeof window.FiscalAuth.getUserId === "function") {
+      const owner = window.FiscalAuth.getUserId();
+      return typeof owner === "string" && owner.trim()
+        ? FISCAL_LS_KEY + ":" + owner
+        : null;
+    }
+  } catch (_) {
+    return null;
+  }
+  // Compatibilidade dos testes isolados e de instalações antigas sem módulo de autenticação.
+  return FISCAL_LS_KEY;
+}
+
 function riscoLerDadosFiscais() {
-  const resultado = { ok: false, completo: false, resultado: 0, quantidade: 0, erro: null, ausente: false };
+  const resultado = {
+    ok: false, completo: false, resultado: 0, quantidade: 0,
+    erro: null, ausente: false, semanas_centavos: {}
+  };
   try {
     if (typeof localStorage === "undefined" || localStorage === null) {
       resultado.erro = "localStorage indisponível";
       return resultado;
     }
-    const raw = localStorage.getItem(FISCAL_LS_KEY);
+    const chave = riscoObterFiscalStorageKey();
+    if (!chave) {
+      resultado.erro = "sessão autenticada não identificada para leitura das notas fiscais";
+      return resultado;
+    }
+    const raw = localStorage.getItem(chave);
     if (raw === null) {
-      // base fiscal ainda não inicializada: considera zero notas
       resultado.ok = true;
       resultado.completo = true;
       resultado.ausente = true;
@@ -208,11 +320,22 @@ function riscoLerDadosFiscais() {
       }
       if (nota.modo !== "day_trade_futuros") continue;
       const tl = nota.total_liquido;
-      if (typeof tl !== "number" || !Number.isFinite(tl) || !Number.isInteger(tl)) {
+      if (typeof tl !== "number" || !Number.isFinite(tl) || !Number.isSafeInteger(tl)) {
         resultado.erro = "total_liquido inválido em nota Day Trade";
         return resultado;
       }
+      const semana = riscoSemanaIsoDaData(nota.data_pregao);
+      if (!semana) {
+        resultado.erro = "data_pregao inválida em nota Day Trade";
+        return resultado;
+      }
       somaCentavos += tl;
+      resultado.semanas_centavos[semana] = (resultado.semanas_centavos[semana] || 0) + tl;
+      if (!Number.isSafeInteger(somaCentavos) ||
+          !Number.isSafeInteger(resultado.semanas_centavos[semana])) {
+        resultado.erro = "soma dos resultados Day Trade excede o limite seguro";
+        return resultado;
+      }
       qtd++;
     }
     resultado.ok = true;
@@ -368,6 +491,136 @@ function riscoRegistrarMovimento(state, mov) {
   state.movimentos.push(mov);
 }
 
+function riscoValorEmCentavos(valor) {
+  if (typeof valor !== "number" || !Number.isFinite(valor) || valor < 0 ||
+      Math.abs(valor * 100 - Math.round(valor * 100)) > 1e-7) {
+    throw new Error("valor monetário inválido");
+  }
+  const centavos = Math.round(valor * 100);
+  if (!Number.isSafeInteger(centavos)) throw new Error("valor monetário excede o limite seguro");
+  return centavos;
+}
+
+function riscoDefinirPainelSemanal(state, saldoInicial, semanaInicial) {
+  const valor = typeof saldoInicial === "string" ? riscoParseValorMonetario(saldoInicial) : saldoInicial;
+  const centavos = riscoValorEmCentavos(valor);
+  if (!riscoSemanaIsoValida(semanaInicial)) throw new Error("Informe uma semana ISO válida (AAAA-Wnn).");
+  state.painel_semanal = {
+    saldo_inicial_centavos: centavos,
+    semana_inicial: semanaInicial,
+    semana_visualizacao: semanaInicial
+  };
+  return state.painel_semanal;
+}
+
+function riscoDefinirSemanaVisualizacao(state, semana) {
+  if (!state.painel_semanal) throw new Error("Configure primeiro o saldo inicial do painel semanal.");
+  if (!riscoSemanaIsoValida(semana)) throw new Error("Informe uma semana ISO válida (AAAA-Wnn).");
+  if (semana < state.painel_semanal.semana_inicial) {
+    throw new Error("A visualização não pode começar antes da semana do saldo inicial.");
+  }
+  state.painel_semanal.semana_visualizacao = semana;
+  return semana;
+}
+
+function riscoSemanaMovimento(movimento) {
+  if (movimento && typeof movimento.semana === "string" && riscoSemanaIsoValida(movimento.semana)) {
+    return movimento.semana;
+  }
+  const instante = movimento && typeof movimento.at === "string" ? new Date(movimento.at) : null;
+  if (!instante || Number.isNaN(instante.getTime())) return null;
+  const dataLocal = instante.getFullYear() + "-" +
+    String(instante.getMonth() + 1).padStart(2, "0") + "-" +
+    String(instante.getDate()).padStart(2, "0");
+  return riscoSemanaIsoDaData(dataLocal);
+}
+
+function riscoFluxoSemanalCentavos(state, fiscalInfo, semana) {
+  let resultado = (fiscalInfo && fiscalInfo.semanas_centavos && fiscalInfo.semanas_centavos[semana]) || 0;
+  let retirada = 0;
+  let taxa = 0;
+  let deposito = 0;
+  for (const mov of (state && Array.isArray(state.movimentos) ? state.movimentos : [])) {
+    if (!["retirada", "taxa", "deposito"].includes(mov.tipo) ||
+        riscoSemanaMovimento(mov) !== semana) continue;
+    const centavos = riscoValorEmCentavos(mov.valor);
+    if (mov.tipo === "retirada") retirada += centavos;
+    else if (mov.tipo === "taxa") taxa += centavos;
+    else if (mov.tipo === "deposito") deposito += centavos;
+  }
+  if (![resultado, retirada, taxa, deposito].every(Number.isSafeInteger)) {
+    throw new Error("movimentação semanal excede o limite seguro");
+  }
+  return { resultado, retirada, taxa, deposito };
+}
+
+function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao) {
+  const config = state && state.painel_semanal;
+  if (!config) return { ok: false, erro: "Configure o saldo inicial e a primeira semana do demonstrativo." };
+  if (!fiscalInfo || fiscalInfo.completo !== true) {
+    return { ok: false, erro: (fiscalInfo && fiscalInfo.erro) || "Não foi possível ler as notas fiscais da conta autenticada." };
+  }
+  const inicio = semanaVisualizacao || config.semana_visualizacao || config.semana_inicial;
+  if (!riscoSemanaIsoValida(inicio) || inicio < config.semana_inicial) {
+    return { ok: false, erro: "A semana selecionada é inválida ou anterior ao saldo inicial." };
+  }
+
+  let saldo = config.saldo_inicial_centavos;
+  let semana = config.semana_inicial;
+  let passos = 0;
+  while (semana < inicio) {
+    if (++passos > 520) return { ok: false, erro: "O período selecionado excede o limite de dez anos do demonstrativo." };
+    const fluxo = riscoFluxoSemanalCentavos(state, fiscalInfo, semana);
+    saldo += fluxo.resultado - fluxo.retirada - fluxo.taxa + fluxo.deposito;
+    if (!Number.isSafeInteger(saldo)) return { ok: false, erro: "Saldo semanal excede o limite seguro." };
+    semana = riscoSomarSemanasIso(semana, 1);
+  }
+
+  const semanas = [];
+  let totalResultado = 0;
+  let totalRetirada = 0;
+  let totalTaxa = 0;
+  let totalDeposito = 0;
+  for (let i = 0; i < 5; i++) {
+    const chave = riscoSomarSemanasIso(inicio, i);
+    const fluxo = riscoFluxoSemanalCentavos(state, fiscalInfo, chave);
+    const inicial = saldo;
+    saldo = inicial + fluxo.resultado - fluxo.retirada - fluxo.taxa + fluxo.deposito;
+    if (!Number.isSafeInteger(saldo)) return { ok: false, erro: "Saldo semanal excede o limite seguro." };
+    semanas.push({
+      chave,
+      semana: Number(chave.slice(6, 8)),
+      ano: Number(chave.slice(0, 4)),
+      inicial_centavos: inicial,
+      resultado_centavos: fluxo.resultado,
+      retirada_centavos: fluxo.retirada,
+      taxa_centavos: fluxo.taxa,
+      deposito_centavos: fluxo.deposito,
+      saldo_centavos: saldo,
+      alcancado_percentual: inicial > 0 ? ((saldo / inicial) - 1) * 100 : null
+    });
+    totalResultado += fluxo.resultado;
+    totalRetirada += fluxo.retirada;
+    totalTaxa += fluxo.taxa;
+    totalDeposito += fluxo.deposito;
+  }
+  const inicialGeral = semanas[0].inicial_centavos;
+  const finalGeral = semanas[4].saldo_centavos;
+  return {
+    ok: true,
+    semanas,
+    geral: {
+      inicial_centavos: inicialGeral,
+      resultado_centavos: totalResultado,
+      retirada_centavos: totalRetirada,
+      taxa_centavos: totalTaxa,
+      deposito_centavos: totalDeposito,
+      saldo_centavos: finalGeral,
+      alcancado_percentual: inicialGeral > 0 ? ((finalGeral / inicialGeral) - 1) * 100 : null
+    }
+  };
+}
+
 function riscoComprar(state, ativo, modalidade, quantidade, preco, custo) {
   if (modalidade !== "swing_trade") throw new Error("apenas swing trade permitido");
   if (typeof quantidade !== "number" || !Number.isFinite(quantidade) || !Number.isInteger(quantidade) || quantidade <= 0) throw new Error("quantidade inválida");
@@ -419,15 +672,33 @@ function riscoVender(state, ativo, modalidade, quantidade, preco, custo) {
   return pos;
 }
 
-function riscoDepositar(state, valor) {
-  state.saldo_caixa += valor;
-  riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "deposito", ativo: null, modalidade: null, quantidade: 0, preco: 0, valor, custo: 0, at: riscoAgora() });
+function riscoDepositar(state, valor, semana) {
+  const centavos = riscoValorEmCentavos(valor);
+  if (centavos <= 0) throw new Error("valor do depósito deve ser positivo");
+  const competencia = semana || riscoSemanaIsoAtual();
+  if (!riscoSemanaIsoValida(competencia)) throw new Error("semana do depósito inválida");
+  state.saldo_caixa += centavos / 100;
+  riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "deposito", ativo: null, modalidade: null, quantidade: 0, preco: 0, valor: centavos / 100, custo: 0, at: riscoAgora(), semana: competencia });
 }
-function riscoRetirar(state, valor) {
+function riscoRetirar(state, valor, semana) {
+  const centavos = riscoValorEmCentavos(valor);
+  if (centavos <= 0) throw new Error("valor da retirada deve ser positivo");
   const sd = riscoSaldoDisponivel(state);
-  if (valor > sd.valor) throw new Error("saldo insuficiente para retirada");
-  state.saldo_caixa -= valor;
-  riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "retirada", ativo: null, modalidade: null, quantidade: 0, preco: 0, valor, custo: 0, at: riscoAgora() });
+  if (centavos / 100 > sd.valor + 1e-9) throw new Error("saldo insuficiente para retirada");
+  const competencia = semana || riscoSemanaIsoAtual();
+  if (!riscoSemanaIsoValida(competencia)) throw new Error("semana da retirada inválida");
+  state.saldo_caixa -= centavos / 100;
+  riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "retirada", ativo: null, modalidade: null, quantidade: 0, preco: 0, valor: centavos / 100, custo: 0, at: riscoAgora(), semana: competencia });
+}
+function riscoRegistrarTaxa(state, valor, semana) {
+  const centavos = riscoValorEmCentavos(valor);
+  if (centavos <= 0) throw new Error("valor da taxa deve ser positivo");
+  const sd = riscoSaldoDisponivel(state);
+  if (centavos / 100 > sd.valor + 1e-9) throw new Error("saldo insuficiente para registrar a taxa");
+  const competencia = semana || riscoSemanaIsoAtual();
+  if (!riscoSemanaIsoValida(competencia)) throw new Error("semana da taxa inválida");
+  state.saldo_caixa -= centavos / 100;
+  riscoRegistrarMovimento(state, { id: riscoUid(), tipo: "taxa", ativo: null, modalidade: null, quantidade: 0, preco: 0, valor: centavos / 100, custo: 0, at: riscoAgora(), semana: competencia });
 }
 
 function riscoAtualizarCotacao(state, ativo, modalidade, cotacao) {
@@ -578,7 +849,9 @@ if (typeof module !== "undefined" && module.exports) {
     riscoComprar, riscoVender, riscoDepositar, riscoRetirar,
     riscoAtualizarCotacao, riscoAtualizarStop, riscoCadastrarPosicaoInicial,
     riscoDefinirSaldoInicial, riscoEncontrarPosicao, riscoImportar,
-    riscoLerDadosFiscais, riscoLerFiscal, riscoResultadoDayTrade,
+    riscoDefinirPainelSemanal, riscoDefinirSemanaVisualizacao, riscoCalcularPainelSemanal,
+    riscoSemanaIsoValida, riscoSemanaIsoDaData, riscoSemanaIsoAtual, riscoSomarSemanasIso,
+    riscoRegistrarTaxa, riscoLerDadosFiscais, riscoLerFiscal, riscoResultadoDayTrade,
     riscoFiscalCompleto, riscoQuantidadeNotasDayTrade,
     riscoParseValorMonetario, riscoParseMoney
   };
