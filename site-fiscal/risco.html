@@ -69,9 +69,13 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
 <div id="appContent" hidden>
 <main>
   <div id="persistenciaStatusRisco" class="card" role="status" aria-live="polite" hidden>
-    <strong>Alterações do Risco ainda não foram salvas neste navegador.</strong>
-    <p id="persistenciaTextoRisco" class="muted">Os dados permanecem na memória desta página. Não feche nem recarregue enquanto o aviso estiver ativo.</p>
-    <button id="btnTentarSalvarRisco" class="small" type="button">Tentar salvar novamente</button>
+    <strong id="persistenciaTituloRisco">Sincronização do Risco</strong>
+    <p id="persistenciaTextoRisco" class="muted">Conectando ao Supabase e validando suas notas.</p>
+    <button id="btnTentarSalvarRisco" class="small" type="button" hidden>Repetir gravação no Supabase</button>
+    <div id="legadoRiscoAcoes" class="weekly-controls" hidden>
+      <button id="btnBaixarLegadoRisco" class="small ghost" type="button">Baixar backup dos dados locais antigos</button>
+      <button id="btnMigrarLegadoRisco" class="small" type="button" hidden>Confirmo o backup — concluir migração</button>
+    </div>
   </div>
   <div class="card">
     <h2>Demonstrativo semanal do capital</h2>
@@ -159,7 +163,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
 </main>
 </div>
 
-<footer id="appFooter" hidden>Gerenciamento de Risco — dados locais. Resultado é referência; conferência final é do operador.</footer>
+<footer id="appFooter" hidden>Gerenciamento de Risco — estado e notas lidos do Supabase. Resultado é referência; conferência final é do operador.</footer>
 
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
@@ -172,63 +176,317 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
   const fmt = (v) => "R$ " + (v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
   const fmtNum = (v) => (v==null?"—":Number(v).toLocaleString("pt-BR",{maximumFractionDigits:6}));
 
-  const Risco = Object.freeze({ riscoSalvar: riscoSalvar });
   let riscoPersistenciaPendente = false;
+  let riscoPronto = false;
+  let riscoOwnerAtivo = null;
+  let riscoRevision = 0;
+  let riscoFilaGravacao = Promise.resolve();
+  let riscoGeracaoEdicao = 0;
+  let riscoGeracaoBoot = 0;
+  let riscoLegado = null;
+  let riscoBackupLegadoBaixado = false;
 
-  function mostrarAvisoPersistenciaRisco(mensagem, permiteRetry) {
+  function mostrarAvisoPersistenciaRisco(mensagem, permiteRetry, titulo) {
     const box = $("persistenciaStatusRisco");
     const texto = $("persistenciaTextoRisco");
     const botao = $("btnTentarSalvarRisco");
+    const tituloEl = $("persistenciaTituloRisco");
     if (!box) return;
     box.hidden = false;
     if (texto) texto.textContent = mensagem;
+    if (tituloEl && titulo) tituloEl.textContent = titulo;
     if (botao) botao.hidden = !permiteRetry;
   }
 
-  function salvarRisco() {
-    if (riscoDadosInvalidos) {
-      riscoPersistenciaPendente = false;
-      mostrarAvisoPersistenciaRisco(
-        "A gravação está bloqueada porque os dados existentes foram considerados inválidos. Os dados anteriores não foram sobrescritos.",
-        false
-      );
-      return false;
-    }
-    const ok = Risco.riscoSalvar();
-    riscoPersistenciaPendente = !ok;
-    if (ok) {
-      $("persistenciaStatusRisco").hidden = true;
-      return true;
-    }
-    mostrarAvisoPersistenciaRisco(
-      "Falha ao gravar no localStorage. A alteração permanece nesta página; tente salvar novamente antes de sair.",
-      true
-    );
-    return false;
+  function habilitarControlesRisco(habilitar) {
+    document.querySelectorAll(
+      "main > .card:not(#persistenciaStatusRisco) button, main > .card:not(#persistenciaStatusRisco) input"
+    ).forEach(function (el) { el.disabled = !habilitar; });
   }
 
-  function riscoTentarSalvarPendente() {
-    if (!riscoPersistenciaPendente) return true;
-    if (riscoDadosInvalidos) {
+  function canonicoJson(valor) {
+    if (Array.isArray(valor)) return "[" + valor.map(canonicoJson).join(",") + "]";
+    if (valor && typeof valor === "object") {
+      return "{" + Object.keys(valor).sort().map(function (k) {
+        return JSON.stringify(k) + ":" + canonicoJson(valor[k]);
+      }).join(",") + "}";
+    }
+    return JSON.stringify(valor);
+  }
+
+  function baixarJson(nome, valor) {
+    const blob = new Blob([JSON.stringify(valor, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nome;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function detectarDadosLegados(owner) {
+    const chaves = [
+      { key: RISCO_LS_KEY, origem: "chave global antiga" },
+      { key: RISCO_LS_KEY + ":" + owner, origem: "chave antiga vinculada a esta conta" }
+    ];
+    const copias = [];
+    for (const item of chaves) {
+      let raw = null;
+      try { raw = localStorage.getItem(item.key); }
+      catch (_) { throw new Error("O navegador bloqueou a leitura das cópias antigas do Risco."); }
+      if (raw === null) continue;
+      let parsed = null;
+      let normalizado = null;
+      let erro = null;
+      try {
+        parsed = JSON.parse(raw);
+        normalizado = riscoValidarBackup(parsed);
+      } catch (e) {
+        erro = e && e.message ? e.message : "JSON ou schema inválido";
+      }
+      copias.push({
+        key: item.key,
+        origem: item.origem,
+        raw: raw,
+        valido: !!normalizado,
+        estado: normalizado,
+        erro: erro
+      });
+    }
+    let divergentes = false;
+    if (copias.length > 1) {
+      const primeira = copias[0];
+      divergentes = copias.some(function (c) {
+        return !c.valido || !primeira.valido ||
+          canonicoJson(c.estado) !== canonicoJson(primeira.estado);
+      });
+    }
+    const chaveVinculada = RISCO_LS_KEY + ":" + owner;
+    const temCopiaVinculada = copias.some(c => c.key === chaveVinculada);
+    const globalSemVinculo = copias.some(c => c.key === RISCO_LS_KEY) && !temCopiaVinculada;
+    return {
+      copias: copias,
+      divergentes: divergentes,
+      globalSemVinculo: globalSemVinculo,
+      estadoMigravel: temCopiaVinculada && !divergentes && copias.length &&
+        copias.every(c => c.valido) ? copias[0].estado : null
+    };
+  }
+
+  function atualizarAvisoLegado() {
+    const container = $("legadoRiscoAcoes");
+    const baixar = $("btnBaixarLegadoRisco");
+    const concluir = $("btnMigrarLegadoRisco");
+    if (!riscoLegado || !riscoLegado.copias.length) {
+      if (container) container.hidden = true;
+      return;
+    }
+    if (container) container.hidden = false;
+    if (baixar) baixar.disabled = false;
+    if (concluir) {
+      concluir.hidden = !riscoBackupLegadoBaixado;
+      concluir.disabled = !riscoBackupLegadoBaixado ||
+        (!riscoLegado.estadoMigravel && riscoRevision === 0);
+      concluir.textContent = riscoRevision > 0
+        ? "Confirmo o backup — remover cópia local antiga"
+        : "Confirmo o backup — migrar para o Supabase";
+    }
+  }
+
+  function baixarBackupLegadoRisco() {
+    if (!riscoLegado || !riscoLegado.copias.length) return;
+    const pacote = {
+      schema: "fiscal-risco-copias-legadas-v1",
+      criado_em: new Date().toISOString(),
+      estrategia: "copias exportadas sem importacao automatica de conteudo ambiguo",
+      copias: riscoLegado.copias.map(function (c) {
+        return {
+          origem: c.origem,
+          valido: c.valido,
+          erro_validacao: c.erro,
+          conteudo_original: c.raw,
+          estado_normalizado: c.valido ? c.estado : null
+        };
+      })
+    };
+    baixarJson("fiscal-risco-backup-legado-" + new Date().toISOString().slice(0, 10) + ".json", pacote);
+    riscoBackupLegadoBaixado = true;
+    atualizarAvisoLegado();
+    mostrarAvisoPersistenciaRisco(
+      "O backup das cópias locais foi preparado. Confira se o arquivo foi baixado; só então confirme a migração ou a limpeza abaixo.",
+      false,
+      "Backup legado preparado"
+    );
+  }
+
+  async function concluirMigracaoOuLimpezaLegada() {
+    if (!riscoLegado || !riscoLegado.copias.length || !riscoBackupLegadoBaixado) return;
+    if (riscoRevision === 0) {
+      if (!riscoLegado.estadoMigravel) {
+        mostrarAvisoPersistenciaRisco(
+          "As cópias antigas são inválidas ou divergentes. O backup foi preparado, mas não vou escolher nem descartar dados automaticamente.",
+          false,
+          "Migração bloqueada por divergência"
+        );
+        return;
+      }
+      if (!confirm("Confirma que guardou o arquivo de backup? Vou gravar a cópia validada no Supabase, reler o registro e comparar o conteúdo antes de remover as chaves antigas deste navegador.")) return;
+      const resposta = await window.FiscalAuthRisco.salvarEstado(
+        { state: riscoLegado.estadoMigravel, expectedRevision: 0 },
+        { expectedUserId: riscoOwnerAtivo }
+      );
+      if (!resposta || resposta.error || !resposta.data) {
+        mostrarAvisoPersistenciaRisco(
+          resposta && resposta.error ? resposta.error.message : "A migração não foi confirmada.",
+          false,
+          "Migração não concluída"
+        );
+        return;
+      }
+      const leitura = await window.FiscalAuthRisco.carregarEstado({ expectedUserId: riscoOwnerAtivo });
+      if (!leitura || leitura.error || !leitura.data ||
+          canonicoJson(leitura.data.state) !== canonicoJson(riscoLegado.estadoMigravel) ||
+          leitura.data.revision !== resposta.data.revision) {
+        mostrarAvisoPersistenciaRisco(
+          "A releitura do Supabase não correspondeu exatamente ao backup preparado. As cópias locais foram preservadas.",
+          false,
+          "Verificação da migração falhou"
+        );
+        return;
+      }
+      riscoRevision = leitura.data.revision;
+      riscoAplicarEstadoRemoto(leitura.data.state);
+      window.riscoState = riscoState;
+    } else {
+      const avisoGlobal = riscoLegado.globalSemVinculo
+        ? " A cópia global não está vinculada à conta autenticada."
+        : "";
+      if (!confirm("O Supabase já contém o estado oficial. Confirma que guardou o backup das cópias locais antigas? Elas NÃO serão importadas nem mescladas; serão removidas somente deste navegador." + avisoGlobal)) return;
+    }
+
+    try {
+      for (const copia of riscoLegado.copias) localStorage.removeItem(copia.key);
+    } catch (_) {
       mostrarAvisoPersistenciaRisco(
-        "A gravação continua bloqueada porque os dados foram marcados como inválidos.",
-        false
+        "O estado remoto está preservado, mas o navegador não permitiu remover todas as cópias locais. O backup continua sendo válido.",
+        false,
+        "Limpeza local incompleta"
+      );
+      return;
+    }
+    riscoLegado = { copias: [], divergentes: false, estadoMigravel: null };
+    riscoBackupLegadoBaixado = false;
+    atualizarAvisoLegado();
+    mostrarAvisoPersistenciaRisco(
+      "Estado do Risco conferido no Supabase. As cópias locais antigas foram removidas após backup e validação.",
+      false,
+      "Migração concluída"
+    );
+    render();
+  }
+
+  function limparRiscoMemoria() {
+    try { riscoAplicarEstadoRemoto(null); } catch (_) {}
+    riscoDefinirNotasFiscaisBanco(null);
+    riscoRevision = 0;
+    riscoLegado = null;
+    riscoBackupLegadoBaixado = false;
+    riscoPersistenciaPendente = false;
+    riscoGeracaoEdicao++;
+    window.riscoState = riscoState;
+    window.riscoDadosInvalidos = riscoDadosInvalidos;
+  }
+
+  async function salvarRisco() {
+    if (!riscoPronto || !riscoOwnerAtivo) {
+      mostrarAvisoPersistenciaRisco("O Supabase ainda não confirmou a sessão e o estado inicial. Nenhuma gravação local será feita.", false);
+      return false;
+    }
+    const ownerDaGravacao = riscoOwnerAtivo;
+    const geracaoContaDaGravacao = riscoGeracaoBoot;
+    if (window.FiscalAuth.getUserId() !== ownerDaGravacao) return false;
+    if (riscoDadosInvalidos) {
+      mostrarAvisoPersistenciaRisco("A gravação está bloqueada porque o estado foi considerado inválido. O banco não foi alterado.", false);
+      return false;
+    }
+    const geracaoEdicao = ++riscoGeracaoEdicao;
+    const snapshot = riscoExportarEstado();
+    riscoPersistenciaPendente = true;
+    mostrarAvisoPersistenciaRisco("Gravando o estado do Risco no Supabase…", false, "Sincronização pendente");
+
+    const operacao = async function () {
+      if (riscoOwnerAtivo !== ownerDaGravacao ||
+          window.FiscalAuth.getUserId() !== ownerDaGravacao ||
+          riscoGeracaoBoot !== geracaoContaDaGravacao) {
+        throw new Error("A conta mudou antes da gravação; o estado pendente foi descartado desta sessão.");
+      }
+      const revisaoEsperada = riscoRevision;
+      const resposta = await window.FiscalAuthRisco.salvarEstado(
+        { state: snapshot, expectedRevision: revisaoEsperada },
+        { expectedUserId: ownerDaGravacao }
+      );
+      if (!resposta || resposta.error || !resposta.data) {
+        const erro = resposta && resposta.error
+          ? resposta.error
+          : { code: "RISCO_SAVE_UNCONFIRMED", message: "O Supabase não confirmou a gravação." };
+        const falha = new Error(erro.message || "Falha na gravação remota.");
+        falha.codigo = erro.code || erro.codigo;
+        throw falha;
+      }
+      if (window.FiscalAuth.getUserId() !== ownerDaGravacao ||
+          riscoOwnerAtivo !== ownerDaGravacao ||
+          riscoGeracaoBoot !== geracaoContaDaGravacao) {
+        throw new Error("A conta autenticada mudou durante a gravação; a resposta foi descartada desta tela.");
+      }
+      riscoRevision = resposta.data.revision;
+      if (geracaoEdicao === riscoGeracaoEdicao) {
+        riscoPersistenciaPendente = false;
+        if (!riscoLegado || !riscoLegado.copias.length) {
+          $("persistenciaStatusRisco").hidden = true;
+        } else {
+          mostrarAvisoPersistenciaRisco(
+            "O estado atual já está no Supabase. Ainda existem cópias locais antigas; exporte-as e conclua a limpeza controlada.",
+            false,
+            "Estado remoto confirmado"
+          );
+          atualizarAvisoLegado();
+        }
+      }
+      return true;
+    };
+
+    const pendenteAnterior = riscoFilaGravacao.catch(function () {});
+    const atual = pendenteAnterior.then(operacao);
+    riscoFilaGravacao = atual;
+    try {
+      await atual;
+      return true;
+    } catch (e) {
+      if (riscoOwnerAtivo !== ownerDaGravacao ||
+          window.FiscalAuth.getUserId() !== ownerDaGravacao ||
+          riscoGeracaoBoot !== geracaoContaDaGravacao) {
+        return false;
+      }
+      riscoPersistenciaPendente = true;
+      const conflito = e && (e.codigo === "40001" || /revis[aã]o|outra sess[aã]o|alterado em outra/i.test(e.message || ""));
+      mostrarAvisoPersistenciaRisco(
+        conflito
+          ? "Conflito de revisão: outra aba alterou o Risco. Não vou sobrescrever. Faça um backup desta tela e recarregue para buscar a versão atual."
+          : "Não foi possível confirmar a gravação no Supabase. Os dados permanecem nesta tela; não feche nem recarregue até resolver ou exportar um backup.",
+        !conflito,
+        conflito ? "Conflito entre sessões" : "Gravação remota não confirmada"
       );
       return false;
     }
-    const ok = Risco.riscoSalvar();
-    riscoPersistenciaPendente = !ok;
-    if (ok) {
-      $("persistenciaStatusRisco").hidden = true;
-      render();
-      return true;
-    }
-    mostrarAvisoPersistenciaRisco(
-      "O navegador ainda não permitiu gravar. Os dados continuam pendentes nesta página.",
-      true
-    );
-    return false;
   }
+
+  async function riscoTentarSalvarPendente() {
+    if (!riscoPersistenciaPendente) return true;
+    const ok = await salvarRisco();
+    if (ok) render();
+    return ok;
+  }
+
   function render() {
     const s = window.riscoState;
     const sd = riscoSaldoDisponivel(s);
@@ -410,14 +668,14 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
 
   function pedir(mensagem) { const v = prompt(mensagem); return v === null ? null : v.trim(); }
 
-  $("btnSaldo").onclick = () => {
+  $("btnSaldo").onclick = async () => {
     const v = pedir("Saldo inicial da corretora (R$):");
     if (v === null) return;
     if (v === "") { alert("Saldo inválido."); return; }
     try {
       const valor = riscoParseValorMonetario(v);
       riscoDefinirSaldoInicial(window.riscoState, valor);
-      const persistiu = salvarRisco();
+      const persistiu = await salvarRisco();
       render();
       if (persistiu) {
         alert("Saldo inicial cadastrado: R$ " + valor.toFixed(2).replace(".", ","));
@@ -492,7 +750,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     try { riscoRetirar(window.riscoState, riscoParseValorMonetario(v)); salvarRisco(); render(); }
     catch(e){ alert(e.message); }
   };
-  $("btnConfigurarPainelSemanal").onclick = () => {
+  $("btnConfigurarPainelSemanal").onclick = async () => {
     const saldo = $("semSaldoInicial").value;
     const semana = $("semSemanaInicial").value;
     if (saldo === "" || !semana) { alert("Informe o saldo inicial e a primeira semana ISO."); return; }
@@ -500,35 +758,35 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
         !confirm("Alterar a base do demonstrativo recalculará todas as cinco semanas e as janelas seguintes. Os movimentos e as notas serão preservados. Continuar?")) return;
     try {
       riscoDefinirPainelSemanal(window.riscoState, riscoParseValorMonetario(saldo), semana);
-      if (!salvarRisco()) return;
+      if (!(await salvarRisco())) { render(); return; }
       render();
     } catch(e) { alert(e.message || "Não foi possível configurar o painel semanal."); }
   };
-  $("btnVisualizarSemanas").onclick = () => {
+  $("btnVisualizarSemanas").onclick = async () => {
     const semana = $("semSemanaVisualizacao").value;
     try {
       riscoDefinirSemanaVisualizacao(window.riscoState, semana);
-      if (!salvarRisco()) return;
+      if (!(await salvarRisco())) { render(); return; }
       render();
     } catch(e) { alert(e.message || "Semana inválida."); }
   };
-  $("btnRetiradaSemanal").onclick = () => {
+  $("btnRetiradaSemanal").onclick = async () => {
     const v = pedir("Valor da retirada na semana " + $("semSemanaLancamento").value + ":");
     if (v === null || v === "") return;
     try {
       const valor = riscoParseValorMonetario(v);
       riscoRetirar(window.riscoState, valor, $("semSemanaLancamento").value);
-      if (!salvarRisco()) return;
+      if (!(await salvarRisco())) { render(); return; }
       render();
     } catch(e) { alert(e.message || "Não foi possível registrar a retirada."); }
   };
-  $("btnTaxaSemanal").onclick = () => {
+  $("btnTaxaSemanal").onclick = async () => {
     const v = pedir("Valor das taxas na semana " + $("semSemanaLancamento").value + ":");
     if (v === null || v === "") return;
     try {
       const valor = riscoParseValorMonetario(v);
       riscoRegistrarTaxa(window.riscoState, valor, $("semSemanaLancamento").value);
-      if (!salvarRisco()) return;
+      if (!(await salvarRisco())) { render(); return; }
       render();
     } catch(e) { alert(e.message || "Não foi possível registrar a taxa."); }
   };
@@ -552,30 +810,166 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     try { riscoAtualizarStop(window.riscoState, ativo, mod, v===""?null:Number(v)); salvarRisco(); render(); }
     catch(e){ alert(e.message); }
   };
+  async function carregarRiscoRemoto() {
+    const auth = window.FiscalAuth;
+    const api = window.FiscalAuthRisco;
+    if (!auth || typeof auth.whenReady !== "function" ||
+        !api || typeof api.listarNotas !== "function" ||
+        typeof api.carregarEstado !== "function") {
+      habilitarControlesRisco(false);
+      mostrarAvisoPersistenciaRisco("A autenticação ou a API remota do Risco está indisponível. Nenhum dado local será usado.", false, "Risco bloqueado");
+      return;
+    }
+    const ownerImediato = auth.getUserId();
+    if (riscoOwnerAtivo && ownerImediato &&
+        ownerImediato !== riscoOwnerAtivo) {
+      riscoPronto = false;
+      limparRiscoMemoria();
+      riscoOwnerAtivo = null;
+      render();
+    }
+    riscoPronto = false;
+    habilitarControlesRisco(false);
+    const geracao = ++riscoGeracaoBoot;
+    await auth.whenReady();
+    if (geracao !== riscoGeracaoBoot) return;
+    const owner = auth.getUserId();
+    if (!owner) {
+      riscoPronto = false;
+      limparRiscoMemoria();
+      riscoOwnerAtivo = null;
+      habilitarControlesRisco(false);
+      mostrarAvisoPersistenciaRisco("Entre com sua conta para carregar o Risco diretamente do Supabase.", false, "Aguardando autenticação");
+      render();
+      return;
+    }
+    if (riscoOwnerAtivo && riscoOwnerAtivo !== owner) {
+      riscoPronto = false;
+      limparRiscoMemoria();
+    }
+    riscoPronto = false;
+    riscoOwnerAtivo = owner;
+    habilitarControlesRisco(false);
+    mostrarAvisoPersistenciaRisco("Validando sessão e carregando estado do Risco e notas fiscais no Supabase…", false, "Carregando dados remotos");
+
+    try {
+      const respostas = await Promise.all([
+        api.carregarEstado({ expectedUserId: owner }),
+        api.listarNotas({ expectedUserId: owner })
+      ]);
+      if (geracao !== riscoGeracaoBoot || auth.getUserId() !== owner) return;
+      const estadoResposta = respostas[0];
+      const notasResposta = respostas[1];
+      if (!estadoResposta || estadoResposta.error) {
+        throw new Error(estadoResposta && estadoResposta.error
+          ? estadoResposta.error.message
+          : "Não foi possível ler o estado remoto do Risco.");
+      }
+      if (!notasResposta || notasResposta.error || !Array.isArray(notasResposta.data)) {
+        throw new Error(notasResposta && notasResposta.error
+          ? notasResposta.error.message
+          : "Não foi possível ler as notas fiscais do Supabase.");
+      }
+      const fiscal = riscoDefinirNotasFiscaisBanco(notasResposta.data);
+      if (!fiscal || !fiscal.completo) {
+        throw new Error(fiscal && fiscal.erro
+          ? fiscal.erro
+          : "A validação das notas fiscais não foi concluída.");
+      }
+
+      const remoto = estadoResposta.data;
+      riscoAplicarEstadoRemoto(remoto ? remoto.state : null);
+      riscoRevision = remoto ? remoto.revision : 0;
+      riscoLegado = detectarDadosLegados(owner);
+      riscoBackupLegadoBaixado = false;
+      riscoPronto = true;
+      window.riscoState = riscoState;
+      window.riscoDadosInvalidos = riscoDadosInvalidos;
+      habilitarControlesRisco(true);
+      atualizarAvisoLegado();
+
+      if (riscoLegado.copias.length) {
+        const detalhe = riscoRevision === 0
+          ? (riscoLegado.estadoMigravel
+            ? "Há uma cópia antiga vinculada a esta conta. Baixe o backup e confirme para migrá-la; a chave só será removida após releitura e comparação com o Supabase."
+            : (riscoLegado.globalSemVinculo
+              ? "Foi encontrada apenas uma cópia global sem vínculo comprovável com esta conta. Ela não será atribuída automaticamente. Baixe o backup e, após conferir seu conteúdo, use Importar backup para decidir explicitamente."
+              : "Há cópias antigas inválidas ou divergentes. Elas não serão escolhidas, importadas ou apagadas automaticamente."))
+          : "O Supabase é a fonte oficial. Há cópias antigas neste navegador; baixe o pacote de backup e confirme a limpeza. Elas não serão mescladas.";
+        mostrarAvisoPersistenciaRisco(detalhe, false, "Cópias locais antigas detectadas");
+      } else {
+        $("persistenciaStatusRisco").hidden = true;
+      }
+      render();
+    } catch (e) {
+      if (geracao !== riscoGeracaoBoot) return;
+      riscoPronto = false;
+      habilitarControlesRisco(false);
+      riscoDefinirNotasFiscaisBanco(null);
+      mostrarAvisoPersistenciaRisco(
+        "O Risco foi bloqueado porque a leitura ou validação do Supabase falhou: " +
+          (e && e.message ? e.message : "erro desconhecido") +
+          ". Nenhum cálculo parcial ou fallback local foi utilizado.",
+        false,
+        "Falha na leitura remota"
+      );
+    }
+  }
+
+  let riscoBootEmCurso = null;
+  function iniciarCarregamentoRisco(forcar) {
+    if (riscoBootEmCurso && !forcar) return riscoBootEmCurso;
+    const promessa = carregarRiscoRemoto();
+    riscoBootEmCurso = promessa;
+    promessa.finally(function () {
+      if (riscoBootEmCurso === promessa) riscoBootEmCurso = null;
+    });
+    return promessa;
+  }
+
   $("btnExportar").onclick = () => {
-    const blob = new Blob([JSON.stringify(window.riscoState, null, 2)], {type:"application/json"});
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "risco-backup-" + new Date().toISOString().slice(0,10) + ".json";
-    a.click(); URL.revokeObjectURL(a.href);
+    baixarJson("risco-backup-" + new Date().toISOString().slice(0,10) + ".json", riscoExportarEstado());
   };
   $("btnImportar").onclick = () => $("fileImportar").click();
   $("fileImportar").onchange = (e) => {
     const f = e.target.files[0];
     if (!f) return;
     const fr = new FileReader();
-    fr.onload = () => {
+    fr.onload = async () => {
       let s;
+      let pacoteLegadoConferido = false;
       try { s = JSON.parse(fr.result); } catch(_) { alert("JSON inválido."); return; }
-      if (!confirm("Importar substitui TODOS os dados de risco. Continuar?")) return;
+      if (s && s.schema === "fiscal-risco-copias-legadas-v1") {
+        if (!Array.isArray(s.copias) || s.copias.length === 0 ||
+            !s.copias.every(c => c && c.valido === true &&
+              riscoEhObjetoSimples(c.estado_normalizado))) {
+          alert("O pacote legado contém cópias inválidas ou sem estado normalizado. Não é possível importar automaticamente.");
+          return;
+        }
+        const estados = s.copias.map(c => c.estado_normalizado);
+        if (estados.some(estado => canonicoJson(estado) !== canonicoJson(estados[0]))) {
+          alert("As cópias legadas divergem. Confira o arquivo e escolha manualmente um backup JSON individual; nenhuma cópia foi importada.");
+          return;
+        }
+        s = estados[0];
+        pacoteLegadoConferido = true;
+      }
+      const mensagemConfirmacao = pacoteLegadoConferido
+        ? "Você está escolhendo explicitamente importar o estado do pacote legado que acabou de conferir. Isso substituirá o estado atual do Risco no Supabase. Continuar?"
+        : "Importar substitui TODOS os dados de risco atualmente no Supabase. Continuar?";
+      if (!confirm(mensagemConfirmacao)) return;
       try {
         riscoImportar(s);
         window.riscoState = riscoState;
         window.riscoDadosInvalidos = riscoDadosInvalidos;
-        riscoPersistenciaPendente = false;
-        $("persistenciaStatusRisco").hidden = true;
-        render();
-        alert("Importado com sucesso.");
+        const ok = await salvarRisco();
+        if (ok) {
+          render();
+          alert("Backup importado e confirmado no Supabase.");
+        } else {
+          render();
+          alert("O backup foi carregado nesta tela, mas a gravação remota está pendente. Exporte um backup ou tente novamente antes de sair.");
+        }
       } catch(err) { alert("Backup inválido: " + err.message); }
     };
     fr.readAsText(f);
@@ -585,37 +979,42 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
   $("btnTentarSalvarRisco").onclick = function () {
     riscoTentarSalvarPendente();
   };
+  $("btnBaixarLegadoRisco").onclick = baixarBackupLegadoRisco;
+  $("btnMigrarLegadoRisco").onclick = concluirMigracaoOuLimpezaLegada;
+
   window.salvarRisco = salvarRisco;
   window.riscoTentarSalvarPendente = riscoTentarSalvarPendente;
   window.riscoPersistenciaPendente = function () { return riscoPersistenciaPendente; };
   window.riscoState = riscoState;
   window.riscoDadosInvalidos = riscoDadosInvalidos;
 
-  window.addEventListener("storage", function (e) {
-    if (e.key === "fiscal-robosinais-v1" || (typeof e.key === "string" && e.key.startsWith("fiscal-robosinais-v1:")) || e.key === "fiscal-risco-v1") {
-      riscoCarregar();
-      window.riscoState = riscoState;
-      window.riscoDadosInvalidos = riscoDadosInvalidos;
-      try { render(); } catch (_) {}
-    }
-  });
+  habilitarControlesRisco(false);
   if (window.FiscalAuth && typeof window.FiscalAuth.onAuthChange === "function") {
     window.FiscalAuth.onAuthChange(function () {
-      try { render(); } catch (_) {}
+      const owner = window.FiscalAuth.getUserId();
+      if (owner && owner !== riscoOwnerAtivo) iniciarCarregamentoRisco(true);
+      else if (!owner) {
+        riscoGeracaoBoot++;
+        riscoPronto = false;
+        limparRiscoMemoria();
+        riscoOwnerAtivo = null;
+        habilitarControlesRisco(false);
+        mostrarAvisoPersistenciaRisco("Entre com sua conta para carregar o Risco diretamente do Supabase.", false, "Aguardando autenticação");
+        render();
+      }
     });
   }
   if (window.FiscalAuth && typeof window.FiscalAuth.whenReady === "function") {
-    window.FiscalAuth.whenReady().then(function () {
-      try { render(); } catch (_) {}
-    }).catch(function () {});
+    window.FiscalAuth.whenReady().then(iniciarCarregamentoRisco).catch(function (e) {
+      mostrarAvisoPersistenciaRisco(
+        "Não foi possível validar a autenticação: " + (e && e.message ? e.message : "erro desconhecido"),
+        false,
+        "Autenticação indisponível"
+      );
+    });
+  } else {
+    mostrarAvisoPersistenciaRisco("A autenticação do Fiscal Trader não foi inicializada.", false, "Risco bloqueado");
   }
-  riscoCarregar();
-  if (riscoDadosInvalidos) {
-    mostrarAvisoPersistenciaRisco("Os dados salvos do Risco são inválidos. A gravação foi bloqueada para preservar o conteúdo original.", false);
-  }
-  window.riscoState = riscoState;
-  window.riscoDadosInvalidos = riscoDadosInvalidos;
-  render();
 })();
 </script>
 </body>

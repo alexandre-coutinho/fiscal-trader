@@ -1,10 +1,9 @@
 /* Módulo Gerenciamento de Risco — Fiscal Trader
-   Dados isolados em localStorage sob a chave "fiscal-risco-v1". */
+   Estado operacional e notas fiscais são carregados do Supabase.
+   RISCO_LS_KEY identifica somente cópias legadas durante a migração controlada. */
 
 const RISCO_LS_KEY = "fiscal-risco-v1";
 const RISCO_SCHEMA = "fiscal-risco-v1";
-const FISCAL_LS_KEY = "fiscal-robosinais-v1";
-const FISCAL_SCHEMA = "fiscal-site-v1";
 const RISCO_LIMITE_PERCENTUAL = 0.05;
 const RISCO_COTACAO_DESATUALIZADA_MINUTOS = 60;
 
@@ -213,158 +212,177 @@ function riscoValidarBackup(b) {
   };
 }
 
-function riscoSalvar() {
-  if (riscoDadosInvalidos) return false;
-  try { localStorage.setItem(RISCO_LS_KEY, JSON.stringify(riscoState)); return true; }
-  catch (e) { return false; }
-}
-function riscoCarregar() {
-  try {
-    const raw = localStorage.getItem(RISCO_LS_KEY);
-    if (raw) {
-      let s;
-      try { s = JSON.parse(raw); } catch (e) { throw new Error("JSON inválido"); }
-      try {
-        riscoState = riscoValidarBackup(s);
-        riscoDadosInvalidos = false;
-        riscoSaldoInicialPendente = false;
-      } catch (e) {
-        let recuperado = false;
-        try {
-          if (riscoEhObjetoSimples(s) && !riscoTemChavePerigosa(s) &&
-              s.schema === RISCO_SCHEMA &&
-              s.saldo_caixa === null &&
-              Array.isArray(s.posicoes) && s.posicoes.length === 0 &&
-              Array.isArray(s.movimentos) && s.movimentos.length === 0) {
-            const copia = Object.assign({}, s);
-            copia.saldo_caixa = 0;
-            riscoState = riscoValidarBackup(copia);
-            riscoDadosInvalidos = false;
-            riscoSaldoInicialPendente = true;
-            recuperado = true;
-          }
-        } catch (e2) {
-          recuperado = false;
-        }
-        if (!recuperado) {
-          riscoDadosInvalidos = true;
-          riscoSaldoInicialPendente = false;
-          riscoState = { schema: RISCO_SCHEMA, saldo_caixa: 0, percentual_limite: 5, posicoes: [], movimentos: [], abertura: null, painel_semanal: null, audit: [] };
-        }
-      }
-    }
-  } catch (e) { riscoDadosInvalidos = true; }
+function riscoEstadoPadrao() {
+  return {
+    schema: RISCO_SCHEMA,
+    saldo_caixa: 0,
+    percentual_limite: 5,
+    posicoes: [],
+    movimentos: [],
+    abertura: null,
+    painel_semanal: null,
+    audit: []
+  };
 }
 
-/* ---------- Leitura somente leitura do armazenamento fiscal ---------- */
-
-function riscoObterFiscalStorageKey() {
-  try {
-    if (typeof window !== "undefined" && window.FiscalAuth &&
-        typeof window.FiscalAuth.getUserId === "function") {
-      const owner = window.FiscalAuth.getUserId();
-      return typeof owner === "string" && owner.trim()
-        ? FISCAL_LS_KEY + ":" + owner
-        : null;
-    }
-  } catch (_) {
-    return null;
-  }
-  // Compatibilidade dos testes isolados e de instalações antigas sem módulo de autenticação.
-  return FISCAL_LS_KEY;
+function riscoExportarEstado() {
+  return JSON.parse(JSON.stringify(riscoState));
 }
 
-function riscoLerDadosFiscais() {
-  const resultado = {
+function riscoAplicarEstadoRemoto(valor) {
+  const novoEstado = valor === null || valor === undefined
+    ? riscoEstadoPadrao()
+    : riscoValidarBackup(valor);
+  riscoState = novoEstado;
+  riscoDadosInvalidos = false;
+  riscoSaldoInicialPendente = false;
+  return riscoExportarEstado();
+}
+
+function riscoImportar(obj) {
+  const novoEstado = riscoValidarBackup(obj);
+  riscoState = novoEstado;
+  riscoDadosInvalidos = false;
+  riscoSaldoInicialPendente = false;
+  return riscoExportarEstado();
+}
+
+function riscoFiscalResultadoVazio(erro) {
+  return {
     ok: false, completo: false,
     resultado: 0, quantidade: 0,
     resultado_day_trade: 0, resultado_swing_trade: 0, resultado_total: 0,
     quantidade_day_trade: 0, quantidade_swing_trade: 0, quantidade_total: 0,
-    erro: null, ausente: false,
+    erro: erro || "Notas fiscais ainda nao foram carregadas do Supabase.",
+    ausente: false,
     semanas_centavos: {},
     semanas_day_trade_centavos: {},
     semanas_swing_trade_centavos: {}
   };
+}
+
+let riscoFiscalDados = riscoFiscalResultadoVazio();
+
+function riscoTotalLiquidoCentavos(valor) {
+  if (typeof valor !== "string" && typeof valor !== "number") {
+    throw new Error("total_net ausente ou invalido");
+  }
+  const texto = String(valor).trim();
+  const match = texto.match(/^(-?)(0|[1-9]\d*)(?:\.(\d{1,2}))?$/);
+  if (!match) throw new Error("total_net nao representa valor monetario com ate duas casas");
+  const inteiro = BigInt(match[2]);
+  const fracao = BigInt((match[3] || "").padEnd(2, "0"));
+  const centavos = inteiro * 100n + fracao;
+  const assinado = match[1] === "-" ? -centavos : centavos;
+  if (assinado > BigInt(Number.MAX_SAFE_INTEGER) ||
+      assinado < BigInt(Number.MIN_SAFE_INTEGER)) {
+    throw new Error("total_net excede o limite monetario seguro");
+  }
+  return Number(assinado);
+}
+
+function riscoDefinirNotasFiscaisBanco(linhas) {
+  const falhar = function (mensagem) {
+    riscoFiscalDados = riscoFiscalResultadoVazio(mensagem);
+    return riscoFiscalDados;
+  };
   try {
-    if (typeof localStorage === "undefined" || localStorage === null) {
-      resultado.erro = "localStorage indisponível";
-      return resultado;
+    if (!Array.isArray(linhas) || linhas.length >= 5000) {
+      return falhar("Lista de notas ausente, invalida ou truncada; calculo parcial bloqueado.");
     }
-    const chave = riscoObterFiscalStorageKey();
-    if (!chave) {
-      resultado.erro = "sessão autenticada não identificada para leitura das notas fiscais";
-      return resultado;
-    }
-    const raw = localStorage.getItem(chave);
-    if (raw === null) {
-      resultado.ok = true;
-      resultado.completo = true;
-      resultado.ausente = true;
-      return resultado;
-    }
-    let parsed;
-    try { parsed = JSON.parse(raw); }
-    catch (e) { resultado.erro = "JSON fiscal inválido"; return resultado; }
-    if (!riscoEhObjetoSimples(parsed) || riscoTemChavePerigosa(parsed)) {
-      resultado.erro = "schema fiscal inválido";
-      return resultado;
-    }
-    if (parsed.schema !== FISCAL_SCHEMA) {
-      resultado.erro = "schema fiscal inesperado";
-      return resultado;
-    }
-    if (!Array.isArray(parsed.notas)) {
-      resultado.erro = "notas fiscais inválidas";
-      return resultado;
+    const porId = new Map();
+    const porLinhagem = new Map();
+    const filhos = new Map();
+    for (const nota of linhas) {
+      if (!riscoEhObjetoSimples(nota) || riscoTemChavePerigosa(nota) ||
+          typeof nota.id !== "string" || nota.id.trim() === "" ||
+          typeof nota.note_lineage_id !== "string" || nota.note_lineage_id.trim() === "" ||
+          !Number.isSafeInteger(nota.version) || nota.version < 1 ||
+          !["lancada", "substituida"].includes(nota.status) ||
+          typeof nota.mode !== "string") {
+        return falhar("Metadados de versao/linhagem de nota invalidos.");
+      }
+      if (porId.has(nota.id)) return falhar("A consulta retornou uma nota duplicada.");
+      if (nota.supersedes_id !== null &&
+          (typeof nota.supersedes_id !== "string" || nota.supersedes_id.trim() === "")) {
+        return falhar("Referencia de substituicao invalida.");
+      }
+      if (nota.supersedes_id === null && (nota.version !== 1 || nota.note_lineage_id !== nota.id)) {
+        return falhar("Nota raiz diverge da versao ou linhagem canonica.");
+      }
+      porId.set(nota.id, nota);
+      if (!porLinhagem.has(nota.note_lineage_id)) porLinhagem.set(nota.note_lineage_id, []);
+      porLinhagem.get(nota.note_lineage_id).push(nota);
+      if (nota.supersedes_id !== null) {
+        filhos.set(nota.supersedes_id, (filhos.get(nota.supersedes_id) || 0) + 1);
+      }
     }
 
+    const vigentes = [];
+    for (const grupo of porLinhagem.values()) {
+      const versoes = new Set();
+      for (const nota of grupo) {
+        if (versoes.has(nota.version)) return falhar("Linhagem contem versoes duplicadas.");
+        versoes.add(nota.version);
+        if (nota.supersedes_id !== null) {
+          const anterior = porId.get(nota.supersedes_id);
+          if (!anterior || anterior.note_lineage_id !== nota.note_lineage_id ||
+              anterior.version + 1 !== nota.version || anterior.status !== "substituida") {
+            return falhar("Cadeia de substituicao incompleta ou inconsistente.");
+          }
+        }
+        if (nota.status === "substituida" && (filhos.get(nota.id) || 0) !== 1) {
+          return falhar("Nota substituida sem uma unica sucessora.");
+        }
+        if (nota.status === "lancada" && (filhos.get(nota.id) || 0) !== 0) {
+          return falhar("Nota vigente possui sucessora; cadeia inconsistente.");
+        }
+      }
+      const atuais = grupo.filter(n => n.status === "lancada");
+      if (atuais.length !== 1) return falhar("Linhagem sem exatamente uma versao vigente.");
+      const maiorVersao = Math.max.apply(null, grupo.map(n => n.version));
+      if (atuais[0].version !== maiorVersao) return falhar("Versao vigente nao e a ultima da linhagem.");
+      vigentes.push(atuais[0]);
+    }
+
+    const resultado = riscoFiscalResultadoVazio(null);
     let somaDayTradeCentavos = 0;
     let somaSwingTradeCentavos = 0;
     let qtdDayTrade = 0;
     let qtdSwingTrade = 0;
-
-    for (const nota of parsed.notas) {
-      if (!riscoEhObjetoSimples(nota) || riscoTemChavePerigosa(nota)) {
-        resultado.erro = "nota fiscal inválida";
-        return resultado;
-      }
-      const dayTrade = nota.modo === "day_trade_futuros";
-      const swingTrade = nota.modo === "acoes_a_vista";
+    for (const nota of vigentes) {
+      const dayTrade = nota.mode === "day_trade_futuros";
+      const swingTrade = nota.mode === "acoes_a_vista";
       if (!dayTrade && !swingTrade) continue;
-
-      const tl = nota.total_liquido;
-      if (typeof tl !== "number" || !Number.isFinite(tl) || !Number.isSafeInteger(tl)) {
-        resultado.erro = "total_liquido inválido em nota " + (dayTrade ? "Day Trade/Futuros" : "Ações à Vista");
-        return resultado;
+      const centavos = riscoTotalLiquidoCentavos(nota.total_net);
+      const semana = riscoSemanaIsoDaData(nota.trade_date);
+      if (!semana) return falhar("trade_date invalida em nota fiscal vigente.");
+      if (dayTrade) {
+        somaDayTradeCentavos += centavos;
+        qtdDayTrade++;
+        resultado.semanas_day_trade_centavos[semana] =
+          (resultado.semanas_day_trade_centavos[semana] || 0) + centavos;
+      } else {
+        somaSwingTradeCentavos += centavos;
+        qtdSwingTrade++;
+        resultado.semanas_swing_trade_centavos[semana] =
+          (resultado.semanas_swing_trade_centavos[semana] || 0) + centavos;
       }
-      const semana = riscoSemanaIsoDaData(nota.data_pregao);
-      if (!semana) {
-        resultado.erro = "data_pregao inválida em nota " + (dayTrade ? "Day Trade/Futuros" : "Ações à Vista");
-        return resultado;
+      resultado.semanas_centavos[semana] =
+        (resultado.semanas_centavos[semana] || 0) + centavos;
+      if (![somaDayTradeCentavos, somaSwingTradeCentavos,
+            resultado.semanas_centavos[semana],
+            resultado.semanas_day_trade_centavos[semana] || 0,
+            resultado.semanas_swing_trade_centavos[semana] || 0].every(Number.isSafeInteger) ||
+          !Number.isSafeInteger(somaDayTradeCentavos + somaSwingTradeCentavos)) {
+        return falhar("Soma dos resultados das notas excede o limite seguro.");
       }
-
-      somaDayTradeCentavos += dayTrade ? tl : 0;
-      somaSwingTradeCentavos += swingTrade ? tl : 0;
-      resultado.semanas_centavos[semana] = (resultado.semanas_centavos[semana] || 0) + tl;
-      const mapaModalidade = dayTrade
-        ? resultado.semanas_day_trade_centavos
-        : resultado.semanas_swing_trade_centavos;
-      mapaModalidade[semana] = (mapaModalidade[semana] || 0) + tl;
-
-      if (!Number.isSafeInteger(somaDayTradeCentavos) ||
-          !Number.isSafeInteger(somaSwingTradeCentavos) ||
-          !Number.isSafeInteger(somaDayTradeCentavos + somaSwingTradeCentavos) ||
-          !Number.isSafeInteger(resultado.semanas_centavos[semana]) ||
-          !Number.isSafeInteger(mapaModalidade[semana])) {
-        resultado.erro = "soma dos resultados das notas excede o limite seguro";
-        return resultado;
-      }
-      if (dayTrade) qtdDayTrade++;
-      if (swingTrade) qtdSwingTrade++;
     }
 
     resultado.ok = true;
     resultado.completo = true;
+    resultado.erro = null;
+    resultado.ausente = vigentes.length === 0;
     resultado.resultado = somaDayTradeCentavos / 100;
     resultado.quantidade = qtdDayTrade;
     resultado.resultado_day_trade = somaDayTradeCentavos / 100;
@@ -373,14 +391,15 @@ function riscoLerDadosFiscais() {
     resultado.quantidade_day_trade = qtdDayTrade;
     resultado.quantidade_swing_trade = qtdSwingTrade;
     resultado.quantidade_total = qtdDayTrade + qtdSwingTrade;
-    return resultado;
+    riscoFiscalDados = resultado;
+    return riscoFiscalDados;
   } catch (e) {
-    resultado.erro = (e && e.message) ? e.message : "erro na leitura fiscal";
-    return resultado;
+    return falhar((e && e.message) ? e.message : "Falha na validacao das notas do Supabase.");
   }
 }
 
-function riscoLerFiscal() { return riscoLerDadosFiscais(); }
+function riscoLerDadosFiscais() { return riscoFiscalDados; }
+function riscoLerFiscal() { return riscoFiscalDados; }
 function riscoResultadoDayTrade() { return riscoLerDadosFiscais().resultado_day_trade; }
 function riscoResultadoSwingTrade() { return riscoLerDadosFiscais().resultado_swing_trade; }
 function riscoResultadoNotasTotal() { return riscoLerDadosFiscais().resultado_total; }
@@ -874,29 +893,15 @@ function riscoDefinirSaldoInicial(state, valor) {
 }
 
 /* ---------- Backup import/export ---------- */
-
-function riscoImportar(obj) {
-  const bloqueioAnterior = riscoDadosInvalidos;
-  let novoEstado;
-  try { novoEstado = riscoValidarBackup(obj); } catch (e) { throw e; }
-  riscoDadosInvalidos = false;
-  riscoSaldoInicialPendente = false;
-  const estadoAnterior = riscoState;
-  riscoState = novoEstado;
-  if (!riscoSalvar()) {
-    riscoState = estadoAnterior;
-    riscoDadosInvalidos = bloqueioAnterior;
-    throw new Error("Não foi possível persistir o backup.");
-  }
-  return riscoState;
-}
+/* Importacao valida e troca o estado em memoria; a pagina confirma a gravacao remota
+   antes de apresentar sucesso. Nao ha persistencia local neste modulo. */
 
 /* ---------- Exports para testes ---------- */
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     RISCO_LS_KEY, RISCO_SCHEMA, RISCO_LIMITE_PERCENTUAL,
     riscoState, riscoDadosInvalidos,
-    riscoSalvar, riscoCarregar, riscoValidarBackup,
+    riscoValidarBackup, riscoEstadoPadrao, riscoExportarEstado, riscoAplicarEstadoRemoto,
     riscoPatrimonioTotal, riscoValorMercadoPosicao, riscoIndividualPosicao,
     riscoSaldoDisponivel, riscoPercentualLimite, riscoDefinirPercentualLimite,
     riscoCotacaoDesatualizada, riscoAgregado, riscoLimite, riscoPercentual,
@@ -905,7 +910,8 @@ if (typeof module !== "undefined" && module.exports) {
     riscoDefinirSaldoInicial, riscoEncontrarPosicao, riscoImportar,
     riscoDefinirPainelSemanal, riscoDefinirSemanaVisualizacao, riscoCalcularPainelSemanal,
     riscoSemanaIsoValida, riscoSemanaIsoDaData, riscoSemanaIsoAtual, riscoSomarSemanasIso,
-    riscoRegistrarTaxa, riscoLerDadosFiscais, riscoLerFiscal, riscoResultadoDayTrade,
+    riscoRegistrarTaxa, riscoDefinirNotasFiscaisBanco, riscoTotalLiquidoCentavos,
+    riscoLerDadosFiscais, riscoLerFiscal, riscoResultadoDayTrade,
     riscoResultadoSwingTrade, riscoResultadoNotasTotal,
     riscoFiscalCompleto, riscoQuantidadeNotasDayTrade, riscoQuantidadeNotasSwingTrade,
     riscoParseValorMonetario, riscoParseMoney

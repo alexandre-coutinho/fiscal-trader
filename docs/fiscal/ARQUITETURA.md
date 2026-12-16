@@ -48,7 +48,7 @@ Enquanto não houver projeto remoto, o desenvolvimento roda localmente com o mot
 
 ## 4. Modelo de dados
 
-Schema `fiscal`. Todas as tabelas de dados do operador têm `owner_id uuid not null default auth.uid()`, RLS habilitada e nenhuma política para `anon`. São **29 tabelas de negócio**: 5 de referência e 24 de dados do operador, incluindo `notes`; o runner mantém ainda a tabela técnica `schema_migrations`.
+Schema `fiscal`. As tabelas de dados do operador possuem `owner_id`, RLS habilitada e nenhuma política para `anon`; onde aplicável, `owner_id` usa `default auth.uid()`. Em `risk_state`, a RPC obtém o proprietário diretamente da sessão autenticada. São **30 tabelas de negócio**: 5 de referência e 25 de dados do operador, incluindo `notes` e `risk_state`; o runner mantém ainda a tabela técnica `schema_migrations`.
 
 ### 4.1 Referência (leitura para autenticados, escrita só por migration)
 
@@ -142,7 +142,18 @@ Regras:
 - DARF gerado não é DARF pago: `pago` exige data e comprovante.
 - Relatório anual é derivado das apurações, nunca digitado.
 
-### 4.7 Auditoria e capacidade
+### 4.7 Gerenciamento de Risco
+
+| Tabela | Conteúdo |
+|---|---|
+| `risk_state` | estado operacional agregado do Risco por proprietário: saldo de caixa, posições de controle, movimentos, parâmetros e configuração do painel semanal; uma linha por usuário, com revisão monotônica |
+
+- `risk_state` não substitui nem duplica `trades`: as posições do Risco são controles operacionais e as execuções fiscais permanecem no livro de operações.
+- O painel semanal lê `notes` diretamente no Supabase, sob RLS, e considera somente a última versão válida de cada linhagem. Notas substituídas não entram na soma; linhagem inconsistente bloqueia o cálculo.
+- A gravação usa a RPC `save_risk_state_v1`, `SECURITY INVOKER` e comparação atômica de revisão. Conflito entre abas é recusado, sem sobrescrita silenciosa.
+- O estado do Risco não tem fallback persistente em `localStorage`. A sessão Auth usa `sessionStorage`; dados legados do Risco só são lidos para backup e migração confirmada.
+
+### 4.8 Auditoria e capacidade
 
 | Tabela | Conteúdo |
 |---|---|

@@ -349,11 +349,31 @@
     }
 
     try {
+      // A sessao fica restrita a esta aba; nenhum token novo e persistido no localStorage.
+      const authStorage = window.sessionStorage;
+      if (!authStorage || typeof authStorage.getItem !== "function" ||
+          typeof authStorage.setItem !== "function" ||
+          typeof authStorage.removeItem !== "function") {
+        throw new Error("sessionStorage indisponivel");
+      }
+
+      // Remove somente a chave padrao antiga do Supabase Auth. Dados fiscais legados
+      // permanecem intactos ate a migracao controlada, com backup e reconciliacao.
+      try {
+        const projectRef = new URL(cfg.supabaseUrl).hostname.split(".")[0];
+        const legacyAuthKey = "sb-" + projectRef + "-auth-token";
+        if (window.localStorage && typeof window.localStorage.removeItem === "function") {
+          window.localStorage.removeItem(legacyAuthKey);
+        }
+      } catch (_) {}
+
       state.client = sdk.createClient(cfg.supabaseUrl, cfg.supabasePublishableKey, {
         auth: {
           persistSession: true,
           autoRefreshToken: true,
-          detectSessionInUrl: false
+          detectSessionInUrl: false,
+          storage: authStorage,
+          storageKey: "fiscal-auth-session-v1"
         }
       });
       state.configured = true;
@@ -441,6 +461,144 @@
     return function () {
       state.listeners = state.listeners.filter(function (x) { return x !== callback; });
     };
+  }
+
+  function fiscalAuthRiscoContexto(opcoes) {
+    if (state.ready !== true || state.configured !== true || !state.client ||
+        state.busy === true || state.validated !== true ||
+        !state.session || !state.user || !state.user.id) {
+      return { error: respostaErroPonte("PGRST301", "Sessao autenticada e validada obrigatoria.", 401) };
+    }
+    const usuario = state.user;
+    try {
+      validarOpcoesCreateNote(opcoes, usuario.id);
+    } catch (e) {
+      return { error: respostaErroPonte(e.codigo || "42501", e.message, e.status || 403) };
+    }
+    const geracao = state.generation;
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return { error: respostaErroPonte("PGRST301", "Contexto autenticado alterado antes da operacao de Risco.", 401) };
+    }
+    if (typeof state.client.schema !== "function") {
+      return { error: respostaErroPonte("PGRST106", "Cliente Supabase nao oferece schema().", 500) };
+    }
+    let clienteFiscal;
+    try { clienteFiscal = state.client.schema("fiscal"); }
+    catch (_) {
+      return { error: respostaErroPonte("PGRST106", "Nao foi possivel selecionar o schema fiscal.", 500) };
+    }
+    if (!clienteFiscal || typeof clienteFiscal.from !== "function" ||
+        typeof clienteFiscal.rpc !== "function") {
+      return { error: respostaErroPonte("PGRST106", "API do schema fiscal indisponivel.", 500) };
+    }
+    return { usuario: usuario, geracao: geracao, clienteFiscal: clienteFiscal };
+  }
+
+  function fiscalAuthRiscoContextoAindaValido(ctx) {
+    return !!ctx && contextoAutenticacaoValido(ctx.usuario.id, ctx.geracao);
+  }
+
+  async function fiscalAuthRiscoListarNotas(opcoes) {
+    const ctx = fiscalAuthRiscoContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal
+        .from("notes")
+        .select("id,mode,trade_date,total_net,status,version,supersedes_id,note_lineage_id")
+        .eq("owner_id", ctx.usuario.id)
+        .order("trade_date", { ascending: true })
+        .limit(5000);
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura das notas; resultado indeterminado.", 503);
+      }
+      return respostaErroPonte("RISCO_NOTES_QUERY_FAILED", "Falha na consulta read-only das notas para o Risco.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura das notas; resultado indeterminado.", 503);
+    }
+    if (resposta && resposta.error) return resposta;
+    if (!resposta || !Array.isArray(resposta.data) || resposta.data.length >= 5000) {
+      return respostaErroPonte("RISCO_NOTES_INDETERMINATE", "A consulta de notas excedeu o limite seguro ou retornou dados ambiguos; nao houve calculo parcial.", 503);
+    }
+    return { data: resposta.data, error: null };
+  }
+
+  async function fiscalAuthRiscoCarregarEstado(opcoes) {
+    const ctx = fiscalAuthRiscoContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal
+        .from("risk_state")
+        .select("state,revision,updated_at")
+        .eq("owner_id", ctx.usuario.id)
+        .limit(2);
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura do estado do Risco.", 503);
+      }
+      return respostaErroPonte("RISCO_STATE_QUERY_FAILED", "Falha na leitura do estado remoto do Risco.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura do estado do Risco.", 503);
+    }
+    if (resposta && resposta.error) return resposta;
+    if (!resposta || !Array.isArray(resposta.data) || resposta.data.length > 1) {
+      return respostaErroPonte("RISCO_STATE_INDETERMINATE", "Resposta ambigua ao ler o estado do Risco.", 503);
+    }
+    if (resposta.data.length === 0) return { data: null, error: null };
+    const row = resposta.data[0];
+    if (!ehObjetoSimples(row) || !ehObjetoSimples(row.state) ||
+        !Number.isSafeInteger(row.revision) || row.revision < 1 ||
+        typeof row.updated_at !== "string" || Number.isNaN(Date.parse(row.updated_at))) {
+      return respostaErroPonte("RISCO_STATE_INVALID", "Estado remoto do Risco possui formato invalido.", 502);
+    }
+    return { data: row, error: null };
+  }
+
+  async function fiscalAuthRiscoSalvarEstado(args, opcoes) {
+    const ctx = fiscalAuthRiscoContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    if (!ehObjetoSimples(args) ||
+        Object.keys(args).sort().join("|") !== "expectedRevision|state" ||
+        !ehObjetoSimples(args.state) ||
+        !Number.isSafeInteger(args.expectedRevision) || args.expectedRevision < 0) {
+      return respostaErroPonte("22023", "Argumentos de gravacao do Risco invalidos.", 400);
+    }
+    let tamanho;
+    try { tamanho = new TextEncoder().encode(JSON.stringify(args.state)).length; }
+    catch (_) { return respostaErroPonte("22023", "Estado do Risco nao pode ser serializado.", 400); }
+    if (tamanho > 5242880) {
+      return respostaErroPonte("22023", "Estado do Risco excede 5 MiB.", 400);
+    }
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal.rpc("save_risk_state_v1", {
+        p_state: args.state,
+        p_expected_revision: args.expectedRevision
+      });
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a gravacao do Risco; resultado indeterminado.", 503);
+      }
+      return respostaErroPonte("RISCO_STATE_SAVE_INDETERMINATE", "A gravacao do Risco nao foi confirmada; recarregue antes de repetir.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a gravacao do Risco; resultado indeterminado.", 503);
+    }
+    if (resposta && resposta.error) return resposta;
+    const rows = Array.isArray(resposta && resposta.data)
+      ? resposta.data
+      : (resposta && resposta.data ? [resposta.data] : []);
+    if (rows.length !== 1 || !ehObjetoSimples(rows[0]) ||
+        !ehObjetoSimples(rows[0].state) ||
+        !Number.isSafeInteger(rows[0].revision) ||
+        rows[0].revision !== args.expectedRevision + 1) {
+      return respostaErroPonte("RISCO_STATE_SAVE_UNCONFIRMED", "O banco nao confirmou uma unica revisao nova do estado do Risco.", 503);
+    }
+    return { data: rows[0], error: null };
   }
 
   /* Ponte restrita para a RPC fiscal.create_note. Nao e chamada pela
@@ -1790,6 +1948,12 @@
     createDayTradeNote: fiscalAuthCreateDayTradeNote,
     createDayTradePdfNote: fiscalAuthCreateDayTradePdfNote,
     registrarPdfDayTrade: fiscalAuthRegistrarPdfDayTrade
+  });
+
+  window.FiscalAuthRisco = Object.freeze({
+    listarNotas: fiscalAuthRiscoListarNotas,
+    carregarEstado: fiscalAuthRiscoCarregarEstado,
+    salvarEstado: fiscalAuthRiscoSalvarEstado
   });
 
   document.addEventListener("DOMContentLoaded", init);

@@ -62,7 +62,22 @@ function documento() {
 
 function harness(opcoes) {
   opcoes = opcoes || {};
+  const sessionStore = new Map();
+  const sessionStorageFake = {
+    getItem: key => sessionStore.has(key) ? sessionStore.get(key) : null,
+    setItem: (key, value) => sessionStore.set(key, String(value)),
+    removeItem: key => sessionStore.delete(key),
+    _store: sessionStore
+  };
+  const localStore = new Map([["sb-example-auth-token", "legacy-auth-token"]]);
+  const localStorageFake = {
+    getItem: key => localStore.has(key) ? localStore.get(key) : null,
+    setItem: (key, value) => localStore.set(key, String(value)),
+    removeItem: key => localStore.delete(key),
+    _store: localStore
+  };
   const estado = {
+    createClientConfig: null,
     session: opcoes.session === undefined
       ? { user: { id: fixture.OWNER_ID, email: "sintetico@example.invalid" } }
       : opcoes.session,
@@ -154,7 +169,10 @@ function harness(opcoes) {
     }
   };
   const sdk = {
-    createClient: function () { return cliente; }
+    createClient: function (url, chave, configuracao) {
+      estado.createClientConfig = { url: url, chave: chave, configuracao: configuracao };
+      return cliente;
+    }
   };
   const doc = documento();
   const contexto = {
@@ -183,6 +201,10 @@ function harness(opcoes) {
     confirm: function () { return true; },
     fetch: function () { throw new Error("fetch real proibido"); },
     location: { reload: function () {} },
+    URL: URL,
+    TextEncoder: TextEncoder,
+    sessionStorage: sessionStorageFake,
+    localStorage: localStorageFake,
     FISCAL_CONFIG: {
       supabaseUrl: "https://example.supabase.co",
       supabasePublishableKey: "sb_publishable_teste_local"
@@ -203,6 +225,9 @@ function harness(opcoes) {
     estado: estado,
     FiscalAuth: contexto.FiscalAuth,
     FiscalAuthV3: contexto.FiscalAuthV3,
+    FiscalAuthRisco: contexto.FiscalAuthRisco,
+    sessionStorage: sessionStorageFake,
+    localStorage: localStorageFake,
     iniciar: async function () {
       await doc.disparar();
       await contexto.FiscalAuth.whenReady();
@@ -858,4 +883,106 @@ test("ponte V3 bloqueia PDF com proveniência incompleta ou já vinculada sem tr
   assert.equal(jaVinculado.error.code, "PROVENIENCIA_JA_VINCULADA");
   assert.equal(vinculado.estado.storageCalls.length, 0);
   assert.equal(vinculado.estado.rpcCalls.length, 0);
+});
+
+test("ponte Risco: sessao Supabase usa sessionStorage e remove chave Auth antiga", async function () {
+  const h = harness();
+  await h.iniciar();
+  const auth = h.estado.createClientConfig.configuracao.auth;
+  assert.equal(auth.persistSession, true);
+  assert.equal(auth.storage, h.sessionStorage);
+  assert.equal(auth.storageKey, "fiscal-auth-session-v1");
+  assert.equal(h.localStorage.getItem("sb-example-auth-token"), null);
+  assert.equal(Object.isFrozen(h.FiscalAuthRisco), true);
+});
+
+test("ponte Risco: consulta notas no schema fiscal, filtrada pelo owner e limitada", async function () {
+  const linhas = [{
+    id: fixture.OWNER_ID,
+    mode: "day_trade_futuros",
+    trade_date: "2026-12-14",
+    total_net: "154.68",
+    status: "lancada",
+    version: 1,
+    supersedes_id: null,
+    note_lineage_id: fixture.OWNER_ID
+  }];
+  const h = harness({ fromHandler: function () {
+    return Promise.resolve({ data: linhas, error: null, status: 200 });
+  }});
+  await h.iniciar();
+  const resposta = await h.FiscalAuthRisco.listarNotas({ expectedUserId: fixture.OWNER_ID });
+  assert.equal(resposta.error, null);
+  assert.deepEqual(resposta.data, linhas);
+  assert.equal(h.estado.fromCalls.length, 1);
+  const chamada = h.estado.fromCalls[0];
+  assert.equal(chamada.schema, "fiscal");
+  assert.equal(chamada.tabela, "notes");
+  assert.equal(chamada.select, "id,mode,trade_date,total_net,status,version,supersedes_id,note_lineage_id");
+  assert.deepEqual(chamada.filtros, [["owner_id", fixture.OWNER_ID]]);
+  assert.equal(chamada.limite, 5000);
+  assert.equal(chamada.ordem.coluna, "trade_date");
+  assert.deepEqual(Object.keys(h.FiscalAuthRisco).sort(), ["carregarEstado", "listarNotas", "salvarEstado"]);
+});
+
+test("ponte Risco: carrega estado somente leitura com owner e revision", async function () {
+  const row = { state: { schema: "fiscal-risco-v1", saldo_caixa: 50, percentual_limite: 5, posicoes: [], movimentos: [], abertura: null, painel_semanal: null, audit: [] }, revision: 3, updated_at: "2026-12-16T12:00:00.000Z" };
+  const h = harness({ fromHandler: function () {
+    return Promise.resolve({ data: [row], error: null, status: 200 });
+  }});
+  await h.iniciar();
+  const resposta = await h.FiscalAuthRisco.carregarEstado({ expectedUserId: fixture.OWNER_ID });
+  assert.equal(resposta.error, null);
+  assert.equal(resposta.data.revision, 3);
+  assert.deepEqual(resposta.data.state, row.state);
+  assert.equal(h.estado.fromCalls[0].schema, "fiscal");
+  assert.equal(h.estado.fromCalls[0].tabela, "risk_state");
+  assert.equal(h.estado.fromCalls[0].limite, 2);
+  assert.deepEqual(h.estado.fromCalls[0].filtros, [["owner_id", fixture.OWNER_ID]]);
+});
+
+test("ponte Risco: grava por RPC CAS com revision esperada", async function () {
+  const state = { schema: "fiscal-risco-v1", saldo_caixa: 50, percentual_limite: 5, posicoes: [], movimentos: [], abertura: null, painel_semanal: null, audit: [] };
+  const h = harness({
+    rpcHandler: function (nome, args) {
+      assert.equal(nome, "save_risk_state_v1");
+      return Promise.resolve({
+        data: [{ state: args.p_state, revision: args.p_expected_revision + 1, updated_at: "2026-12-16T12:00:00.000Z" }],
+        error: null,
+        status: 200
+      });
+    }
+  });
+  await h.iniciar();
+  const resposta = await h.FiscalAuthRisco.salvarEstado(
+    { state: state, expectedRevision: 4 },
+    { expectedUserId: fixture.OWNER_ID }
+  );
+  assert.equal(resposta.error, null);
+  assert.equal(resposta.data.revision, 5);
+  assert.equal(h.estado.rpcCalls.length, 1);
+  assert.equal(h.estado.rpcCalls[0].schema, "fiscal");
+  assert.equal(h.estado.rpcCalls[0].funcao, "save_risk_state_v1");
+  assert.equal(h.estado.rpcCalls[0].args.p_expected_revision, 4);
+  assert.deepEqual(h.estado.rpcCalls[0].args.p_state, state);
+});
+
+test("ponte Risco: owner divergente e logout durante leitura bloqueiam", async function () {
+  const h = harness();
+  await h.iniciar();
+  const bloqueado = await h.FiscalAuthRisco.listarNotas({ expectedUserId: fixture.VALE3_ID });
+  assert.equal(bloqueado.error.code, "42501");
+  assert.equal(h.estado.fromCalls.length, 0);
+
+  let chamada;
+  const pendente = harness({
+    fromHandler: function () {
+      chamada.estado.authCallback("SIGNED_OUT", null);
+      return Promise.resolve({ data: [], error: null, status: 200 });
+    }
+  });
+  await pendente.iniciar();
+  chamada = pendente;
+  const resposta = await pendente.FiscalAuthRisco.listarNotas({ expectedUserId: fixture.OWNER_ID });
+  assert.equal(resposta.error.code, "AUTH_CONTEXT_CHANGED");
 });

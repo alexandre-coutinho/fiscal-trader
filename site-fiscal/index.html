@@ -646,8 +646,9 @@ footer a{color:var(--accent)}
 "use strict";
 /* ============================================================
    Fiscal — Robô Trader Sinais (página estática, JS puro)
-   Dados fiscais somente em localStorage; o login usa Supabase Auth
-   apenas para identificar a conta. Sem sincronização de notas.
+   O cadastro fiscal principal ainda usa localStorage nesta etapa.
+   O painel Risco usa estado/notas do Supabase; Auth usa sessionStorage.
+   A migração integral do cadastro Fiscal é uma etapa separada.
    Trabalha em centavos (inteiros) para evitar erro de ponto
    flutuante; arredondamento meia-unidade para cima na exibição.
    ============================================================ */
@@ -3395,18 +3396,53 @@ function ownerPaginaAtual() {
   } catch (_) { return null; }
 }
 
-function riscoStorageKeyPagina(owner) {
-  if (!owner) return null;
-  return "fiscal-risco-v1:" + owner;
+async function lerRiscoPagina(owner) {
+  if (!owner || owner !== ownerPaginaAtual()) {
+    throw new Error("A sessão autenticada mudou antes da leitura do Risco.");
+  }
+  if (!window.FiscalAuthRisco ||
+      typeof window.FiscalAuthRisco.carregarEstado !== "function") {
+    throw new Error("API remota do Risco indisponível.");
+  }
+  const resposta = await window.FiscalAuthRisco.carregarEstado({ expectedUserId: owner });
+  if (!resposta || resposta.error) {
+    throw new Error(resposta && resposta.error
+      ? resposta.error.message
+      : "Não foi possível ler o estado do Risco no Supabase.");
+  }
+  return resposta.data || null;
 }
 
-function lerRiscoPagina(owner) {
-  const key = riscoStorageKeyPagina(owner);
-  if (!key) return null;
-  let raw;
-  try { raw = localStorage.getItem(key); } catch (_) { throw new Error("localStorage indisponível para ler o Risco."); }
-  if (!raw) return null;
-  try { return JSON.parse(raw); } catch (_) { throw new Error("Os dados de Risco estão corrompidos."); }
+async function gravarRiscoPagina(owner, novo, revisaoEsperada) {
+  if (!owner || owner !== ownerPaginaAtual()) {
+    throw new Error("A sessão autenticada mudou antes da gravação do Risco.");
+  }
+  if (!window.FiscalAuthRisco ||
+      typeof window.FiscalAuthRisco.salvarEstado !== "function") {
+    throw new Error("API remota do Risco indisponível.");
+  }
+  const estadoPadrao = {
+    schema: "fiscal-risco-v1",
+    saldo_caixa: 0,
+    percentual_limite: 5,
+    posicoes: [],
+    movimentos: [],
+    abertura: null,
+    painel_semanal: null,
+    audit: []
+  };
+  const resposta = await window.FiscalAuthRisco.salvarEstado({
+    state: novo === null ? estadoPadrao : novo,
+    expectedRevision: revisaoEsperada
+  }, { expectedUserId: owner });
+  if (!resposta || resposta.error || !resposta.data ||
+      !Number.isSafeInteger(resposta.data.revision) ||
+      resposta.data.revision !== revisaoEsperada + 1) {
+    throw new Error(resposta && resposta.error
+      ? resposta.error.message
+      : "O Supabase não confirmou a nova revisão do Risco.");
+  }
+  return resposta.data.revision;
 }
 
 let sidecarRemotoPagina = null;
@@ -3450,11 +3486,12 @@ async function exportarIntegrado() {
   const owner = ownerPaginaAtual();
   if (!owner) { alert("Entre com sua conta para exportar o backup integrado."); return; }
   try {
-    const risco = lerRiscoPagina(owner);
-    if (!risco) {
-      alert("Risco ausente para este owner. Abra a página de Risco e salve um estado antes de gerar o backup integrado.");
+    const registroRisco = await lerRiscoPagina(owner);
+    if (!registroRisco || !registroRisco.state) {
+      alert("Estado do Risco ainda não existe no Supabase. Abra a página de Risco e conclua a migração ou salve o estado inicial antes de gerar o backup integrado.");
       return;
     }
+    const risco = registroRisco.state;
     movimentosExport();
     validarBackup(state);
     const sidecar = obterSidecarRemoto(owner);
@@ -3484,13 +3521,15 @@ async function exportarIntegrado() {
 }
 
 function portasRestauracaoIntegrada(owner) {
-  const riscoKey = riscoStorageKeyPagina(owner);
   const sidecar = obterSidecarRemoto(owner);
+  let revisaoRiscoAtual = 0;
   return {
     capturar: async function () {
+      const riscoRemoto = await lerRiscoPagina(owner);
+      revisaoRiscoAtual = riscoRemoto ? riscoRemoto.revision : 0;
       return {
         fiscal: JSON.parse(JSON.stringify(state)),
-        risco: lerRiscoPagina(owner),
+        risco: riscoRemoto ? riscoRemoto.state : null,
         remoto: await sidecar.lerSnapshotBruto()
       };
     },
@@ -3500,11 +3539,7 @@ function portasRestauracaoIntegrada(owner) {
       if (!save()) throw new Error("Não foi possível persistir o Fiscal.");
     },
     gravarRisco: async function (novo) {
-      try {
-        localStorage.setItem(riscoKey, JSON.stringify(novo));
-      } catch (e) {
-        throw new Error("Não foi possível persistir o Risco: " + (e && e.message ? e.message : "quota"));
-      }
+      revisaoRiscoAtual = await gravarRiscoPagina(owner, novo, revisaoRiscoAtual);
     },
     gravarRemoto: async function (snapshot, opcoes) {
       return sidecar.substituirSnapshot(snapshot, {
@@ -3517,11 +3552,7 @@ function portasRestauracaoIntegrada(owner) {
       state = anterior.fiscal;
       migrarLinhasFiscais();
       if (!save()) throw new Error("Não foi possível restaurar o Fiscal.");
-      if (anterior.risco === null) {
-        localStorage.removeItem(riscoKey);
-      } else {
-        localStorage.setItem(riscoKey, JSON.stringify(anterior.risco));
-      }
+      revisaoRiscoAtual = await gravarRiscoPagina(owner, anterior.risco, revisaoRiscoAtual);
       try {
         await sidecar.substituirSnapshot(anterior.remoto, {
           estrategia: "substituir", decisaoHumana: true, forcar: true
@@ -3529,8 +3560,7 @@ function portasRestauracaoIntegrada(owner) {
       } catch (e) {
         if (e && (e.codigo === "ENVELOPE_ADULTERADO" || e.codigo === "HASH_INVALIDO")) {
           // O snapshot anterior ja estava corrompido. A gravacao do novo
-          // snapshot falhou antes de alterar o IndexedDB; o sidecar permanece
-          // como estava. Fiscal e Risco ja foram restaurados acima.
+          // snapshot falhou antes de alterar o IndexedDB; Fiscal e Risco ja foram restaurados.
           return;
         }
         throw e;

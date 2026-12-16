@@ -191,7 +191,8 @@ function criarSdk(opcoes) {
       colunas: null,
       payload: null,
       filtros: [],
-      ordem: null
+      ordem: null,
+      limite: null
     };
     const query = {
       select: function (colunas) {
@@ -212,6 +213,10 @@ function criarSdk(opcoes) {
         info.ordem = { coluna: coluna, opcoes: opcoesOrdem };
         return query;
       },
+      limit: function (quantidade) {
+        info.limite = quantidade;
+        return query;
+      },
       single: function () { return executar(true); },
       maybeSingle: function () { return executar(true); },
       then: function (resolve, reject) { return executar(false).then(resolve, reject); }
@@ -226,6 +231,7 @@ function criarSdk(opcoes) {
         payload: info.payload,
         filtros: info.filtros.slice(),
         ordem: info.ordem,
+        limite: info.limite,
         unico: unico
       });
       if (estado.catalogHandler) {
@@ -238,6 +244,7 @@ function criarSdk(opcoes) {
             colunas: info.colunas,
             filtros: info.filtros.slice(),
             ordem: info.ordem,
+            limite: info.limite,
             unico: unico
           }
         ));
@@ -332,6 +339,20 @@ function criarSdk(opcoes) {
 function criarHarness(opcoes) {
   const fake = criarSdk(opcoes || {});
   const documento = criarDocumento();
+  const sessionStore = new Map();
+  const sessionStorageFake = {
+    getItem: key => sessionStore.has(key) ? sessionStore.get(key) : null,
+    setItem: (key, value) => sessionStore.set(key, String(value)),
+    removeItem: key => sessionStore.delete(key),
+    _store: sessionStore
+  };
+  const localStore = new Map([["sb-example-auth-token", "legacy-auth-token"]]);
+  const localStorageFake = {
+    getItem: key => localStore.has(key) ? localStore.get(key) : null,
+    setItem: (key, value) => localStore.set(key, String(value)),
+    removeItem: key => localStore.delete(key),
+    _store: localStore
+  };
   const contexto = {
     FiscalNotaRpc: rpc,
     console: { log: function () {}, warn: function () {}, error: function () {} },
@@ -359,7 +380,11 @@ function criarHarness(opcoes) {
     alert: function () {},
     confirm: function () { return true; },
     fetch: fetchProibido,
-    location: { reload: function () {} }
+    location: { reload: function () {} },
+    URL: URL,
+    TextEncoder: TextEncoder,
+    sessionStorage: sessionStorageFake,
+    localStorage: localStorageFake
   };
   contexto.window = contexto;
   contexto.globalThis = contexto;
@@ -378,6 +403,9 @@ function criarHarness(opcoes) {
     estado: fake.estado,
     FiscalAuth: contexto.FiscalAuth,
     FiscalAuthDayTrade: contexto.FiscalAuthDayTrade,
+    FiscalAuthRisco: contexto.FiscalAuthRisco,
+    sessionStorage: sessionStorageFake,
+    localStorage: localStorageFake,
     elemento: function (id) { return documento.getElementById(id); },
     iniciar: async function () {
       await documento.dispararDomReady();
@@ -527,7 +555,11 @@ test("chamada valida usa somente schema fiscal e create_note", async function ()
   assert.equal(harness.estado.rpcCalls[0].schema, "fiscal");
   assert.equal(harness.estado.rpcCalls[0].funcao, "create_note");
   assert.equal(harness.estado.rpcCalls[0].args, args);
-  assert.equal(harness.estado.createClientConfig.configuracao.auth.persistSession, true);
+  const authConfig = harness.estado.createClientConfig.configuracao.auth;
+  assert.equal(authConfig.persistSession, true);
+  assert.equal(authConfig.storage, harness.sessionStorage);
+  assert.equal(authConfig.storageKey, "fiscal-auth-session-v1");
+  assert.equal(harness.localStorage.getItem("sb-example-auth-token"), null);
 });
 
 test("API publica permanece congelada e sem cliente ou tokens", async function () {

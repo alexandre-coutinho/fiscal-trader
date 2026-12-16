@@ -56,6 +56,7 @@ TABELAS_DO_OPERADOR = {
     "note_irrf_groups",
     "note_documents",
     "custody_transfers",
+    "risk_state",
 }
 
 TABELAS_DE_REFERENCIA = {

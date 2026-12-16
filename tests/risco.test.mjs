@@ -48,6 +48,9 @@ function criarContexto(opcoes) {
   vm.createContext(contexto);
   const code = fs.readFileSync(RISCO_PATH, "utf8");
   vm.runInContext(code, contexto);
+  // Os calculos puros partem de uma resposta remota vazia e valida.
+  // Testes de erro de leitura chamam o validador explicitamente.
+  vm.runInContext("riscoDefinirNotasFiscaisBanco([]);", contexto);
   // expose state
   contexto.riscoState = contexto.riscoState;
   contexto.riscoDadosInvalidos = contexto.riscoDadosInvalidos;
@@ -178,40 +181,13 @@ test("risco: risco agregado incompleto quando falta dados", () => {
   assert.equal(agg.somaRiscosEfetivos, 400);
 });
 
-test("risco: persistência e recuperação", () => {
-  const { contexto, armazenamento } = criarContexto();
-  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 5000);");
-  valor(contexto, "riscoComprar(riscoState, 'PETR4', 'swing_trade', 10, 30, 0);");
-  valor(contexto, "riscoSalvar();");
-  const raw = armazenamento.get("fiscal-risco-v1");
-  assert.ok(raw);
-  // novo contexto carrega
-  const ctx2 = criarContexto({ armazenamentoInicial: raw });
-  valor(ctx2.contexto, "riscoCarregar();");
-  assert.equal(valor(ctx2.contexto, "riscoSaldoDisponivel(riscoState).valor;"), valor(contexto, "riscoSaldoDisponivel(riscoState).valor;"));
-  assert.equal(valor(ctx2.contexto, "riscoState.posicoes.length;"), 1);
-});
-
 test("risco: importação de backup inválido não altera dados", () => {
   const { contexto } = criarContexto();
   valor(contexto, "riscoDefinirSaldoInicial(riscoState, 5000);");
-  valor(contexto, "riscoSalvar();");
   const antes = valor(contexto, "JSON.stringify(riscoState);");
   assert.throws(() => valor(contexto, "riscoImportar({schema:'x'});"));
   const depois = valor(contexto, "JSON.stringify(riscoState);");
   assert.equal(depois, antes);
-});
-
-test("risco: leitura somente leitura do armazenamento fiscal", () => {
-  const code = fs.readFileSync(RISCO_PATH, "utf8");
-  // pode referenciar a chave fiscal para leitura
-  assert.ok(code.includes("fiscal-robosinais-v1"));
-  // não pode escrever ou remover a chave fiscal
-  assert.ok(!code.includes('setItem("fiscal-robosinais-v1"'));
-  assert.ok(!code.includes("setItem('fiscal-robosinais-v1'"));
-  assert.ok(!code.includes('removeItem("fiscal-robosinais-v1"'));
-  assert.ok(!code.includes("removeItem('fiscal-robosinais-v1'"));
-  assert.ok(!code.includes('localStorage.clear()'));
 });
 
 test("risco: apenas swing trade permitido em posicoes", () => {
@@ -336,22 +312,6 @@ test("risco: falha de operacao sem alteracao de estado", () => {
   assert.equal(valor(contexto, "riscoState.posicoes[0].quantidade;"), qAntes);
   assert.equal(valor(contexto, "riscoState.movimentos.length;"), movAntes);
 });
-
-test("risco: persistencia bloqueada quando riscoDadosInvalidos ativo", () => {
-  const { contexto } = criarContexto();
-  valor(contexto, "riscoDadosInvalidos = true;");
-  assert.equal(valor(contexto, "riscoSalvar();"), false);
-});
-
-test("risco: importacao valida limpa bloqueio", () => {
-  const { contexto } = criarContexto({ armazenamentoInicial: "{invalid json" });
-  valor(contexto, "riscoCarregar();");
-  assert.equal(valor(contexto, "riscoDadosInvalidos;"), true);
-  const backup = JSON.stringify({schema:"fiscal-risco-v1",saldo_disponivel:5000,posicoes:[],movimentos:[]});
-  valor(contexto, "riscoImportar(JSON.parse('" + backup.replace(/'/g,"\\'") + "'));");
-  assert.equal(valor(contexto, "riscoDadosInvalidos;"), false);
-});
-
 
 test("risco: riscoValorMercadoPosicao retorna estrutura conhecido", () => {
   const { contexto } = criarContexto();
@@ -484,7 +444,6 @@ test("risco: posicao encerrada nao entra nos calculos", () => {
 test("risco: rejeicao de backup com day trade", () => {
   const { contexto } = criarContexto();
   valor(contexto, "riscoDefinirSaldoInicial(riscoState, 5000);");
-  valor(contexto, "riscoSalvar();");
   const backup = {schema:"fiscal-risco-v1",saldo_caixa:5000,percentual_limite:5,posicoes:[{id:"x",ativo:"A",modalidade:"day_trade",quantidade:10,preco_medio:30,cotacao:32,horario_cotacao:new Date().toISOString(),stop:28,custo_total:0}],movimentos:[]};
   assert.throws(() => valor(contexto, "riscoImportar(" + JSON.stringify(backup) + ");"));
 });
@@ -492,7 +451,6 @@ test("risco: rejeicao de backup com day trade", () => {
 test("risco: rejeicao de backup com quantidade zero", () => {
   const { contexto } = criarContexto();
   valor(contexto, "riscoDefinirSaldoInicial(riscoState, 5000);");
-  valor(contexto, "riscoSalvar();");
   const backup = {schema:"fiscal-risco-v1",saldo_caixa:5000,percentual_limite:5,posicoes:[{id:"x",ativo:"A",modalidade:"swing_trade",quantidade:0,preco_medio:30,cotacao:32,horario_cotacao:new Date().toISOString(),stop:28,custo_total:0}],movimentos:[]};
   assert.throws(() => valor(contexto, "riscoImportar(" + JSON.stringify(backup) + ");"));
 });
@@ -557,46 +515,9 @@ test("risco: definir saldo inicial valida numero", () => {
 test("risco: preservacao do saldo anterior apos entrada invalida", () => {
   const { contexto } = criarContexto();
   valor(contexto, "riscoDefinirSaldoInicial(riscoState, 100);");
-  valor(contexto, "riscoSalvar();");
   try { valor(contexto, "riscoDefinirSaldoInicial(riscoState, NaN);"); } catch (e) {}
   assert.equal(valor(contexto, "riscoState.saldo_caixa;"), 100);
 });
-test("risco: persistencia do saldo inicial", () => {
-  const { contexto, armazenamento } = criarContexto();
-  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
-  valor(contexto, "riscoSalvar();");
-  const raw = armazenamento.get("fiscal-risco-v1");
-  const parsed = JSON.parse(raw);
-  assert.equal(parsed.saldo_caixa, 2000.16);
-});
-test("risco: recuperacao do saldo apos recarregar", () => {
-  const { contexto } = criarContexto({ armazenamentoInicial: JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa:2000.16, percentual_limite:5, posicoes:[], movimentos:[], abertura:null, audit:[] }) });
-  valor(contexto, "riscoCarregar();");
-  valor(contexto, "window.riscoState = riscoState;");
-  const sd = valor(contexto, "riscoSaldoDisponivel(riscoState);");
-  assert.equal(sd.valor, 2000.16);
-});
-test("risco: falha de persistencia faz rollback", () => {
-  const { contexto, estadoArmazenamento } = criarContexto({ falharPersistencia: true });
-  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 100);");
-  estadoArmazenamento.falhar = true;
-  let lancou = false;
-  try { valor(contexto, "if (!riscoSalvar()) throw new Error('falha');"); } catch (e) { lancou = true; }
-  assert.ok(lancou);
-});
-test("risco: preservacao de resultado day trade ao alterar saldo", () => {
-  const arm = JSON.stringify({ schema:"fiscal-site-v1", notas:[{ modo:"day_trade_futuros", data_pregao:"2026-12-03", total_liquido: 10000 }] });
-  const risco = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: 100, percentual_limite:5, posicoes:[], movimentos:[], abertura:null, audit:[] });
-  const { contexto } = criarContexto({ armazenamentoInicial: risco });
-  contexto.localStorage.setItem("fiscal-robosinais-v1", arm);
-  valor(contexto, "riscoCarregar();");
-  valor(contexto, "window.riscoState = riscoState;");
-  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
-  const sd = valor(contexto, "riscoSaldoDisponivel(riscoState);");
-  assert.equal(sd.valor, 2100.16);
-});
-
-
 test("risco: parse aceita 2000", () => {
   const { contexto } = criarContexto();
   assert.equal(valor(contexto, "riscoParseValorMonetario('2000');"), 2000);
@@ -639,55 +560,6 @@ test("risco: parse 2.000,16 exato", () => {
 });
 
 
-test("risco: recuperacao legado saldo null arrays vazios", () => {
-  const legacy = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: null, percentual_limite: 7, posicoes:[], movimentos:[], abertura:null, audit:[] });
-  const { contexto } = criarContexto({ armazenamentoInicial: legacy });
-  valor(contexto, "riscoCarregar();");
-  assert.equal(valor(contexto, "riscoDadosInvalidos;"), false);
-  assert.equal(valor(contexto, "riscoSaldoInicialPendente;"), true);
-  assert.equal(valor(contexto, "riscoState.saldo_caixa;"), 0);
-  assert.equal(valor(contexto, "riscoState.percentual_limite;"), 7);
-});
-test("risco: bloqueio permanece com posicoes no legado", () => {
-  const legacy = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: null, percentual_limite: 7, posicoes:[{id:"1"}], movimentos:[], abertura:null, audit:[] });
-  const { contexto } = criarContexto({ armazenamentoInicial: legacy });
-  valor(contexto, "riscoCarregar();");
-  assert.equal(valor(contexto, "riscoDadosInvalidos;"), true);
-});
-test("risco: bloqueio permanece com movimentos no legado", () => {
-  const legacy = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: null, percentual_limite: 7, posicoes:[], movimentos:[{id:"1"}], abertura:null, audit:[] });
-  const { contexto } = criarContexto({ armazenamentoInicial: legacy });
-  valor(contexto, "riscoCarregar();");
-  assert.equal(valor(contexto, "riscoDadosInvalidos;"), true);
-});
-test("risco: schema incorreto nao recuperado", () => {
-  const legacy = JSON.stringify({ schema:"outro", saldo_caixa: null, percentual_limite: 7, posicoes:[], movimentos:[], abertura:null, audit:[] });
-  const { contexto } = criarContexto({ armazenamentoInicial: legacy });
-  valor(contexto, "riscoCarregar();");
-  assert.equal(valor(contexto, "riscoDadosInvalidos;"), true);
-});
-test("risco: cadastro apos recuperacao persiste", () => {
-  const legacy = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: null, percentual_limite: 7, posicoes:[], movimentos:[], abertura:null, audit:[] });
-  const { contexto, armazenamento } = criarContexto({ armazenamentoInicial: legacy });
-  valor(contexto, "riscoCarregar();");
-  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
-  valor(contexto, "riscoSalvar();");
-  const raw = armazenamento.get("fiscal-risco-v1");
-  assert.equal(JSON.parse(raw).saldo_caixa, 2000.16);
-  assert.equal(valor(contexto, "riscoSaldoInicialPendente;"), false);
-});
-test("risco: recuperacao preserva resultado fiscal unico", () => {
-  const legacy = JSON.stringify({ schema:"fiscal-risco-v1", saldo_caixa: null, percentual_limite: 7, posicoes:[], movimentos:[], abertura:null, audit:[] });
-  const risco = legacy;
-  const { contexto } = criarContexto({ armazenamentoInicial: risco });
-  contexto.localStorage.setItem("fiscal-robosinais-v1", JSON.stringify({ schema:"fiscal-site-v1", notas:[{ modo:"day_trade_futuros", data_pregao:"2026-12-03", total_liquido: 7821 }] }));
-  valor(contexto, "riscoCarregar();");
-  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
-  const sd = valor(contexto, "riscoSaldoDisponivel(riscoState);");
-  assert.equal(sd.valor, 2078.37);
-});
-
-
 test("risco: semanas ISO e virada do ano", () => {
   const { contexto } = criarContexto();
   assert.equal(valor(contexto, 'riscoSemanaIsoDaData("2026-12-03");'), "2026-W49");
@@ -702,125 +574,137 @@ test("risco: semanas ISO e virada do ano", () => {
   );
 });
 
-test("risco: demonstrativo semanal reconcilia notas Day Trade e taxa manual", () => {
+
+test("risco remoto: estado exportado e reaplicado preserva capital, posições e movimentos", () => {
   const { contexto } = criarContexto();
-  contexto.localStorage.setItem("fiscal-robosinais-v1", JSON.stringify({
-    schema: "fiscal-site-v1",
-    notas: [
-      { modo: "day_trade_futuros", data_pregao: "2026-12-03", total_liquido: 7821 },
-      { modo: "day_trade_futuros", data_pregao: "2026-12-10", total_liquido: 1996 },
-      { modo: "day_trade_futuros", data_pregao: "2026-12-16", total_liquido: -7666 }
-    ]
-  }));
-  valor(contexto, 'riscoDefinirPainelSemanal(riscoState, 2000.16, "2026-W49");');
-  valor(contexto, 'riscoRegistrarTaxa(riscoState, 16.45, "2026-W50");');
-  const fiscal = valor(contexto, "riscoLerDadosFiscais();");
-  const painel = valor(contexto, "riscoCalcularPainelSemanal(riscoState, riscoLerDadosFiscais());");
-  assert.equal(fiscal.semanas_centavos["2026-W49"], 7821);
-  assert.equal(fiscal.semanas_centavos["2026-W50"], 1996);
-  assert.equal(fiscal.semanas_centavos["2026-W51"], -7666);
-  assert.equal(painel.ok, true);
-  assert.deepEqual(Array.from(painel.semanas, x => x.chave), [
-    "2026-W49", "2026-W50", "2026-W51", "2026-W52", "2026-W53"
-  ]);
-  assert.deepEqual(Array.from(painel.semanas, x => x.saldo_centavos), [
-    207837, 208188, 200522, 200522, 200522
-  ]);
-  assert.equal(painel.geral.inicial_centavos, 200016);
-  assert.equal(painel.geral.resultado_centavos, 2151);
-  assert.equal(painel.geral.retirada_centavos, 0);
-  assert.equal(painel.geral.taxa_centavos, 1645);
-  assert.equal(painel.geral.saldo_centavos, 200522);
-  assert.ok(Math.abs(painel.geral.alcancado_percentual - 0.252) < 0.001);
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 5000);");
+  valor(contexto, "riscoComprar(riscoState, 'PETR4', 'swing_trade', 10, 30, 0);");
+  valor(contexto, 'riscoRetirar(riscoState, 20, "2026-W51");');
+  const snapshot = valor(contexto, "riscoExportarEstado();");
+  const serializado = JSON.stringify(snapshot);
+  valor(contexto, "riscoAplicarEstadoRemoto(JSON.parse(" + JSON.stringify(serializado) + "));");
+  assert.equal(valor(contexto, "riscoState.saldo_caixa;"), 4680);
+  assert.equal(valor(contexto, "riscoState.posicoes.length;"), 1);
+  assert.equal(valor(contexto, "riscoState.movimentos.length;"), 2);
+  assert.equal(valor(contexto, 'riscoState.movimentos[1].semana;'), "2026-W51");
 });
 
-test("risco: movimentos de caixa sem ativo/modalidade sobrevivem ao reload e backup", () => {
-  const { contexto, armazenamento } = criarContexto();
-  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 1000);");
-  valor(contexto, 'riscoDepositar(riscoState, 200, "2026-W49");');
-  valor(contexto, 'riscoRetirar(riscoState, 20, "2026-W49");');
-  valor(contexto, 'riscoRegistrarTaxa(riscoState, 5, "2026-W49");');
-  assert.equal(valor(contexto, "riscoState.movimentos.length;"), 3);
-  assert.equal(valor(contexto, "riscoState.movimentos[1].ativo;"), null);
-  assert.equal(valor(contexto, "riscoState.movimentos[1].modalidade;"), null);
-  assert.equal(valor(contexto, "riscoSalvar();"), true);
-  const raw = armazenamento.get("fiscal-risco-v1");
-  const novo = criarContexto({ armazenamentoInicial: raw });
-  valor(novo.contexto, "riscoCarregar();");
-  assert.equal(valor(novo.contexto, "riscoDadosInvalidos;"), false);
-  assert.equal(valor(novo.contexto, "riscoState.movimentos.length;"), 3);
-  assert.equal(valor(novo.contexto, 'riscoState.movimentos[2].tipo;'), "taxa");
-  assert.equal(valor(novo.contexto, 'riscoState.movimentos[2].semana;'), "2026-W49");
-  assert.equal(valor(novo.contexto, "riscoState.painel_semanal;"), null);
+test("risco remoto: backup inválido não altera estado em memória", () => {
+  const { contexto } = criarContexto();
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 1234.56);");
+  const antes = valor(contexto, "JSON.stringify(riscoExportarEstado());");
+  assert.throws(() => valor(contexto, "riscoImportar({schema:'fiscal-risco-v1',saldo_caixa:-1,percentual_limite:5,posicoes:[],movimentos:[]});"));
+  assert.equal(valor(contexto, "JSON.stringify(riscoExportarEstado());"), antes);
 });
 
-test("risco: demonstrativo lê somente a chave Fiscal do usuário autenticado", () => {
+test("risco remoto: backup válido é normalizado antes de persistência externa", () => {
   const { contexto } = criarContexto();
-  contexto.FiscalAuth = { getUserId() { return "usuario-a"; } };
-  contexto.localStorage.setItem("fiscal-robosinais-v1", JSON.stringify({
-    schema: "fiscal-site-v1",
-    notas: [{ modo: "day_trade_futuros", data_pregao: "2026-12-03", total_liquido: 999999 }]
-  }));
-  contexto.localStorage.setItem("fiscal-robosinais-v1:usuario-a", JSON.stringify({
-    schema: "fiscal-site-v1",
-    notas: [{ modo: "day_trade_futuros", data_pregao: "2026-12-03", total_liquido: 250 }]
-  }));
-  const fiscal = valor(contexto, "riscoLerDadosFiscais();");
-  assert.equal(fiscal.resultado, 2.5);
-  assert.equal(fiscal.semanas_centavos["2026-W49"], 250);
+  const backup = {
+    schema: "fiscal-risco-v1",
+    saldo_caixa: 2000.16,
+    percentual_limite: 7,
+    posicoes: [],
+    movimentos: [],
+    abertura: null,
+    painel_semanal: { saldo_inicial_centavos: 200016, semana_inicial: "2026-W49", semana_visualizacao: "2026-W51" },
+    audit: []
+  };
+  valor(contexto, "riscoImportar(" + JSON.stringify(backup) + ");");
+  const estado = valor(contexto, "riscoExportarEstado();");
+  assert.equal(estado.saldo_caixa, 2000.16);
+  assert.equal(estado.percentual_limite, 7);
+  assert.equal(estado.painel_semanal.semana_visualizacao, "2026-W51");
+  assert.equal(valor(contexto, "riscoDadosInvalidos;"), false);
 });
 
-test("risco: painel semanal rejeita semana anterior à base e backup preserva configuração", () => {
-  const { contexto } = criarContexto();
-  valor(contexto, 'riscoDefinirPainelSemanal(riscoState, 2000.16, "2026-W49");');
-  assert.throws(() => valor(contexto, 'riscoDefinirSemanaVisualizacao(riscoState, "2026-W48");'));
-  valor(contexto, 'riscoDefinirSemanaVisualizacao(riscoState, "2026-W51");');
-  valor(contexto, "riscoSalvar();");
-  const raw = JSON.parse(contexto.localStorage.getItem("fiscal-risco-v1"));
-  const normalizado = valor(contexto, "riscoValidarBackup(" + JSON.stringify(raw) + ");");
-  assert.equal(normalizado.painel_semanal.saldo_inicial_centavos, 200016);
-  assert.equal(normalizado.painel_semanal.semana_inicial, "2026-W49");
-  assert.equal(normalizado.painel_semanal.semana_visualizacao, "2026-W51");
+test("risco remoto: módulo não consulta nem grava localStorage ou dados fiscais locais", () => {
+  const code = fs.readFileSync(RISCO_PATH, "utf8");
+  assert.doesNotMatch(code, /localStorage|fiscal-robosinais-v1|FISCAL_LS_KEY/);
+  assert.doesNotMatch(code, /function riscoSalvar|function riscoCarregar/);
 });
 
-
-test("risco: demonstrativo semanal soma Total liquido de Day Trade e A Vista pelo sinal D/C", () => {
+test("risco remoto: reconcilia notas vigentes e calcula CW51 em centavos", () => {
   const { contexto } = criarContexto();
-  contexto.localStorage.setItem("fiscal-robosinais-v1", JSON.stringify({
-    schema: "fiscal-site-v1",
-    notas: [
-      { modo: "day_trade_futuros", data_pregao: "2026-12-03", total_liquido: 7821 },
-      { modo: "acoes_a_vista", data_pregao: "2026-12-03", total_liquido: -30000 },
-      { modo: "acoes_a_vista", data_pregao: "2026-12-04", total_liquido: 32000 },
-      { modo: "day_trade_futuros", data_pregao: "2026-12-10", total_liquido: 1996 },
-      { modo: "acoes_a_vista", data_pregao: "2026-12-10", total_liquido: -15000 },
-      { modo: "day_trade_futuros", data_pregao: "2026-12-16", total_liquido: -7666 },
-      { modo: "modo_nao_incluido", data_pregao: "2026-12-16", total_liquido: 999999 }
-    ]
-  }));
+  const linhas = [
+    { id: "nota-a", note_lineage_id: "nota-a", version: 1, supersedes_id: null, status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-14", total_net: "154.68" },
+    { id: "nota-b", note_lineage_id: "nota-b", version: 1, supersedes_id: null, status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-15", total_net: "-231.34" }
+  ];
+  const resultado = valor(contexto, "riscoDefinirNotasFiscaisBanco(" + JSON.stringify(linhas) + ");");
+  assert.equal(resultado.ok, true);
+  assert.equal(resultado.quantidade_day_trade, 2);
+  assert.equal(resultado.semanas_day_trade_centavos["2026-W51"], -7666);
+  assert.equal(resultado.semanas_centavos["2026-W51"], -7666);
+  assert.equal(resultado.resultado_day_trade, -76.66);
+});
 
-  const fiscal = valor(contexto, "riscoLerDadosFiscais();");
-  assert.equal(fiscal.resultado_day_trade, 21.51);
-  assert.equal(fiscal.resultado_swing_trade, -130);
-  assert.equal(fiscal.resultado_total, -108.49);
-  assert.equal(fiscal.quantidade_day_trade, 3);
-  assert.equal(fiscal.quantidade_swing_trade, 3);
-  assert.equal(fiscal.quantidade_total, 6);
-  assert.equal(fiscal.semanas_day_trade_centavos["2026-W49"], 7821);
-  assert.equal(fiscal.semanas_swing_trade_centavos["2026-W49"], 2000);
+test("risco remoto: Day Trade e Ações à Vista mantêm seus sinais e somam no semanal", () => {
+  const { contexto } = criarContexto();
+  const linhas = [
+    { id: "dt-1", note_lineage_id: "dt-1", version: 1, supersedes_id: null, status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-03", total_net: "78.21" },
+    { id: "avista-1", note_lineage_id: "avista-1", version: 1, supersedes_id: null, status: "lancada", mode: "acoes_a_vista", trade_date: "2026-12-03", total_net: "-300.00" },
+    { id: "avista-2", note_lineage_id: "avista-2", version: 1, supersedes_id: null, status: "lancada", mode: "acoes_a_vista", trade_date: "2026-12-04", total_net: "320.00" }
+  ];
+  const fiscal = valor(contexto, "riscoDefinirNotasFiscaisBanco(" + JSON.stringify(linhas) + ");");
+  assert.equal(fiscal.resultado_day_trade, 78.21);
+  assert.equal(fiscal.resultado_swing_trade, 20);
+  assert.equal(fiscal.resultado_total, 98.21);
   assert.equal(fiscal.semanas_centavos["2026-W49"], 9821);
-  assert.equal(fiscal.semanas_centavos["2026-W50"], -13004);
-  assert.equal(fiscal.semanas_centavos["2026-W51"], -7666);
+});
 
-  valor(contexto, 'riscoDefinirPainelSemanal(riscoState, 2000.16, "2026-W49");');
-  const painel = valor(contexto, "riscoCalcularPainelSemanal(riscoState, riscoLerDadosFiscais());");
-  assert.equal(painel.ok, true);
-  assert.deepEqual(Array.from(painel.semanas, w => w.resultado_centavos), [9821, -13004, -7666, 0, 0]);
-  assert.deepEqual(Array.from(painel.semanas, w => w.resultado_day_trade_centavos), [7821, 1996, -7666, 0, 0]);
-  assert.deepEqual(Array.from(painel.semanas, w => w.resultado_swing_trade_centavos), [2000, -15000, 0, 0, 0]);
-  assert.equal(painel.geral.resultado_centavos, -10849);
+test("risco remoto: cadeia de substituição conta somente a última versão", () => {
+  const { contexto } = criarContexto();
+  const linhas = [
+    { id: "raiz", note_lineage_id: "raiz", version: 1, supersedes_id: null, status: "substituida", mode: "day_trade_futuros", trade_date: "2026-12-14", total_net: "999.99" },
+    { id: "correcao", note_lineage_id: "raiz", version: 2, supersedes_id: "raiz", status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-14", total_net: "154.68" }
+  ];
+  const fiscal = valor(contexto, "riscoDefinirNotasFiscaisBanco(" + JSON.stringify(linhas) + ");");
+  assert.equal(fiscal.ok, true);
+  assert.equal(fiscal.quantidade_day_trade, 1);
+  assert.equal(fiscal.resultado_day_trade, 154.68);
+});
 
-  // O motor de risco legado continua consumindo somente Day Trade/Futuros;
-  // Swing Trade e somado apenas no demonstrativo semanal.
-  assert.equal(valor(contexto, "riscoSaldoDisponivel(riscoState).valor;"), 21.51);
+test("risco remoto: linhagem inconsistente falha fechada sem cálculo parcial", () => {
+  const { contexto } = criarContexto();
+  const linhas = [
+    { id: "raiz", note_lineage_id: "raiz", version: 1, supersedes_id: null, status: "substituida", mode: "day_trade_futuros", trade_date: "2026-12-14", total_net: "999.99" },
+    { id: "correcao", note_lineage_id: "raiz", version: 2, supersedes_id: "ausente", status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-14", total_net: "154.68" }
+  ];
+  const fiscal = valor(contexto, "riscoDefinirNotasFiscaisBanco(" + JSON.stringify(linhas) + ");");
+  assert.equal(fiscal.ok, false);
+  assert.equal(fiscal.completo, false);
+  assert.equal(fiscal.resultado_total, 0);
+  assert.match(fiscal.erro, /cadeia|substitui/i);
+});
+
+test("risco remoto: resposta ausente ou duplicada não vira zero confiável", () => {
+  const { contexto } = criarContexto();
+  const ausente = valor(contexto, "riscoDefinirNotasFiscaisBanco(null);");
+  assert.equal(ausente.ok, false);
+  assert.equal(ausente.completo, false);
+  const duplicada = [
+    { id: "nota-a", note_lineage_id: "nota-a", version: 1, supersedes_id: null, status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-14", total_net: "10.00" },
+    { id: "nota-a", note_lineage_id: "nota-a", version: 1, supersedes_id: null, status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-14", total_net: "10.00" }
+  ];
+  const bloqueada = valor(contexto, "riscoDefinirNotasFiscaisBanco(" + JSON.stringify(duplicada) + ");");
+  assert.equal(bloqueada.ok, false);
+  assert.equal(bloqueada.resultado_total, 0);
+});
+
+test("risco remoto: total_net é convertido em centavos sem perda de sinal", () => {
+  const { contexto } = criarContexto();
+  assert.equal(valor(contexto, 'riscoTotalLiquidoCentavos("154.68");'), 15468);
+  assert.equal(valor(contexto, 'riscoTotalLiquidoCentavos("-231.34");'), -23134);
+  assert.throws(() => valor(contexto, 'riscoTotalLiquidoCentavos("1.234");'));
+  assert.throws(() => valor(contexto, 'riscoTotalLiquidoCentavos("1e3");'));
+});
+
+test("risco remoto: alterar saldo de caixa não apaga nem altera resultado remoto das notas", () => {
+  const { contexto } = criarContexto();
+  const linhas = [
+    { id: "dt-a", note_lineage_id: "dt-a", version: 1, supersedes_id: null, status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-03", total_net: "100.00" }
+  ];
+  valor(contexto, "riscoDefinirNotasFiscaisBanco(" + JSON.stringify(linhas) + ");");
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
+  assert.equal(valor(contexto, "riscoSaldoDisponivel(riscoState).valor;"), 2100.16);
+  assert.equal(valor(contexto, "riscoLerDadosFiscais().resultado_day_trade;"), 100);
 });

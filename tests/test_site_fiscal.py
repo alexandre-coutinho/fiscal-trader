@@ -214,10 +214,15 @@ def test_backup_integrado_e_dry_run_somente_leitura() -> None:
     assert "function importarIntegrado" in html
     assert "function executarDryRunUI" in html
     assert "fiscal-remoto-v1:" in html
-    assert "Risco ausente para este owner" in html
-    assert 'if (!save()) throw new Error("Não foi possível restaurar o Fiscal.")' in html
-    assert "localStorage.removeItem(riscoKey)" in html
-    assert "localStorage.setItem(riscoKey, JSON.stringify(anterior.risco))" in html
+    assert "Estado do Risco ainda não existe no Supabase" in html
+    assert "async function lerRiscoPagina(owner)" in html
+    assert "async function gravarRiscoPagina(owner, novo, revisaoEsperada)" in html
+    assert "window.FiscalAuthRisco.carregarEstado" in html
+    assert "window.FiscalAuthRisco.salvarEstado" in html
+    assert "revisaoRiscoAtual" in html
+    assert "if (!save()) throw new Error(\"Não foi possível restaurar o Fiscal.\")" in html
+    assert "localStorage.removeItem(riscoKey)" not in html
+    assert "localStorage.setItem(riscoKey" not in html
 
     sidecar = _texto(SITE / "fiscal-remoto.js")
     assert "fiscal-remoto-v1" in sidecar
@@ -383,6 +388,8 @@ def test_auth_preserva_validacao_da_sessao_e_logout() -> None:
     assert "auth.getSession()" in auth
     assert "auth.getUser()" in auth
     assert "persistSession: true" in auth
+    assert "storage: authStorage" in auth
+    assert 'storageKey: "fiscal-auth-session-v1"' in auth
     assert "await state.client.auth.signOut()" in auth
     assert 'scope: "local"' in auth
     assert "setAppVisible(false)" in auth
@@ -401,9 +408,23 @@ def test_persistencia_risco_expoe_aviso_e_retry() -> None:
     html = _texto(SITE / "risco.html")
     assert 'id="persistenciaStatusRisco"' in html
     assert 'id="btnTentarSalvarRisco"' in html
-    assert "salvarRisco()" in html
-    assert "const ok = Risco.riscoSalvar();" in html
+    assert "async function salvarRisco()" in html
+    assert "window.FiscalAuthRisco.salvarEstado" in html
+    assert "const revisaoEsperada = riscoRevision" in html
     assert "riscoTentarSalvarPendente" in html
+    assert "riscoCarregar()" not in html
+    assert "localStorage.setItem" not in html
+    assert "fiscal-robosinais-v1" not in html
+    assert "const ownerDaGravacao = riscoOwnerAtivo" in html
+    assert "{ expectedUserId: ownerDaGravacao }" in html
+    assert "riscoOwnerAtivo !== ownerDaGravacao" in html
+    assert "function limparRiscoMemoria()" in html
+    assert "riscoAplicarEstadoRemoto(null)" in html
+    assert "riscoDefinirNotasFiscaisBanco(null)" in html
+    assert "riscoGeracaoBoot++;" in html
+    assert "globalSemVinculo" in html
+    assert "fiscal-risco-copias-legadas-v1" in html
+    assert "pacoteLegadoConferido" in html
 
 
 @pytest.mark.skipif(
