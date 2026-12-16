@@ -75,7 +75,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
   </div>
   <div class="card">
     <h2>Demonstrativo semanal do capital</h2>
-    <p class="muted">Resultado bruto = soma do total líquido das notas Day Trade na semana ISO. Retiradas, taxas e depósitos são lançamentos manuais do Risco. O saldo inicial desta tabela é uma base própria do demonstrativo e não altera o saldo de caixa da corretora.</p>
+    <p class="muted">Resultado semanal = soma do Total líquido assinado das notas Day Trade/Futuros e Ações à Vista (compras e vendas), agrupada pela data do pregão. Retiradas, taxas e depósitos são lançamentos manuais do Risco. O saldo inicial desta tabela é uma base própria do demonstrativo e não altera o saldo de caixa da corretora.</p>
     <div class="grid weekly-setup">
       <label>Saldo inicial do demonstrativo (R$)
         <input id="semSaldoInicial" type="text" inputmode="decimal" placeholder="Ex.: 2.000,16">
@@ -380,7 +380,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       const futuroSemMovimento = w.chave > atual &&
         w.resultado_centavos === 0 && w.retirada_centavos === 0 &&
         w.taxa_centavos === 0 && w.deposito_centavos === 0;
-      if (futuroSemMovimento && ["resultado","retirada","taxa","deposito"].includes(tipo)) return "<td>—</td>";
+      if (futuroSemMovimento && ["resultado","resultado_day_trade","resultado_swing_trade","retirada","taxa","deposito"].includes(tipo)) return "<td>—</td>";
       const valor = fn(w);
       return "<td" + (valor < 0 ? " class='negative'" : "") + ">" + formatarCentavos(valor) + "</td>";
     }).join("");
@@ -392,7 +392,9 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     };
     const linhas = [
       linha("Inicial", "inicial", w => w.inicial_centavos, geral.inicial_centavos),
-      linha("Resultado bruto", "resultado", w => w.resultado_centavos, geral.resultado_centavos),
+      linha("Resultado Day Trade/Futuros", "resultado_day_trade", w => w.resultado_day_trade_centavos, geral.resultado_day_trade_centavos),
+      linha("Resultado Swing Trade (Ações à Vista)", "resultado_swing_trade", w => w.resultado_swing_trade_centavos, geral.resultado_swing_trade_centavos),
+      linha("Resultado total consolidado", "resultado", w => w.resultado_centavos, geral.resultado_centavos),
       linha("Retirada", "retirada", w => w.retirada_centavos, geral.retirada_centavos),
       linha("Taxas", "taxa", w => w.taxa_centavos, geral.taxa_centavos),
       linha("Depósito / aporte", "deposito", w => w.deposito_centavos, geral.deposito_centavos),

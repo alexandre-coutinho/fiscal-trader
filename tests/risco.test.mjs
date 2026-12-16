@@ -782,3 +782,45 @@ test("risco: painel semanal rejeita semana anterior à base e backup preserva co
   assert.equal(normalizado.painel_semanal.semana_inicial, "2026-W49");
   assert.equal(normalizado.painel_semanal.semana_visualizacao, "2026-W51");
 });
+
+
+test("risco: demonstrativo semanal soma Total liquido de Day Trade e A Vista pelo sinal D/C", () => {
+  const { contexto } = criarContexto();
+  contexto.localStorage.setItem("fiscal-robosinais-v1", JSON.stringify({
+    schema: "fiscal-site-v1",
+    notas: [
+      { modo: "day_trade_futuros", data_pregao: "2026-12-03", total_liquido: 7821 },
+      { modo: "acoes_a_vista", data_pregao: "2026-12-03", total_liquido: -30000 },
+      { modo: "acoes_a_vista", data_pregao: "2026-12-04", total_liquido: 32000 },
+      { modo: "day_trade_futuros", data_pregao: "2026-12-10", total_liquido: 1996 },
+      { modo: "acoes_a_vista", data_pregao: "2026-12-10", total_liquido: -15000 },
+      { modo: "day_trade_futuros", data_pregao: "2026-12-16", total_liquido: -7666 },
+      { modo: "modo_nao_incluido", data_pregao: "2026-12-16", total_liquido: 999999 }
+    ]
+  }));
+
+  const fiscal = valor(contexto, "riscoLerDadosFiscais();");
+  assert.equal(fiscal.resultado_day_trade, 21.51);
+  assert.equal(fiscal.resultado_swing_trade, -130);
+  assert.equal(fiscal.resultado_total, -108.49);
+  assert.equal(fiscal.quantidade_day_trade, 3);
+  assert.equal(fiscal.quantidade_swing_trade, 3);
+  assert.equal(fiscal.quantidade_total, 6);
+  assert.equal(fiscal.semanas_day_trade_centavos["2026-W49"], 7821);
+  assert.equal(fiscal.semanas_swing_trade_centavos["2026-W49"], 2000);
+  assert.equal(fiscal.semanas_centavos["2026-W49"], 9821);
+  assert.equal(fiscal.semanas_centavos["2026-W50"], -13004);
+  assert.equal(fiscal.semanas_centavos["2026-W51"], -7666);
+
+  valor(contexto, 'riscoDefinirPainelSemanal(riscoState, 2000.16, "2026-W49");');
+  const painel = valor(contexto, "riscoCalcularPainelSemanal(riscoState, riscoLerDadosFiscais());");
+  assert.equal(painel.ok, true);
+  assert.deepEqual(Array.from(painel.semanas, w => w.resultado_centavos), [9821, -13004, -7666, 0, 0]);
+  assert.deepEqual(Array.from(painel.semanas, w => w.resultado_day_trade_centavos), [7821, 1996, -7666, 0, 0]);
+  assert.deepEqual(Array.from(painel.semanas, w => w.resultado_swing_trade_centavos), [2000, -15000, 0, 0, 0]);
+  assert.equal(painel.geral.resultado_centavos, -10849);
+
+  // O motor de risco legado continua consumindo somente Day Trade/Futuros;
+  // Swing Trade e somado apenas no demonstrativo semanal.
+  assert.equal(valor(contexto, "riscoSaldoDisponivel(riscoState).valor;"), 21.51);
+});

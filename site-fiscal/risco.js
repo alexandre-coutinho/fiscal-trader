@@ -276,8 +276,14 @@ function riscoObterFiscalStorageKey() {
 
 function riscoLerDadosFiscais() {
   const resultado = {
-    ok: false, completo: false, resultado: 0, quantidade: 0,
-    erro: null, ausente: false, semanas_centavos: {}
+    ok: false, completo: false,
+    resultado: 0, quantidade: 0,
+    resultado_day_trade: 0, resultado_swing_trade: 0, resultado_total: 0,
+    quantidade_day_trade: 0, quantidade_swing_trade: 0, quantidade_total: 0,
+    erro: null, ausente: false,
+    semanas_centavos: {},
+    semanas_day_trade_centavos: {},
+    semanas_swing_trade_centavos: {}
   };
   try {
     if (typeof localStorage === "undefined" || localStorage === null) {
@@ -311,37 +317,62 @@ function riscoLerDadosFiscais() {
       resultado.erro = "notas fiscais inválidas";
       return resultado;
     }
-    let somaCentavos = 0;
-    let qtd = 0;
+
+    let somaDayTradeCentavos = 0;
+    let somaSwingTradeCentavos = 0;
+    let qtdDayTrade = 0;
+    let qtdSwingTrade = 0;
+
     for (const nota of parsed.notas) {
       if (!riscoEhObjetoSimples(nota) || riscoTemChavePerigosa(nota)) {
         resultado.erro = "nota fiscal inválida";
         return resultado;
       }
-      if (nota.modo !== "day_trade_futuros") continue;
+      const dayTrade = nota.modo === "day_trade_futuros";
+      const swingTrade = nota.modo === "acoes_a_vista";
+      if (!dayTrade && !swingTrade) continue;
+
       const tl = nota.total_liquido;
       if (typeof tl !== "number" || !Number.isFinite(tl) || !Number.isSafeInteger(tl)) {
-        resultado.erro = "total_liquido inválido em nota Day Trade";
+        resultado.erro = "total_liquido inválido em nota " + (dayTrade ? "Day Trade/Futuros" : "Ações à Vista");
         return resultado;
       }
       const semana = riscoSemanaIsoDaData(nota.data_pregao);
       if (!semana) {
-        resultado.erro = "data_pregao inválida em nota Day Trade";
+        resultado.erro = "data_pregao inválida em nota " + (dayTrade ? "Day Trade/Futuros" : "Ações à Vista");
         return resultado;
       }
-      somaCentavos += tl;
+
+      somaDayTradeCentavos += dayTrade ? tl : 0;
+      somaSwingTradeCentavos += swingTrade ? tl : 0;
       resultado.semanas_centavos[semana] = (resultado.semanas_centavos[semana] || 0) + tl;
-      if (!Number.isSafeInteger(somaCentavos) ||
-          !Number.isSafeInteger(resultado.semanas_centavos[semana])) {
-        resultado.erro = "soma dos resultados Day Trade excede o limite seguro";
+      const mapaModalidade = dayTrade
+        ? resultado.semanas_day_trade_centavos
+        : resultado.semanas_swing_trade_centavos;
+      mapaModalidade[semana] = (mapaModalidade[semana] || 0) + tl;
+
+      if (!Number.isSafeInteger(somaDayTradeCentavos) ||
+          !Number.isSafeInteger(somaSwingTradeCentavos) ||
+          !Number.isSafeInteger(somaDayTradeCentavos + somaSwingTradeCentavos) ||
+          !Number.isSafeInteger(resultado.semanas_centavos[semana]) ||
+          !Number.isSafeInteger(mapaModalidade[semana])) {
+        resultado.erro = "soma dos resultados das notas excede o limite seguro";
         return resultado;
       }
-      qtd++;
+      if (dayTrade) qtdDayTrade++;
+      if (swingTrade) qtdSwingTrade++;
     }
+
     resultado.ok = true;
     resultado.completo = true;
-    resultado.resultado = somaCentavos / 100;
-    resultado.quantidade = qtd;
+    resultado.resultado = somaDayTradeCentavos / 100;
+    resultado.quantidade = qtdDayTrade;
+    resultado.resultado_day_trade = somaDayTradeCentavos / 100;
+    resultado.resultado_swing_trade = somaSwingTradeCentavos / 100;
+    resultado.resultado_total = (somaDayTradeCentavos + somaSwingTradeCentavos) / 100;
+    resultado.quantidade_day_trade = qtdDayTrade;
+    resultado.quantidade_swing_trade = qtdSwingTrade;
+    resultado.quantidade_total = qtdDayTrade + qtdSwingTrade;
     return resultado;
   } catch (e) {
     resultado.erro = (e && e.message) ? e.message : "erro na leitura fiscal";
@@ -350,9 +381,12 @@ function riscoLerDadosFiscais() {
 }
 
 function riscoLerFiscal() { return riscoLerDadosFiscais(); }
-function riscoResultadoDayTrade() { return riscoLerDadosFiscais().resultado; }
+function riscoResultadoDayTrade() { return riscoLerDadosFiscais().resultado_day_trade; }
+function riscoResultadoSwingTrade() { return riscoLerDadosFiscais().resultado_swing_trade; }
+function riscoResultadoNotasTotal() { return riscoLerDadosFiscais().resultado_total; }
 function riscoFiscalCompleto() { return riscoLerDadosFiscais().completo; }
-function riscoQuantidadeNotasDayTrade() { return riscoLerDadosFiscais().quantidade; }
+function riscoQuantidadeNotasDayTrade() { return riscoLerDadosFiscais().quantidade_day_trade; }
+function riscoQuantidadeNotasSwingTrade() { return riscoLerDadosFiscais().quantidade_swing_trade; }
 
 /* ---------- Cálculos de risco ---------- */
 
@@ -536,7 +570,14 @@ function riscoSemanaMovimento(movimento) {
 }
 
 function riscoFluxoSemanalCentavos(state, fiscalInfo, semana) {
-  let resultado = (fiscalInfo && fiscalInfo.semanas_centavos && fiscalInfo.semanas_centavos[semana]) || 0;
+  const resultadoDayTrade = (fiscalInfo && fiscalInfo.semanas_day_trade_centavos &&
+    fiscalInfo.semanas_day_trade_centavos[semana]) || 0;
+  const resultadoSwingTrade = (fiscalInfo && fiscalInfo.semanas_swing_trade_centavos &&
+    fiscalInfo.semanas_swing_trade_centavos[semana]) || 0;
+  const resultado = (fiscalInfo && fiscalInfo.semanas_centavos &&
+    fiscalInfo.semanas_centavos[semana] !== undefined)
+    ? fiscalInfo.semanas_centavos[semana]
+    : resultadoDayTrade + resultadoSwingTrade;
   let retirada = 0;
   let taxa = 0;
   let deposito = 0;
@@ -548,10 +589,15 @@ function riscoFluxoSemanalCentavos(state, fiscalInfo, semana) {
     else if (mov.tipo === "taxa") taxa += centavos;
     else if (mov.tipo === "deposito") deposito += centavos;
   }
-  if (![resultado, retirada, taxa, deposito].every(Number.isSafeInteger)) {
+  if (![resultado, resultadoDayTrade, resultadoSwingTrade, retirada, taxa, deposito].every(Number.isSafeInteger)) {
     throw new Error("movimentação semanal excede o limite seguro");
   }
-  return { resultado, retirada, taxa, deposito };
+  return {
+    resultado,
+    resultado_day_trade: resultadoDayTrade,
+    resultado_swing_trade: resultadoSwingTrade,
+    retirada, taxa, deposito
+  };
 }
 
 function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao) {
@@ -578,6 +624,8 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao) {
 
   const semanas = [];
   let totalResultado = 0;
+  let totalResultadoDayTrade = 0;
+  let totalResultadoSwingTrade = 0;
   let totalRetirada = 0;
   let totalTaxa = 0;
   let totalDeposito = 0;
@@ -593,6 +641,8 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao) {
       ano: Number(chave.slice(0, 4)),
       inicial_centavos: inicial,
       resultado_centavos: fluxo.resultado,
+      resultado_day_trade_centavos: fluxo.resultado_day_trade,
+      resultado_swing_trade_centavos: fluxo.resultado_swing_trade,
       retirada_centavos: fluxo.retirada,
       taxa_centavos: fluxo.taxa,
       deposito_centavos: fluxo.deposito,
@@ -600,6 +650,8 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao) {
       alcancado_percentual: inicial > 0 ? ((saldo / inicial) - 1) * 100 : null
     });
     totalResultado += fluxo.resultado;
+    totalResultadoDayTrade += fluxo.resultado_day_trade;
+    totalResultadoSwingTrade += fluxo.resultado_swing_trade;
     totalRetirada += fluxo.retirada;
     totalTaxa += fluxo.taxa;
     totalDeposito += fluxo.deposito;
@@ -612,6 +664,8 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao) {
     geral: {
       inicial_centavos: inicialGeral,
       resultado_centavos: totalResultado,
+      resultado_day_trade_centavos: totalResultadoDayTrade,
+      resultado_swing_trade_centavos: totalResultadoSwingTrade,
       retirada_centavos: totalRetirada,
       taxa_centavos: totalTaxa,
       deposito_centavos: totalDeposito,
@@ -852,7 +906,8 @@ if (typeof module !== "undefined" && module.exports) {
     riscoDefinirPainelSemanal, riscoDefinirSemanaVisualizacao, riscoCalcularPainelSemanal,
     riscoSemanaIsoValida, riscoSemanaIsoDaData, riscoSemanaIsoAtual, riscoSomarSemanasIso,
     riscoRegistrarTaxa, riscoLerDadosFiscais, riscoLerFiscal, riscoResultadoDayTrade,
-    riscoFiscalCompleto, riscoQuantidadeNotasDayTrade,
+    riscoResultadoSwingTrade, riscoResultadoNotasTotal,
+    riscoFiscalCompleto, riscoQuantidadeNotasDayTrade, riscoQuantidadeNotasSwingTrade,
     riscoParseValorMonetario, riscoParseMoney
   };
 }
