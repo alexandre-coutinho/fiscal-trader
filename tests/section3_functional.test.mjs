@@ -381,7 +381,7 @@ test("reabertura: nota adicionada reabre a competência afetada e posteriores", 
   assert.equal(fev, "pendente");
 });
 
-test("lotes legados não são aplicados automaticamente", () => {
+test("lotes legados homologados são compensados em FIFO quando não há saldo consolidado", () => {
   const { contexto } = criarContexto();
 
   valorContexto(contexto, `
@@ -394,8 +394,122 @@ test("lotes legados não são aplicados automaticamente", () => {
   `);
 
   const sim = valorContexto(contexto, 'simularCreditosAte("2026-01")');
-  assert.equal(sim.aplic["legacy-1"], undefined);
+  assert.equal(sim.aplic["legacy-1"]["2026-01"], 100000);
+  assert.equal(sim.saldos["legacy-1"], 400000);
   assert.equal(sim.aplic.abertura, undefined);
+});
+
+test("saldo consolidado de abertura prevalece sobre lotes legados para evitar duplicidade", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.abertura = {
+      id: "ab-1", valor: 200000, data_base: "31/12/2025",
+      inicio_utilizacao: "2026-01", ano_calendario: 2025, exercicio: 2026,
+      modalidade: "day_trade", referencia: "DIRPF", responsavel: "Teste",
+      evidencias: ["evidencia independente com mais de dez caracteres"],
+      status: "homologado", homologacao: { who: "Teste", at: new Date().toISOString(), evidence: "ok" },
+      created_at: new Date().toISOString()
+    };
+    state.lotes = [
+      { id: "legacy-1", origin_year: 2024, valor_original: 500000, valor_ja_compensado: 0, status: "homologado" }
+    ];
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 300000 }
+    ];
+  `);
+
+  const sim = valorContexto(contexto, 'simularCreditosAte("2026-01")');
+  assert.equal(sim.aplic.abertura["2026-01"], 200000);
+  assert.equal(sim.aplic["legacy-1"], undefined);
+  assert.equal(sim.saldos.abertura, 0);
+  assert.equal(sim.saldos["legacy-1"], undefined);
+});
+
+test("lote do próprio ano não é tratado como prejuízo de ano anterior", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.lotes = [
+      { id: "legacy-current-year", origin_year: 2026, valor_original: 500000,
+        valor_ja_compensado: 0, status: "homologado" }
+    ];
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 300000 }
+    ];
+  `);
+
+  const sim = valorContexto(contexto, 'simularCreditosAte("2026-01")');
+  assert.equal(sim.aplic["legacy-current-year"], undefined);
+  assert.equal(sim.pool, 0);
+  assert.equal(Object.keys(sim.saldos).length, 0);
+});
+
+test("prejuízo de operação comum não é usado para abater Day Trade", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.lotes = [
+      { id: "legacy-common", origin_year: 2024, valor_original: 500000,
+        valor_ja_compensado: 0, status: "homologado", modality: "common" }
+    ];
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 300000 }
+    ];
+  `);
+
+  const sim = valorContexto(contexto, 'simularCreditosAte("2026-01")');
+  assert.equal(sim.aplic["legacy-common"], undefined);
+  assert.equal(sim.pool, 0);
+  assert.equal(Object.values(sim.saldos).reduce((s, v) => s + v, 0), 0);
+});
+
+test("prejuízo de ano anterior reduz o DARF e aparece no card separado", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.lotes = [
+      { id: "legacy-1", origin_year: 2024, valor_original: 1000000, valor_ja_compensado: 0, status: "homologado" }
+    ];
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 300000 }
+    ];
+    document.getElementById("f_mes").value = "2026-01";
+  `);
+
+  const ap = valorContexto(contexto, 'calcularApuracao("2026-01")');
+  assert.equal(ap.aplicadoLotes, 300000);
+  assert.equal(ap.base, 0);
+  assert.equal(ap.darfDt, 0);
+
+  valorContexto(contexto, "apurar();");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 0,00");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelPrejuizoAnterior").textContent'), "R$ 7.000,00");
+  const html = valorContexto(contexto, 'document.getElementById("apuraRes").innerHTML');
+  assert.ok(html.includes("Prejuízo de anos anteriores utilizado"));
+  assert.ok(html.includes("Base tributável day trade"));
+  assert.ok(html.includes("DARF day trade (6015)"));
+});
+
+test("prejuízo anterior reduz parcialmente a base e o DARF do mês", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.lotes = [
+      { id: "legacy-partial", origin_year: 2024, valor_original: 100000,
+        valor_ja_compensado: 0, status: "homologado" }
+    ];
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 300000 }
+    ];
+  `);
+
+  const ap = valorContexto(contexto, 'calcularApuracao("2026-01")');
+  assert.equal(ap.aplicadoLotes, 100000);
+  assert.equal(ap.base, 200000);
+  assert.equal(ap.imposto, 40000);
+  assert.equal(ap.irrfDt, 3000);
+  assert.equal(ap.darfDt, 37000);
 });
 
 test("backup antigo sem abertura e conferencias é compatível", () => {
@@ -678,7 +792,8 @@ test("painel-resumo exibe DARF e saldo acumulado", () => {
   valorContexto(contexto, "atualizarPainelApuracao();");
 
   assert.equal(valorContexto(contexto, 'document.getElementById("painelDarf").textContent'), "R$ 0,00");
-  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 5.000,00");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 2.000,00");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelPrejuizoAnterior").textContent'), "R$ 3.000,00");
   assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Vencimento: 30\/04\/2026/);
   assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /código 6015/);
   assert.equal(valorContexto(contexto, 'document.getElementById("painelApuracaoAviso").hidden'), true);
@@ -895,7 +1010,7 @@ test("painel: calcularApuracao repetido não altera estado nem movimentos", () =
   assert.equal((a.sim.saldos.abertura || 0) + a.sim.pool, 3160813);
 });
 
-test("painel: dezembro apresenta saldo de R$ 31.608,13", () => {
+test("painel: dezembro separa o saldo do ano e o prejuízo de anos anteriores", () => {
   const { contexto } = criarContexto();
 
   valorContexto(contexto, `
@@ -916,7 +1031,8 @@ test("painel: dezembro apresenta saldo de R$ 31.608,13", () => {
   valorContexto(contexto, "atualizarPainelApuracao();");
 
   assert.equal(valorContexto(contexto, 'document.getElementById("painelDarf").textContent'), "R$ 0,00");
-  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 31.608,13");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 18,76");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelPrejuizoAnterior").textContent'), "R$ 31.589,37");
   assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Nenhum DARF a pagar/);
 });
 

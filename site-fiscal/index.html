@@ -408,9 +408,14 @@ footer a{color:var(--accent)}
       <div class="muted" id="painelDarfInfo">Vencimento: — · calendário de feriados nacionais ainda não incluído</div>
     </div>
     <div class="card">
-      <div class="k">Saldo acumulado</div>
+      <div class="k">Saldo acumulado no ano</div>
       <div class="v" id="painelSaldo">R$ 0,00</div>
-      <div class="muted">Prejuízo de Day Trade disponível para compensação</div>
+      <div class="muted">Prejuízo de Day Trade gerado no ano corrente</div>
+    </div>
+    <div class="card">
+      <div class="k">Prejuízo de anos anteriores</div>
+      <div class="v" id="painelPrejuizoAnterior">R$ 0,00</div>
+      <div class="muted" id="painelPrejuizoAnteriorInfo">Prejuízo Day Trade homologado ainda disponível para compensação</div>
     </div>
   </div>
   <div id="painelApuracaoAviso" class="info" hidden></div>
@@ -459,9 +464,10 @@ footer a{color:var(--accent)}
   <div class="res" id="evolucaoCredito"></div>
 
   <h3>Lotes legados — conciliação</h3>
-  <div class="info">Os lotes antigos foram preservados, mas não são aplicados automaticamente.
-  Eles podem estar incorporados ao saldo consolidado de 31/12/2025. Não ativar sem conciliação
-  explícita.</div>
+  <div class="info">Lotes legados homologados podem ser compensados em FIFO quando não houver
+  saldo consolidado de abertura. Se existir saldo de abertura (31/12/2025), ele prevalece
+  e os lotes legados ficam fora do cálculo para evitar duplicidade. Lotes pendentes ou
+  rejeitados nunca são utilizados automaticamente.</div>
   <div class="tabela-roll"><table id="tLotes">
     <thead><tr><th>Ano origem</th><th>Valor original</th><th>Já compensado</th>
       <th>Saldo</th><th>Evidência</th><th>Status</th><th>Ações</th></tr></thead>
@@ -2462,12 +2468,35 @@ function statusConferencia(mes){
   const c = state.conferencias && state.conferencias[mes];
   return c ? c.status : "pendente";
 }
-/* Simula os meses em ordem cronológica até `mes`: aplicação FIFO dos lotes
-   homologados e depois do pool de prejuízos do próprio período.
-   Retorna aplicações por lote/pool por mês. */
+/* Simula os meses em ordem cronológica até `mes`:
+   1. prejuízos de anos anteriores homologados, em FIFO;
+   2. prejuízos acumulados no ano corrente.
+   O saldo consolidado de abertura prevalece sobre lotes legados para evitar
+   contar duas vezes os mesmos prejuízos. */
+function creditosAnterioresHomologados(mes){
+  if (state.abertura) {
+    // Abertura pendente/rejeitada bloqueia os lotes legados: pode haver
+    // sobreposição entre eles e o saldo consolidado ainda não conciliado.
+    if (state.abertura.status !== "homologado" ||
+        state.abertura.modalidade !== "day_trade" ||
+        mes < (state.abertura.inicio_utilizacao || "2026-01")) return [];
+    return [{ id: "abertura", saldo: state.abertura.valor, origin_year: state.abertura.ano_calendario }];
+  }
+  return state.lotes
+    .filter(l => l.status === "homologado" &&
+      l.origin_year < Number(mes.slice(0, 4)) &&
+      (l.kind || "prejuizo") === "prejuizo" &&
+      (l.modality || "day_trade") === "day_trade")
+    .map(l => ({ id: l.id, saldo: saldoBaseLote(l), origin_year: l.origin_year,
+      created_at: l.created_at || "" }))
+    .filter(l => l.saldo > 0)
+    .sort((a,b) => a.origin_year - b.origin_year ||
+      a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+}
+
 function simularCreditosAte(mes){
-  // A partir de 2026, a simulação começa em janeiro para considerar o saldo de
-  // abertura e todas as competências, mesmo as sem notas.
+  // A partir de 2026, a simulação começa em janeiro para considerar os saldos
+  // anteriores e todas as competências, mesmo as sem notas.
   let ini = mes;
   if (mes >= "2026-01") ini = "2026-01";
   else {
@@ -2476,13 +2505,10 @@ function simularCreditosAte(mes){
   }
   const meses = mesesEntre(ini, mes);
 
-  // Crédito mais antigo: saldo de abertura homologado. Lotes legados não entram
-  // automaticamente, para evitar duplicidade com o saldo consolidado.
+  const creditosAnteriores = creditosAnterioresHomologados(mes);
   const saldos = {};
-  if (state.abertura && state.abertura.status === "homologado") {
-    saldos.abertura = state.abertura.valor;
-  }
-  const aplic = {};      // chave do crédito -> {mes: cents}
+  creditosAnteriores.forEach(c => { saldos[c.id] = c.saldo; });
+  const aplic = {};      // crédito anterior -> {mes: cents}
   const poolAplic = {}; // mes -> cents
   let pool = 0;
   let saldosIni = null, poolIni = null;
@@ -2491,14 +2517,17 @@ function simularCreditosAte(mes){
     const res = resultadoDtMes(m);
     if (res <= 0) { pool += -res; continue; } // prejuízo do mês fica disponível depois
     let disp = res;
-    // 1. saldo de abertura
-    if (saldos.abertura && saldos.abertura > 0) {
-      const a = Math.min(saldos.abertura, disp);
-      saldos.abertura -= a; disp -= a;
-      aplic.abertura = aplic.abertura || {};
-      aplic.abertura[m] = (aplic.abertura[m] || 0) + a;
+    // 1. Compensa primeiro os prejuízos de anos anteriores (mais antigos primeiro).
+    for (const credito of creditosAnteriores) {
+      const saldo = saldos[credito.id] || 0;
+      if (saldo <= 0 || disp <= 0) continue;
+      const aplicado = Math.min(saldo, disp);
+      saldos[credito.id] -= aplicado;
+      disp -= aplicado;
+      aplic[credito.id] = aplic[credito.id] || {};
+      aplic[credito.id][m] = (aplic[credito.id][m] || 0) + aplicado;
     }
-    // 2. prejuízos acumulados do próprio período
+    // 2. Depois compensa prejuízos acumulados no próprio ano.
     const ap = Math.min(pool, disp);
     if (ap > 0) { pool -= ap; disp -= ap; poolAplic[m] = ap; }
   }
@@ -2654,17 +2683,35 @@ function atualizarPainelApuracao(){
   const elDarf = document.getElementById("painelDarf");
   const elInfo = document.getElementById("painelDarfInfo");
   const elSaldo = document.getElementById("painelSaldo");
+  const elPrejuizoAnterior = document.getElementById("painelPrejuizoAnterior");
+  const elPrejuizoAnteriorInfo = document.getElementById("painelPrejuizoAnteriorInfo");
   const elAviso = document.getElementById("painelApuracaoAviso");
   if (!mes) {
     if (elDarf) elDarf.textContent = "R$ 0,00";
     if (elInfo) elInfo.textContent = "Selecione a competência.";
     if (elSaldo) elSaldo.textContent = "R$ 0,00";
+    if (elPrejuizoAnterior) elPrejuizoAnterior.textContent = "R$ 0,00";
+    if (elPrejuizoAnteriorInfo) elPrejuizoAnteriorInfo.textContent = "Selecione a competência.";
     if (elAviso) { elAviso.hidden = true; elAviso.innerHTML = ""; }
     return;
   }
   const ap = calcularApuracao(mes);
+  const saldoAnterior = Object.values(ap.sim.saldos).reduce((s, v) => s + v, 0);
   if (elDarf) elDarf.textContent = "R$ " + fmt(ap.totalDarf);
-  if (elSaldo) elSaldo.textContent = "R$ " + fmt((ap.sim.saldos.abertura || 0) + ap.sim.pool);
+  if (elSaldo) elSaldo.textContent = "R$ " + fmt(ap.sim.pool);
+  if (elPrejuizoAnterior) elPrejuizoAnterior.textContent = "R$ " + fmt(saldoAnterior);
+  if (elPrejuizoAnteriorInfo) {
+    if (state.abertura && state.abertura.status !== "homologado") {
+      elPrejuizoAnteriorInfo.textContent = "Saldo de abertura pendente de homologação — não utilizado";
+    } else if (state.abertura && state.abertura.status === "homologado") {
+      elPrejuizoAnteriorInfo.textContent = "Saldo consolidado homologado em 31/12/2025";
+    } else {
+      const qtdLotes = creditosAnterioresHomologados(mes).length;
+      elPrejuizoAnteriorInfo.textContent = qtdLotes
+        ? qtdLotes + " lote(s) legado(s) homologado(s)"
+        : "Nenhum prejuízo anterior homologado cadastrado";
+    }
+  }
   if (elInfo) {
     elInfo.textContent = "Vencimento: " + ap.venc +
       " · código 6015 · " + (ap.totalDarf <= 0 ? "Nenhum DARF a pagar nesta competência · " : "") +
@@ -2705,7 +2752,8 @@ function apurar(){
   html += '<div class="res">';
   html += card("Resultado day trade do mês", fmtSigned(resDt) + (resDt < 0 ? " — sem DARF" : ""), resDt < 0 ? "warn" : "");
   html += card("IRRF day trade (1%, já retido)", fmt(irrfDt), "");
-  html += card("Saldo de prejuízo aplicado (FIFO)", fmt(aplicadoTotal) + (aplicadoTotal ? " (" + detalheAplic(sim, mes) + ")" : ""), "");
+  html += card("Prejuízo de anos anteriores utilizado", fmt(aplicadoLotes), "");
+  html += card("Prejuízo acumulado no ano utilizado", fmt(aplicadoPool), "");
   html += card("Base tributável day trade", fmt(base), "");
   html += card("IRRF antes/depois", fmt(impostoAntes) + " → " + fmt(imposto), "");
   html += card("DARF day trade (6015)", darfDt > 0 ? "R$ " + fmt(darfDt) : "R$ 0,00", darfDt > 0 ? "darf" : "");
@@ -2741,8 +2789,17 @@ function apurar(){
     .filter(l => l.status === "homologado")
     .sort((a,b) => a.origin_year - b.origin_year)
     .map(l => {
-      return "<tr><td>Lote legado " + l.origin_year + " (não aplicado automaticamente)</td><td class='num'>" + fmt(saldoBaseLote(l)) +
-        "</td><td class='num'>—</td><td class='num'>" + fmt(saldoBaseLote(l)) + "</td></tr>";
+      const ativo = !state.abertura &&
+        creditosAnterioresHomologados(mes).some(c => c.id === l.id);
+      const aplicado = ativo && sim.aplic[l.id] ? (sim.aplic[l.id][mes] || 0) : 0;
+      const saldoAntes = ativo && sim.saldosIni[l.id] !== undefined
+        ? sim.saldosIni[l.id] : saldoBaseLote(l);
+      const saldoApos = ativo && sim.saldos[l.id] !== undefined
+        ? sim.saldos[l.id] : saldoBaseLote(l);
+      const aviso = ativo ? "" : " (não aplicado — saldo consolidado ou conciliação)";
+      return "<tr><td>Lote legado " + l.origin_year + aviso + "</td><td class='num'>" + fmt(saldoAntes) +
+        "</td><td class='num'>" + (aplicado ? fmt(aplicado) : "—") +
+        "</td><td class='num'>" + fmt(saldoApos) + "</td></tr>";
     });
   linhasLotes.push(...legacyLines);
   html += (linhasLotes.length ? linhasLotes.join("") :
