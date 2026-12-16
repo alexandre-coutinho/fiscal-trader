@@ -1873,10 +1873,17 @@ function salvarNota(){
     .reduce((s, k) => s + (isFinite(P(k)) ? Math.abs(P(k)) : 0), 0);
   if (isFinite(total_custos) && Math.abs(total_custos) !== somaCustos)
     alertas.push("Divergência: Total de custos (" + fmt(Math.abs(total_custos)) + ") ≠ soma das taxas do resumo (" + fmt(somaCustos) + ").");
+  // IRRF Day Trade vem separado de total_custos e reduz o Total conta normal.
+  const irrf_dt = P("irrf_dt");
   if (isFinite(valor_negocios) && isFinite(total_custos) && isFinite(total_conta)) {
-    const esperado = signedFrom(valor_negocios, dc.valor_negocios_dc) - Math.abs(total_custos);
-    if (esperado !== signedFrom(total_conta, dc.total_conta_normal_dc))
-      alertas.push("Divergência: Valor dos negócios − custos (" + fmtSigned(esperado) + ") ≠ Total conta normal (" + fmtSigned(signedFrom(total_conta, dc.total_conta_normal_dc)) + ").");
+    if (!isFinite(irrf_dt)) {
+      alertas.push("Confer\u00eancia parcial: IRRF Day Trade n\u00e3o informado; compara\u00e7\u00e3o com Total conta normal n\u00e3o realizada.");
+    } else {
+      const esperado = signedFrom(valor_negocios, dc.valor_negocios_dc) - Math.abs(total_custos) - Math.abs(irrf_dt);
+      const totalContaNormalSigned = signedFrom(total_conta, dc.total_conta_normal_dc);
+      if (esperado !== totalContaNormalSigned)
+        alertas.push("Diverg\u00eancia: Valor dos neg\u00f3cios - custos - IRRF Day Trade (" + fmtSigned(esperado) + ") \u2260 Total conta normal (" + fmtSigned(totalContaNormalSigned) + ").");
+    }
   }
 
   const nota = {

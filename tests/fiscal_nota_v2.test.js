@@ -820,6 +820,83 @@ function linhaFormulario(valores) {
   };
 }
 
+function salvarNotaParaConferencia(opcoes) {
+  const local = criarContextoLocal();
+  const campo = (id, valor) => { local.documento.getElementById(id).value = valor; };
+  campo("f_modo", "day_trade_futuros");
+  campo("f_data", "2026-12-10");
+  campo("f_nr_nota", "TESTE-IRRF");
+  campo("f_folha", "1");
+  campo("f_corretora", "Clear");
+  campo("f_nr_corretora", "");
+
+  const valoresResumo = {
+    total_liquido: opcoes.irrfDt === "0,00" ? "98,00" : "97,65",
+    total_conferencia: "100,00",
+    valor_negocios: "100,00",
+    irrf_dt: opcoes.irrfDt,
+    total_custos: "2,00",
+    total_conta_normal: opcoes.totalContaNormal,
+    taxa_operacional: "2,00",
+    taxa_registro: "0,00",
+    taxas_bmf: "0,00",
+    outros_custos: "0,00"
+  };
+  Object.entries(valoresResumo).forEach(([chave, valor]) => {
+    const el = criarElementoSimples("input");
+    el.dataset.r = chave;
+    el.value = valor;
+    local.resumoCampos.push(el);
+  });
+  const indicadores = {
+    total_liquido_dc: "C",
+    total_conferencia_dc: "C",
+    valor_negocios_dc: "C",
+    total_conta_normal_dc: "C"
+  };
+  Object.entries(indicadores).forEach(([chave, valor]) => {
+    const el = criarElementoSimples("select");
+    el.dataset.rs = chave;
+    el.value = valor;
+    local.resumoCampos.push(el);
+  });
+  local.linhasFormulario.push(linhaFormulario({
+    lado: "C", mercadoria: "WDO F27", vencimento: "04/01/2027",
+    qtd: "1", preco: "100,00", tipo: "DAY TRADE", modalidade: "day_trade",
+    valor: "100,00", dc: "C", taxa: "0,00"
+  }));
+
+  valorContexto(local.contexto, "salvarNota();");
+  const alertas = local.documento.getElementById("alertasNota").children.map((item) => item.textContent);
+  return {
+    nota: valorContexto(local.contexto, "state.notas[0]"),
+    alertas
+  };
+}
+
+test("local: conference formula subtracts Day Trade withholding", () => {
+  const resultado = salvarNotaParaConferencia({ irrfDt: "0,35", totalContaNormal: "97,65" });
+  assert.equal(resultado.nota.total_liquido, 9765);
+  assert.deepEqual(resultado.alertas, ["Confer\u00eancia OK: linhas fecham com o resumo."]);
+});
+
+test("local: zero Day Trade withholding preserves the existing equality", () => {
+  const resultado = salvarNotaParaConferencia({ irrfDt: "0,00", totalContaNormal: "98,00" });
+  assert.deepEqual(resultado.alertas, ["Confer\u00eancia OK: linhas fecham com o resumo."]);
+});
+
+test("local: missing Day Trade withholding produces partial reconciliation, not zero", () => {
+  const resultado = salvarNotaParaConferencia({ irrfDt: "", totalContaNormal: "97,65" });
+  assert.equal(resultado.nota.total_liquido, 9765);
+  assert.match(resultado.alertas.join(" "), /Confer\u00eancia parcial: IRRF Day Trade n\u00e3o informado/);
+  assert.doesNotMatch(resultado.alertas.join(" "), /Confer\u00eancia OK/);
+});
+
+test("local: discrepancy remains when Total conta normal is one cent off", () => {
+  const resultado = salvarNotaParaConferencia({ irrfDt: "0,35", totalContaNormal: "97,64" });
+  assert.match(resultado.alertas.join(" "), /Diverg\u00eancia: Valor dos neg\u00f3cios - custos - IRRF Day Trade/);
+});
+
 test("local: validarLinhaNota preserva modalidade e nao infere do tipo", () => {
   const { contexto } = criarContextoLocal();
   const semModalidade = {
