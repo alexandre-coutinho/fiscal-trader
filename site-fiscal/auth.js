@@ -176,7 +176,6 @@
     state.session = session || null;
     state.user = user || null;
     state.validated = true;
-    notifyAuthChange();
     setAppVisible(true);
     badge("Conectado", "conectado");
     hint("");
@@ -189,7 +188,10 @@
     setRetryVisible(false);
     setLogoutVisible(true);
     message("", "muted");
-    setBusy(false);
+    if (state.ready) {
+      setBusy(false);
+      notifyAuthChange();
+    }
   }
 
   function isNetworkError(error) {
@@ -413,8 +415,8 @@
       }
     } finally {
       state.ready = true;
-      notifyAuthChange();
       setBusy(false);
+      notifyAuthChange();
     }
   }
 

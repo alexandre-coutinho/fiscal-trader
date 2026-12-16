@@ -451,6 +451,70 @@ test("reconciliacao: chaves extras bloqueiam e logout durante consulta vira cont
   assert.equal(resultado.error.code, "AUTH_CONTEXT_CHANGED");
 });
 
+test("notas enviadas: restauracao da sessao notifica somente apos liberar consulta", async function () {
+  const h = harness({
+    fromResult: {
+      data: [{ note_number: "951.287", created_at: "2026-12-16T10:00:00Z" }],
+      error: null
+    }
+  });
+  let consulta = null;
+  let notificacoes = 0;
+  h.FiscalAuth.onAuthChange(function () {
+    notificacoes += 1;
+    if (h.FiscalAuth.isAuthenticated()) {
+      consulta = h.FiscalAuthV3.listarNotasEnviadas({
+        expectedUserId: fixture.OWNER_ID
+      });
+    }
+  });
+
+  await h.iniciar();
+  assert.equal(notificacoes, 1);
+  assert.ok(consulta);
+  const resultado = await consulta;
+  assert.equal(resultado.error, null);
+  assert.deepEqual(Array.from(resultado.data), ["951.287"]);
+  assert.equal(h.estado.fromCalls.length, 1);
+});
+
+test("notas enviadas: login notifica apos liberar consulta", async function () {
+  const h = harness({
+    session: null,
+    user: null,
+    fromResult: {
+      data: [{ note_number: "951.287", created_at: "2026-12-16T10:00:00Z" }],
+      error: null
+    }
+  });
+  let consulta = null;
+  h.FiscalAuth.onAuthChange(function () {
+    if (h.FiscalAuth.isAuthenticated()) {
+      consulta = h.FiscalAuthV3.listarNotasEnviadas({
+        expectedUserId: fixture.OWNER_ID
+      });
+    }
+  });
+
+  await h.iniciar();
+  assert.equal(h.estado.fromCalls.length, 0);
+
+  const usuario = { id: fixture.OWNER_ID, email: "sintetico@example.invalid" };
+  h.estado.session = { user: usuario };
+  h.estado.user = usuario;
+  h.documento.getElementById("authEmail").value = usuario.email;
+  h.documento.getElementById("authPassword").value = "senha-sintetica";
+  const formulario = h.documento.getElementById("loginForm");
+  assert.equal(typeof formulario.listeners.submit, "function");
+  await formulario.listeners.submit({ preventDefault: function () {} });
+
+  assert.ok(consulta);
+  const resultado = await consulta;
+  assert.equal(resultado.error, null);
+  assert.deepEqual(Array.from(resultado.data), ["951.287"]);
+  assert.equal(h.estado.fromCalls.length, 1);
+});
+
 test("notas enviadas: listagem read-only filtra owner e retorna somente numeros unicos", async function () {
   const h = harness({
     fromResult: {
