@@ -4386,16 +4386,33 @@ async function preparoEnviarDayTradeSupabaseUI(botao, status, nota) {
     preparoEnvioResultado = resultado || null;
     if (resultado && resultado.ok === true &&
         (resultado.status === "created" || resultado.status === "replayed")) {
-      botao.textContent = "Day Trade enviado ao Supabase";
+      botao.hidden = true;
       botao.disabled = true;
-      status.className = "muted ok";
-      status.textContent = (resultado.status === "replayed"
-        ? "O Supabase confirmou o mesmo registro idempotente. "
-        : "Nota e operações gravadas e resposta validada pelo Supabase. ") +
-        "ID remoto: " + resultado.id + "; client_id: " + resultado.client_id +
-        "; linhas: " + resultado.line_count +
-        (origemPdfDayTrade ? "; origem: pdf_import; importação: " + sourceImportId + "; PDF vinculado no bucket privado." : "; origem: manual.") +
-        " O registro local e o Sidecar V2 continuam independentes.";
+      botao.textContent = "Enviar nota ao Supabase";
+      status.className = "ok";
+      status.textContent = "Enviado com sucesso!";
+
+      const statusV2 = document.getElementById("prepV2Status");
+      if (statusV2) {
+        statusV2.textContent = "";
+        statusV2.className = "muted";
+      }
+      preparoStatus("", "");
+
+      ["prepCatalogos", "prepIrrfWrap", "prepConferencia", "prepEnvelope", "prepAvisos"]
+        .forEach(function (id) {
+          const elemento = document.getElementById(id);
+          if (!elemento) return;
+          elemento.hidden = true;
+          if (id === "prepConferencia" || id === "prepAvisos") elemento.innerHTML = "";
+          else if (id === "prepEnvelope" || id === "prepCatalogos") elemento.textContent = "";
+        });
+
+      const copiar = document.getElementById("btnPrepCopiar");
+      if (copiar) {
+        copiar.hidden = true;
+        copiar.disabled = true;
+      }
       return;
     }
 
@@ -4519,14 +4536,33 @@ async function preparoEnviarSupabaseUI() {
     preparoEnvioResultado = resultado || null;
     if (resultado && resultado.ok === true &&
         (resultado.status === "created" || resultado.status === "replayed")) {
-      botao.textContent = "Enviada ao Supabase";
+      botao.hidden = true;
       botao.disabled = true;
-      status.className = "muted ok";
-      status.textContent = (resultado.status === "replayed"
-        ? "O Supabase confirmou que esta mesma identidade já estava gravada (replay idempotente). "
-        : "Nota gravada e resposta V3 validada pelo Supabase. ") +
-        "ID remoto: " + resultado.id + "; client_id: " + resultado.client_id +
-        ". O Sidecar V2 permanece local e não foi marcado como sincronizado.";
+      botao.textContent = "Enviar nota ao Supabase";
+      status.className = "ok";
+      status.textContent = "Enviado com sucesso!";
+
+      const statusV2 = document.getElementById("prepV2Status");
+      if (statusV2) {
+        statusV2.textContent = "";
+        statusV2.className = "muted";
+      }
+      preparoStatus("", "");
+
+      ["prepCatalogos", "prepIrrfWrap", "prepConferencia", "prepEnvelope", "prepAvisos"]
+        .forEach(function (id) {
+          const elemento = document.getElementById(id);
+          if (!elemento) return;
+          elemento.hidden = true;
+          if (id === "prepConferencia" || id === "prepAvisos") elemento.innerHTML = "";
+          else if (id === "prepEnvelope" || id === "prepCatalogos") elemento.textContent = "";
+        });
+
+      const copiar = document.getElementById("btnPrepCopiar");
+      if (copiar) {
+        copiar.hidden = true;
+        copiar.disabled = true;
+      }
       return;
     }
 

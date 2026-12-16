@@ -359,3 +359,40 @@ test("preparador Clear oculta a confirmação legada de IRRF vazio em Ações à
   assert.match(source, /wrap\.hidden = true/);
   assert.match(source, /return false/);
 });
+
+
+test("envio Day Trade confirmado mostra somente a mensagem verde de sucesso", function () {
+  const action = functionSource(
+    "preparoEnviarDayTradeSupabaseUI",
+    "preparoEnviarSupabaseUI"
+  );
+  const inicio = action.indexOf('if (resultado && resultado.ok === true');
+  const fim = action.indexOf('botao.textContent = "Envio Day Trade recusado', inicio);
+  assert.ok(inicio >= 0 && fim > inicio, "bloco de sucesso precisa existir");
+  const sucesso = action.slice(inicio, fim);
+
+  assert.match(sucesso, /status\.textContent = "Enviado com sucesso!"/);
+  assert.match(sucesso, /status\.className = "ok"/);
+  assert.match(sucesso, /statusV2\.textContent = ""/);
+  assert.match(sucesso, /preparoStatus\("", ""\)/);
+  assert.match(sucesso, /\["prepCatalogos", "prepIrrfWrap", "prepConferencia", "prepEnvelope", "prepAvisos"\]/);
+  assert.match(sucesso, /botao\.hidden = true/);
+  assert.match(sucesso, /copiar\.hidden = true/);
+});
+
+
+test("envio V3 de Ações à Vista confirmado usa a mesma confirmação verde resumida", function () {
+  const action = functionSource("preparoEnviarSupabaseUI", "preparoRegistrarV2UI");
+  const inicio = action.indexOf('if (resultado && resultado.ok === true');
+  const fim = action.indexOf('if (resultado && resultado.status === "indeterminate"', inicio);
+  assert.ok(inicio >= 0 && fim > inicio, "bloco de sucesso V3 precisa existir");
+  const sucesso = action.slice(inicio, fim);
+
+  assert.match(sucesso, /status\.textContent = "Enviado com sucesso!"/);
+  assert.match(sucesso, /status\.className = "ok"/);
+  assert.match(sucesso, /statusV2\.textContent = ""/);
+  assert.match(sucesso, /preparoStatus\("", ""\)/);
+  assert.match(sucesso, /\["prepCatalogos", "prepIrrfWrap", "prepConferencia", "prepEnvelope", "prepAvisos"\]/);
+  assert.match(sucesso, /botao\.hidden = true/);
+  assert.match(sucesso, /copiar\.hidden = true/);
+});
