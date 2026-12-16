@@ -969,7 +969,7 @@
       if (magic.length < 5 || magic[0] !== 37 || magic[1] !== 80 || magic[2] !== 68 || magic[3] !== 70 || magic[4] !== 45) {
         throw new Error("Assinatura PDF invalida");
       }
-      const digest = await window.crypto.subtle.digest("SHA-256", buffer);
+      const digest = await window.crypto.subtle.digest("SHA-256", new Uint8Array(buffer));
       hash = Array.from(new Uint8Array(digest)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
     } catch (_) {
       return respostaErroPonte("PDF_HASH_FAILED", "Nao foi possivel validar e calcular SHA-256 do PDF.", 400);
@@ -1467,6 +1467,270 @@
     if(custos!==11||irrf!==1)throw falhaPonte("22023","Manifesto exige 11 taxas e 1 linha IRRF.",400);
   }
 
+  async function fiscalAuthLocalizarPdfClear(args, opcoes) {
+    if (state.ready !== true || state.configured !== true || !state.client ||
+        state.busy === true || state.validated !== true || !state.session || !state.user || !state.user.id) {
+      return respostaErroPonte("PGRST301", "Sessao autenticada e validada obrigatoria.", 401);
+    }
+    const usuario = state.user;
+    const file = args && args.file;
+    try {
+      validarOpcoesCreateNote(opcoes, usuario.id);
+      if (!ehObjetoSimples(args) ||
+          Object.keys(args).sort().join("|") !== ["expectedUserId", "file", "tradeDate"].sort().join("|") ||
+          args.expectedUserId !== usuario.id ||
+          typeof args.tradeDate !== "string" ||
+          !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(args.tradeDate) ||
+          Number.isNaN(Date.parse(args.tradeDate + "T00:00:00Z")) ||
+          new Date(args.tradeDate + "T00:00:00Z").toISOString().slice(0, 10) !== args.tradeDate) {
+        throw falhaPonte("22023", "Consulta de proveniencia PDF Clear invalida.", 400);
+      }
+
+      if (!file || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 52428800 ||
+          file.type !== "application/pdf" || typeof file.arrayBuffer !== "function") {
+        throw falhaPonte("22023", "Arquivo deve ser PDF de 1 byte a 50 MiB.", 400);
+      }
+    } catch (e) {
+      return respostaErroPonte(e.codigo || "22023", e.message, e.status || 400);
+    }
+
+    const geracao = state.generation;
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Contexto autenticado alterado antes da consulta PDF.", 401);
+    }
+    if (!window.crypto || !window.crypto.subtle) {
+      return respostaErroPonte("CRYPTO_INDISPONIVEL", "Web Crypto indisponivel para localizar a proveniencia PDF.", 500);
+    }
+
+    let hash;
+    try {
+      const buffer = await file.arrayBuffer();
+      if (buffer.byteLength !== file.size) throw new Error("Tamanho do arquivo alterado.");
+      const magic = new Uint8Array(buffer);
+      if (magic.length < 5 || magic[0] !== 37 || magic[1] !== 80 ||
+          magic[2] !== 68 || magic[3] !== 70 || magic[4] !== 45) {
+        throw new Error("Assinatura PDF invalida.");
+      }
+      const digest = await window.crypto.subtle.digest("SHA-256", new Uint8Array(buffer));
+      hash = Array.from(new Uint8Array(digest)).map(function (b) {
+        return b.toString(16).padStart(2, "0");
+      }).join("");
+    } catch (_) {
+      return respostaErroPonte("PDF_HASH_FAILED", "Nao foi possivel validar e calcular SHA-256 do PDF.", 400);
+    }
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao mudou durante a leitura do PDF.", 503);
+    }
+
+    let clienteFiscal;
+    try {
+      clienteFiscal = state.client.schema("fiscal");
+    } catch (_) {
+      return respostaErroPonte("PGRST106", "Nao foi possivel selecionar o schema fiscal.", 500);
+    }
+    if (!clienteFiscal || typeof clienteFiscal.from !== "function") {
+      return respostaErroPonte("PGRST106", "Schema fiscal indisponivel para consulta PDF.", 500);
+    }
+
+    let documentos;
+    try {
+      documentos = await clienteFiscal.from("documents")
+        .select("id,owner_id,kind,original_filename,storage_path,sha256,byte_size,mime_type,period_start,period_end,status")
+        .eq("owner_id", usuario.id)
+        .eq("sha256", hash)
+        .eq("byte_size", file.size)
+        .eq("mime_type", "application/pdf")
+        .eq("kind", "nota_corretagem")
+        .limit(2);
+    } catch (_) {
+      return respostaErroPonte("CONSULTA_FALHOU", "Falha na consulta read-only de documentos PDF.", 503);
+    }
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao mudou durante a consulta de documentos PDF.", 503);
+    }
+    if (documentos && documentos.error) return documentos;
+    if (!documentos || !Array.isArray(documentos.data)) {
+      return respostaErroPonte("CONSULTA_INDETERMINADA", "Resposta ambigua da consulta de documentos; nao tratar como ausencia.", 503);
+    }
+    if (documentos.data.length === 0) {
+      return { data: { found: false, sha256: hash }, error: null };
+    }
+    if (documentos.data.length !== 1) {
+      return respostaErroPonte("PROVENIENCIA_AMBIGUA", "Mais de um documento corresponde ao mesmo PDF; revisao manual obrigatoria.", 409);
+    }
+
+    const documento = documentos.data[0];
+    if (!ehObjetoSimples(documento) ||
+        typeof documento.id !== "string" || !UUID_RE.test(documento.id) ||
+        documento.owner_id !== usuario.id ||
+        documento.kind !== "nota_corretagem" ||
+        documento.sha256 !== hash || Number(documento.byte_size) !== file.size ||
+        documento.mime_type !== "application/pdf" ||
+        typeof documento.storage_path !== "string" ||
+        !documento.storage_path.startsWith(usuario.id + "/" + documento.id + "/") ||
+        !["validado", "conciliado"].includes(documento.status) ||
+        typeof documento.period_start !== "string" ||
+        typeof documento.period_end !== "string" ||
+        documento.period_start > args.tradeDate ||
+        documento.period_end < args.tradeDate) {
+      return respostaErroPonte("PROVENIENCIA_INVALIDA", "Documento PDF existente nao corresponde ao usuario, arquivo, estado ou data da nota.", 409);
+    }
+
+    let importacoes;
+    try {
+      importacoes = await clienteFiscal.from("document_imports")
+        .select("id,owner_id,document_id,parser,parser_version,status,rows_accepted,report")
+        .eq("owner_id", usuario.id)
+        .eq("document_id", documento.id)
+        .eq("parser", "clear_avista_v1")
+        .eq("parser_version", "1.0.1")
+        .eq("status", "concluida")
+        .limit(2);
+    } catch (_) {
+      return respostaErroPonte("CONSULTA_FALHOU", "Falha na consulta read-only da importacao PDF.", 503);
+    }
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao mudou durante a consulta da importacao PDF.", 503);
+    }
+    if (importacoes && importacoes.error) return importacoes;
+    if (!importacoes || !Array.isArray(importacoes.data)) {
+      return respostaErroPonte("CONSULTA_INDETERMINADA", "Resposta ambigua da consulta de importacao; nao tratar como ausencia.", 503);
+    }
+    if (importacoes.data.length !== 1) {
+      return respostaErroPonte("PROVENIENCIA_INCOMPLETA", "Documento PDF existente sem uma unica importacao Clear concluida; bloqueado para evitar duplicidade.", 409);
+    }
+
+    const importacao = importacoes.data[0];
+    const relatorio = importacao && importacao.report;
+    if (!ehObjetoSimples(importacao) ||
+        typeof importacao.id !== "string" || !UUID_RE.test(importacao.id) ||
+        importacao.owner_id !== usuario.id || importacao.document_id !== documento.id ||
+        importacao.parser !== "clear_avista_v1" || importacao.parser_version !== "1.0.1" ||
+        importacao.status !== "concluida" || Number(importacao.rows_accepted) !== 12 ||
+        !ehObjetoSimples(relatorio) ||
+        relatorio.parser !== "clear_avista_v1" ||
+        relatorio.parser_version !== "1.0.1" ||
+        relatorio.user_reviewed !== true) {
+      return respostaErroPonte("PROVENIENCIA_INVALIDA", "Metadados da importacao Clear nao correspondem ao contrato V3.", 409);
+    }
+
+    let vinculos;
+    try {
+      vinculos = await clienteFiscal.from("note_documents")
+        .select("id,note_id,document_id,import_id")
+        .eq("owner_id", usuario.id)
+        .eq("document_id", documento.id)
+        .limit(2);
+    } catch (_) {
+      return respostaErroPonte("CONSULTA_FALHOU", "Falha na consulta read-only dos vinculos documentais.", 503);
+    }
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao mudou durante a consulta dos vinculos documentais.", 503);
+    }
+    if (vinculos && vinculos.error) return vinculos;
+    if (!vinculos || !Array.isArray(vinculos.data)) {
+      return respostaErroPonte("CONSULTA_INDETERMINADA", "Resposta ambigua dos vinculos documentais; nao tratar como ausencia.", 503);
+    }
+    if (vinculos.data.length !== 0) {
+      return respostaErroPonte("PROVENIENCIA_JA_VINCULADA", "Este PDF ja esta vinculado a uma nota. Reconcilie a nota existente antes de qualquer novo envio.", 409);
+    }
+    let linhas;
+    try {
+      linhas = await clienteFiscal.from("import_rows")
+        .select("id,owner_id,import_id,row_number,row_kind,status,normalized")
+        .eq("owner_id", usuario.id)
+        .eq("import_id", importacao.id)
+        .eq("status", "aceita")
+        .limit(13);
+    } catch (_) {
+      return respostaErroPonte("CONSULTA_FALHOU", "Falha na consulta read-only das linhas de proveniencia PDF.", 503);
+    }
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao mudou durante a consulta das linhas PDF.", 503);
+    }
+    if (linhas && linhas.error) return linhas;
+    if (!linhas || !Array.isArray(linhas.data)) {
+      return respostaErroPonte("CONSULTA_INDETERMINADA", "Resposta ambigua das linhas de proveniencia; nao tratar como ausencia.", 503);
+    }
+
+    const chavesCusto = [
+      "cost:clearing:taxa_liquidacao",
+      "cost:clearing:taxa_registro",
+      "cost:bolsa:taxa_termo_opcoes",
+      "cost:bolsa:taxa_ana",
+      "cost:bolsa:emolumentos",
+      "cost:bolsa:taxa_transferencia_ativos",
+      "cost:custos_operacionais:taxa_operacional",
+      "cost:custos_operacionais:execucao",
+      "cost:custos_operacionais:taxa_custodia",
+      "cost:custos_operacionais:impostos",
+      "cost:custos_operacionais:outros"
+    ];
+    const chavesEsperadas = chavesCusto.concat(["irrf:irrf_operacoes"]);
+    if (linhas.data.length !== 12) {
+      return respostaErroPonte("PROVENIENCIA_INCOMPLETA", "Importacao Clear nao possui exatamente 12 linhas aceitas; bloqueado para evitar novo upload.", 409);
+    }
+    const importRowIds = {};
+    const numeros = new Set();
+    for (const linha of linhas.data) {
+      const normalizado = linha && linha.normalized;
+      const chave = normalizado && normalizado.component_key;
+      const numero = Number(linha && linha.row_number);
+      const indiceEsperado = chavesEsperadas.indexOf(chave);
+      const ehCusto = indiceEsperado >= 0 && indiceEsperado < 11;
+      const ehIrrf = chave === "irrf:irrf_operacoes";
+      if (!ehObjetoSimples(linha) ||
+          typeof linha.id !== "string" || !UUID_RE.test(linha.id) ||
+          linha.owner_id !== usuario.id || linha.import_id !== importacao.id ||
+          linha.status !== "aceita" ||
+          !Number.isSafeInteger(numero) || numero < 1 || numero > 12 || numeros.has(numero) ||
+          indiceEsperado < 0 || Object.prototype.hasOwnProperty.call(importRowIds, chave) ||
+          !ehObjetoSimples(normalizado) ||
+          (ehCusto && (linha.row_kind !== "custo" ||
+            !Number.isSafeInteger(normalizado.amount_cents) || normalizado.amount_cents < 0 ||
+            ![null, "D", "C"].includes(normalizado.direction))) ||
+          (ehIrrf && (linha.row_kind !== "irrf" ||
+            !Number.isSafeInteger(normalizado.withheld_value_cents) || normalizado.withheld_value_cents < 0 ||
+            !["comum", "day_trade"].includes(normalizado.tax_modality) ||
+            normalizado.net_treatment !== "separado"))) {
+        return respostaErroPonte("PROVENIENCIA_INVALIDA", "Linhas aceitas da importacao Clear estao incompletas, duplicadas ou fora do contrato.", 409);
+      }
+      numeros.add(numero);
+      importRowIds[chave] = linha.id;
+    }
+    if (chavesEsperadas.some(function (chave) { return !importRowIds[chave]; }) || numeros.size !== 12) {
+      return respostaErroPonte("PROVENIENCIA_INCOMPLETA", "Mapa de import_rows Clear incompleto; nenhum novo upload sera iniciado.", 409);
+    }
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao mudou antes da conclusao da consulta PDF.", 503);
+    }
+
+    return {
+      data: {
+        found: true,
+        sha256: hash,
+        document: {
+          document_id: documento.id,
+          original_filename: documento.original_filename,
+          storage_path: documento.storage_path,
+          sha256: documento.sha256,
+          byte_size: Number(documento.byte_size),
+          period_start: documento.period_start,
+          period_end: documento.period_end,
+          status: documento.status
+        },
+        import: {
+          import_id: importacao.id,
+          parser: importacao.parser,
+          parser_version: importacao.parser_version,
+          status: importacao.status,
+          report: relatorio
+        },
+        importRowIds: importRowIds
+      },
+      error: null
+    };
+  }
   async function fiscalAuthRegistrarPdfClear(args, opcoes) {
     if(state.ready!==true||state.validated!==true||!state.session||!state.user||!state.user.id||state.busy===true)return respostaErroPonte("PGRST301","Sessao autenticada e validada obrigatoria.",401);
     if(!state.client||state.configured!==true)return respostaErroPonte("PGRST106","Cliente Supabase indisponivel.",500);
@@ -1518,6 +1782,7 @@
     createNoteV3: fiscalAuthCreateNoteV3,
     consultarNotaPorClientId: fiscalAuthConsultarNotaPorClientId,
     listarNotasEnviadas: fiscalAuthListarNotasEnviadas,
+    localizarPdfClear: fiscalAuthLocalizarPdfClear,
     registrarPdfClear: fiscalAuthRegistrarPdfClear
   });
 

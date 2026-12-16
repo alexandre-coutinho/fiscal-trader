@@ -47,15 +47,54 @@
     try{linhas=montarLinhas(envelope);}
     catch(e){return rejeitado("PDF_MANIFESTO_INVALIDO",e.message);}
     if(JSON.stringify(linhas)!==JSON.stringify(registro.rows))return rejeitado("PDF_MANIFESTO_DIVERGENTE","Linhas de proveniencia mudaram desde a pre-visualizacao.");
-    const registrado=await bridge.registrarPdfClear({
-      expectedUserId:owner,documentId:registro.documentId,importId:registro.importId,
-      file:registro.file,filename:registro.filename,periodStart:registro.periodStart,
-      periodEnd:registro.periodEnd,parser:"clear_avista_v1",parserVersion:"1.0.1",
-      report:registro.report,rows:registro.rows
-    },{expectedUserId:owner});
+    let registrado;
+    if (registro.alreadyRegistered === true) {
+      const documentoExistente = registro.documentData;
+      if (!documentoExistente ||
+          documentoExistente.document_id !== registro.documentId ||
+          documentoExistente.import_id !== registro.importId ||
+          typeof documentoExistente.storage_path !== "string" ||
+          !documentoExistente.storage_path.startsWith(owner + "/" + registro.documentId + "/") ||
+          typeof documentoExistente.sha256 !== "string" ||
+          !/^[0-9a-f]{64}$/.test(documentoExistente.sha256) ||
+          Number(documentoExistente.byte_size) !== registro.file.size) {
+        return rejeitado("PDF_PROVENIENCIA_CACHE_INVALIDA", "A proveniencia reutilizada nao corresponde ao arquivo e aos IDs preparados; nenhum novo upload foi iniciado.");
+      }
+      registrado = { data: documentoExistente, error: null };
+    } else {
+      registrado = await bridge.registrarPdfClear({
+        expectedUserId:owner,documentId:registro.documentId,importId:registro.importId,
+        file:registro.file,filename:registro.filename,periodStart:registro.periodStart,
+        periodEnd:registro.periodEnd,parser:"clear_avista_v1",parserVersion:"1.0.1",
+        report:registro.report,rows:registro.rows
+      },{expectedUserId:owner});
+    }
     if(registrado&&registrado.indeterminate)return {status:"indeterminate",stage:"provenance",ok:false,retryable:false,reconciliation:registrado.reconciliation||null,error:{kind:"proveniencia_indeterminada",code:(registrado.error&&registrado.error.code)||"PDF_REGISTER_INDETERMINATE",message:(registrado.error&&registrado.error.message)||"O registro do documento pode ter sido concluido; reconcilie antes de repetir."}};
     if(!registrado||registrado.error)return {status:"rejected",ok:false,retryable:false,error:{kind:"proveniencia",code:(registrado&&registrado.error&&registrado.error.code)||"PDF_REGISTER_FAILED",message:(registrado&&registrado.error&&registrado.error.message)||"Falha ao registrar documento."}};
-    let enviado;
+    const registroConfirmado = registrado.data;
+    if (!registroConfirmado ||
+        registroConfirmado.document_id !== registro.documentId ||
+        registroConfirmado.import_id !== registro.importId ||
+        typeof registroConfirmado.storage_path !== "string" ||
+        !registroConfirmado.storage_path.startsWith(owner + "/" + registro.documentId + "/") ||
+        typeof registroConfirmado.sha256 !== "string" ||
+        !/^[0-9a-f]{64}$/.test(registroConfirmado.sha256) ||
+        Number(registroConfirmado.byte_size) !== registro.file.size) {
+      return {
+        status:"indeterminate",stage:"provenance",ok:false,retryable:false,
+        reconciliation:{document_id:registro.documentId,import_id:registro.importId},
+        error:{kind:"proveniencia_indeterminada",code:"PDF_REGISTER_RESPONSE_INVALID",message:"O registro PDF pode ter sido concluido, mas a resposta nao confirma todos os IDs e o hash. Nao reenvie; reconcilie antes de repetir."}
+      };
+    }
+    registro.alreadyRegistered = true;
+    registro.documentData = {
+      document_id: registroConfirmado.document_id,
+      import_id: registroConfirmado.import_id,
+      storage_path: registroConfirmado.storage_path,
+      sha256: registroConfirmado.sha256,
+      byte_size: Number(registroConfirmado.byte_size)
+    };
+    registrado = { data: registro.documentData, error: null };    let enviado;
     try{
       enviado=await rpc.transmitirNotaFiscalV3({envelope:envelope,bridge:bridge,expectedUserId:owner});
     }catch(e){

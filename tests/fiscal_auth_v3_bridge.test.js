@@ -265,7 +265,7 @@ test("ponte v3: logout durante a RPC vira contexto alterado", async function () 
 test("ponte v3: API congelada e sem cliente ou tokens", async function () {  const h = harness();
   await h.iniciar();
   assert.equal(Object.isFrozen(h.FiscalAuthV3), true);
-  assert.deepEqual(Object.keys(h.FiscalAuthV3), ["createNoteV3", "consultarNotaPorClientId", "listarNotasEnviadas", "registrarPdfClear"]);
+  assert.deepEqual(Object.keys(h.FiscalAuthV3), ["createNoteV3", "consultarNotaPorClientId", "listarNotasEnviadas", "localizarPdfClear", "registrarPdfClear"]);
   assert.equal(Object.isFrozen(h.FiscalAuth), true);
   assert.equal(typeof h.FiscalAuth.createNote, "function");
   assert.equal("createNoteV3" in h.FiscalAuth, false);
@@ -715,4 +715,147 @@ test("ponte PDF: rejeicao SQL HTTP 400 remove upload cujo registro foi recusado"
   assert.equal(result.error.code, "23514");
   assert.equal(result.indeterminate, undefined);
   assert.equal(h.estado.storageCalls.filter(x => x.op === "remove").length, 1);
+});
+function pdfClearDadosConsulta() {
+  const sha256 = "38523c087796e5d5dd1cf9bad1fb026781a838dd9dd2cf8af58b9f6502a46778";
+  const documentId = "20000000-0000-4000-8000-000000000051";
+  const importId = "20000000-0000-4000-8000-000000000052";
+  const ownerId = fixture.OWNER_ID;
+  const file = {
+    name: "nota-clear.pdf",
+    size: 5,
+    type: "application/pdf",
+    arrayBuffer: function () {
+      return Promise.resolve(Uint8Array.from([37,80,68,70,45]).buffer);
+    }
+  };
+  const documento = {
+    id: documentId, owner_id: ownerId, kind: "nota_corretagem",
+    original_filename: "nota-clear.pdf",
+    storage_path: ownerId + "/" + documentId + "/nota-clear.pdf",
+    sha256: sha256, byte_size: 5, mime_type: "application/pdf",
+    period_start: "2026-12-08", period_end: "2026-12-08", status: "validado"
+  };
+  const importacao = {
+    id: importId, owner_id: ownerId, document_id: documentId,
+    parser: "clear_avista_v1", parser_version: "1.0.1",
+    status: "concluida", rows_accepted: 12,
+    report: {
+      parser: "clear_avista_v1", parser_version: "1.0.1",
+      user_reviewed: true, review_scope: "11 custos discriminados e IRRF separado"
+    }
+  };
+  const chaves = [
+    "cost:clearing:taxa_liquidacao",
+    "cost:clearing:taxa_registro",
+    "cost:bolsa:taxa_termo_opcoes",
+    "cost:bolsa:taxa_ana",
+    "cost:bolsa:emolumentos",
+    "cost:bolsa:taxa_transferencia_ativos",
+    "cost:custos_operacionais:taxa_operacional",
+    "cost:custos_operacionais:execucao",
+    "cost:custos_operacionais:taxa_custodia",
+    "cost:custos_operacionais:impostos",
+    "cost:custos_operacionais:outros"
+  ];
+  const rows = chaves.map(function (key, i) {
+    return {
+      id: "10000000-0000-4000-8000-" + String(i + 51).padStart(12, "0"),
+      owner_id: ownerId, import_id: importId, row_number: i + 1,
+      row_kind: "custo", status: "aceita",
+      normalized: { component_key: key, amount_cents: i === 0 ? 90 : 0, direction: i === 0 ? "D" : null }
+    };
+  });
+  rows.push({
+    id: "10000000-0000-4000-8000-000000000063",
+    owner_id: ownerId, import_id: importId, row_number: 12,
+    row_kind: "irrf", status: "aceita",
+    normalized: {
+      component_key: "irrf:irrf_operacoes", withheld_value_cents: 0,
+      tax_modality: "comum", net_treatment: "separado"
+    }
+  });
+  return { file, documento, importacao, rows, documentId, importId, ownerId, sha256 };
+}
+
+test("ponte V3 localiza PDF Clear existente por SHA-256 e recupera os 12 import_row_ids sem escrita", async function () {
+  const dados = pdfClearDadosConsulta();
+  const h = harness({
+    fromHandler: function (consulta) {
+      if (consulta.tabela === "documents") return { data: [dados.documento], error: null };
+      if (consulta.tabela === "document_imports") return { data: [dados.importacao], error: null };
+      if (consulta.tabela === "note_documents") return { data: [], error: null };
+      if (consulta.tabela === "import_rows") return { data: dados.rows, error: null };
+      throw new Error("Tabela inesperada: " + consulta.tabela);
+    }
+  });
+  await h.iniciar();
+  const result = await h.FiscalAuthV3.localizarPdfClear({
+    expectedUserId: dados.ownerId, file: dados.file, tradeDate: "2026-12-08"
+  }, { expectedUserId: dados.ownerId });
+  assert.equal(result.error, null);
+  assert.equal(result.data.found, true);
+  assert.equal(result.data.document.document_id, dados.documentId);
+  assert.equal(result.data.import.import_id, dados.importId);
+  assert.equal(Object.keys(result.data.importRowIds).length, 12);
+  assert.equal(result.data.importRowIds["cost:clearing:taxa_liquidacao"], dados.rows[0].id);
+  assert.equal(result.data.importRowIds["irrf:irrf_operacoes"], dados.rows[11].id);
+  assert.deepEqual(h.estado.fromCalls.map(x => x.tabela), ["documents", "document_imports", "note_documents", "import_rows"]);
+  assert.equal(h.estado.storageCalls.length, 0);
+  assert.equal(h.estado.rpcCalls.length, 0);
+});
+
+test("ponte V3 sem PDF anterior retorna found false sem iniciar upload ou RPC", async function () {
+  const dados = pdfClearDadosConsulta();
+  const h = harness({
+    fromHandler: function (consulta) {
+      assert.equal(consulta.tabela, "documents");
+      return { data: [], error: null };
+    }
+  });
+  await h.iniciar();
+  const result = await h.FiscalAuthV3.localizarPdfClear({
+    expectedUserId: dados.ownerId, file: dados.file, tradeDate: "2026-12-08"
+  }, { expectedUserId: dados.ownerId });
+  assert.equal(result.error, null);
+  assert.equal(result.data.found, false);
+  assert.equal(result.data.sha256, dados.sha256);
+  assert.equal(h.estado.fromCalls.length, 1);
+  assert.equal(h.estado.storageCalls.length, 0);
+  assert.equal(h.estado.rpcCalls.length, 0);
+});
+
+test("ponte V3 bloqueia PDF com proveniência incompleta ou já vinculada sem tratá-lo como novo", async function () {
+  const dados = pdfClearDadosConsulta();
+  const incompleto = harness({
+    fromHandler: function (consulta) {
+      if (consulta.tabela === "documents") return { data: [dados.documento], error: null };
+      if (consulta.tabela === "document_imports") return { data: [], error: null };
+      throw new Error("Consulta nao deveria prosseguir.");
+    }
+  });
+  await incompleto.iniciar();
+  const bloqueado = await incompleto.FiscalAuthV3.localizarPdfClear({
+    expectedUserId: dados.ownerId, file: dados.file, tradeDate: "2026-12-08"
+  }, { expectedUserId: dados.ownerId });
+  assert.equal(bloqueado.data, null);
+  assert.equal(bloqueado.error.code, "PROVENIENCIA_INCOMPLETA");
+  assert.equal(incompleto.estado.storageCalls.length, 0);
+
+  const vinculado = harness({
+    fromHandler: function (consulta) {
+      if (consulta.tabela === "documents") return { data: [dados.documento], error: null };
+      if (consulta.tabela === "document_imports") return { data: [dados.importacao], error: null };
+      if (consulta.tabela === "note_documents") return { data: [{ id: "note-document", note_id: "note" }], error: null };
+      throw new Error("Consulta nao deveria prosseguir.");
+    }
+  });
+  await vinculado.iniciar();
+  const jaVinculado = await vinculado.FiscalAuthV3.localizarPdfClear({
+    expectedUserId: dados.ownerId, file: dados.file, tradeDate: "2026-12-08"
+  }, { expectedUserId: dados.ownerId });
+  assert.equal(jaVinculado.data, null);
+  assert.equal(jaVinculado.error.code, "PROVENIENCIA_JA_VINCULADA");
+  assert.equal(vinculado.estado.storageCalls.length, 0);
+  assert.equal(vinculado.estado.rpcCalls.length, 0);
 });

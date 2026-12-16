@@ -1152,6 +1152,7 @@ let preparoUltimoPdfFile = null;
 let preparoUltimoPdfContext = null;
 let preparoUltimoPdfRegistro = null;
 let preparoUltimoPdfRegistroDayTrade = null;
+let preparoPdfLocalizacaoEmAndamento = false;
 let preparoEnvioEmAndamento = false;
 let preparoEnvioResultado = null;
 try {
@@ -4056,13 +4057,35 @@ function preparoEntradaAdaptadorV3(nota, owner) {
     const file = preparoUltimoPdfFile;
     if (!file || file.type !== "application/pdf") throw new Error("O PDF original não está mais disponível nesta sessão. Importe o arquivo novamente.");
     if (!preparoUltimoPdfContext || preparoUltimoPdfContext.nr_nota !== String(nota.nr_nota || "") || preparoUltimoPdfContext.data_pregao !== String(nota.data_pregao || "")) throw new Error("O PDF selecionado não corresponde ao número/data da nota escolhida. Reimporte o documento correto.");
-    if (!window.crypto || typeof window.crypto.randomUUID !== "function") throw new Error("Web Crypto indisponível para gerar IDs de proveniência.");
-    const documentId = window.crypto.randomUUID().toLowerCase();
-    const sourceImportId = window.crypto.randomUUID().toLowerCase();
-    const importRowIds = {};
-    ["cost:clearing:taxa_liquidacao","cost:clearing:taxa_registro","cost:bolsa:taxa_termo_opcoes","cost:bolsa:taxa_ana","cost:bolsa:emolumentos","cost:bolsa:taxa_transferencia_ativos","cost:custos_operacionais:taxa_operacional","cost:custos_operacionais:execucao","cost:custos_operacionais:taxa_custodia","cost:custos_operacionais:impostos","cost:custos_operacionais:outros","irrf:irrf_operacoes"].forEach(function(key){importRowIds[key]=window.crypto.randomUUID().toLowerCase();});
+    const registroExistente = preparoUltimoPdfRegistro;
+    const reutilizarProveniencia = !!(
+      registroExistente &&
+      registroExistente.alreadyRegistered === true &&
+      registroExistente.file === file &&
+      registroExistente.ownerId === owner &&
+      registroExistente.periodStart === nota.data_pregao &&
+      registroExistente.periodEnd === nota.data_pregao &&
+      registroExistente.documentId &&
+      registroExistente.importId &&
+      registroExistente.importRowIds &&
+      registroExistente.documentData
+    );
+    let documentId;
+    let sourceImportId;
+    let importRowIds;
+    if (reutilizarProveniencia) {
+      documentId = registroExistente.documentId;
+      sourceImportId = registroExistente.importId;
+      importRowIds = registroExistente.importRowIds;
+    } else {
+      if (!window.crypto || typeof window.crypto.randomUUID !== "function") throw new Error("Web Crypto indisponível para gerar IDs de proveniência.");
+      documentId = window.crypto.randomUUID().toLowerCase();
+      sourceImportId = window.crypto.randomUUID().toLowerCase();
+      importRowIds = {};
+      ["cost:clearing:taxa_liquidacao","cost:clearing:taxa_registro","cost:bolsa:taxa_termo_opcoes","cost:bolsa:taxa_ana","cost:bolsa:emolumentos","cost:bolsa:taxa_transferencia_ativos","cost:custos_operacionais:taxa_operacional","cost:custos_operacionais:execucao","cost:custos_operacionais:taxa_custodia","cost:custos_operacionais:impostos","cost:custos_operacionais:outros","irrf:irrf_operacoes"].forEach(function(key){importRowIds[key]=window.crypto.randomUUID().toLowerCase();});
+      preparoUltimoPdfRegistro={file:file,filename:file.name,documentId:documentId,importId:sourceImportId,importRowIds:importRowIds,periodStart:nota.data_pregao,periodEnd:nota.data_pregao,ownerId:owner,report:{parser:"clear_avista_v1",parser_version:"1.0.1",user_reviewed:true,review_scope:"11 custos discriminados e IRRF separado"},alreadyRegistered:false,documentData:null};
+    }
     opcoes.sourceImportId=sourceImportId; opcoes.documentId=documentId; opcoes.importRowIds=importRowIds;
-    preparoUltimoPdfRegistro={file:file,filename:file.name,documentId:documentId,importId:sourceImportId,importRowIds:importRowIds,periodStart:nota.data_pregao,periodEnd:nota.data_pregao,report:{parser:"clear_avista_v1",parser_version:"1.0.1",user_reviewed:true,review_scope:"11 custos discriminados e IRRF separado"}};
   } else { preparoUltimoPdfRegistro=null; }
   return {nota:notaV3,opcoes:opcoes};
 }
@@ -4208,7 +4231,17 @@ function preparoAtualizarDisponibilidadeV2(nota, adaptadoPreviamente) {
       preparoMostrarEnvioBloqueado(nota, mensagem);
       return;
     }
-    const mensagem = "nota originada de PDF; proveniência será registrada pelo fluxo V3 autenticado.";
+    const provenienciaPdfJaRegistrada = !!(
+      preparoUltimoPdfRegistro &&
+      preparoUltimoPdfRegistro.alreadyRegistered === true &&
+      preparoUltimoPdfRegistro.file === preparoUltimoPdfFile &&
+      preparoUltimoPdfRegistro.ownerId === ownerPaginaAtual() &&
+      preparoUltimoPdfRegistro.periodStart === nota.data_pregao &&
+      preparoUltimoPdfRegistro.periodEnd === nota.data_pregao
+    );
+    const mensagem = provenienciaPdfJaRegistrada
+      ? "nota originada de PDF; proveniência existente será reutilizada pelo fluxo V3 autenticado."
+      : "nota originada de PDF; proveniência será registrada pelo fluxo V3 autenticado.";
     status.textContent = "Sidecar V2 permanece local; " + mensagem;
   }
   const owner = ownerPaginaAtual();
@@ -4253,8 +4286,15 @@ function preparoAtualizarDisponibilidadeV2(nota, adaptadoPreviamente) {
   }
   botao.disabled = false;
   if (pdfImport) botao.disabled = true;
-  status.textContent = pdfImport ? "PDF aprovado para envio V3 com proveniência; Sidecar V2 permanece bloqueado/local." : "Aprovada pelo contrato V3. O registro local no Sidecar V2 continua sem envio.";
-
+  const pdfJaRegistrado = !!(
+    pdfImport && preparoUltimoPdfRegistro &&
+    preparoUltimoPdfRegistro.alreadyRegistered === true
+  );
+  status.textContent = pdfImport
+    ? (pdfJaRegistrado
+      ? "Proveniência PDF já localizada e validada por hash, documento, importação e 12 linhas. O envio reutilizará o registro existente, sem novo upload."
+      : "Prévia V3 aprovada localmente; o Supabase validará a proveniência do PDF somente após a confirmação do envio. O Sidecar V2 permanece bloqueado/local.")
+    : "Nota aprovada localmente pelo contrato V3. O registro no Sidecar V2 continua sem envio.";
   preparoUltimoPayloadV3 = adaptado.payload;
   preparoUltimoPayloadV3Snapshot = JSON.stringify(nota);
   preparoUltimoPayloadV3Owner = owner;
@@ -4264,7 +4304,11 @@ function preparoAtualizarDisponibilidadeV2(nota, adaptadoPreviamente) {
     enviar.hidden = false;
     enviar.disabled = false;
     statusEnvio.className = "muted";
-    statusEnvio.textContent = nota.origem_dados === "pdf_import" ? "PDF Clear A Vista aprovado. O envio exige confirmação para armazenar o arquivo privado e registrar a proveniência." : "Nota manual A Vista aprovada. O envio remoto exige clique e confirmação adicionais.";
+    statusEnvio.textContent = nota.origem_dados === "pdf_import"
+      ? (pdfJaRegistrado
+        ? "O documento, a importação Clear e as 12 linhas já existem no Supabase. Após sua confirmação, o sistema reutilizará esses registros e tentará gravar a nota sem reenviar o PDF."
+        : "Prévia local pronta. Após sua confirmação, o envio remoto registrará a proveniência do PDF e tentará gravar a nota. Nada foi gravado ainda.")
+      : "Nota manual A Vista aprovada localmente. O envio remoto exige clique e confirmação adicionais.";
   }
 }
 
@@ -4624,12 +4668,25 @@ async function preparoEnviarSupabaseUI() {
       return;
     }
 
-    botao.textContent = "Envio recusado — preparar novamente";
+    const mensagemErroEnvio =
+      (resultado && resultado.error && resultado.error.message) || "erro não classificado";
+    const provenienciaPdfRegistrada = !!(
+      resultado && resultado.document && resultado.document.import_id
+    );
     botao.disabled = true;
     status.className = "muted err";
-    status.textContent = "O envio foi recusado e não foi confirmado: " +
-      ((resultado && resultado.error && resultado.error.message) || "erro não classificado") +
-      ". Corrija a causa e gere uma nova pré-visualização antes de tentar novamente.";
+    if (provenienciaPdfRegistrada) {
+      botao.textContent = "Proveniência registrada — recuperação pendente";
+      status.textContent =
+        "O PDF e sua proveniência já foram registrados, mas a nota não foi gravada: " +
+        mensagemErroEnvio +
+        ". Não reenvie o PDF. A recuperação deve reutilizar a importação existente.";
+    } else {
+      botao.textContent = "Envio recusado — preparar novamente";
+      status.textContent = "O envio foi recusado e não foi confirmado: " +
+        mensagemErroEnvio +
+        ". Corrija a causa e gere uma nova pré-visualização antes de tentar novamente.";
+    }
   } catch (erro) {
     botao.disabled = true;
     botao.textContent = "Envio bloqueado — preparar novamente";
@@ -4740,7 +4797,9 @@ function preparoRenderResultadoV3(adaptado) {
   if (irrfZero) irrfZero.checked = false;
 }
 
-function preparoPrepararUI() {
+async function preparoPrepararUI() {
+  if (preparoPdfLocalizacaoEmAndamento) return;
+
   let nota;
   try {
     nota = preparoNotaSelecionada();
@@ -4785,6 +4844,62 @@ function preparoPrepararUI() {
       }
       if (!window.FiscalNotaV3 || typeof window.FiscalNotaV3.adaptarNota !== "function") {
         throw new Error("Adaptador FiscalNotaV3 indisponível.");
+      }
+      if (nota.origem_dados === "pdf_import") {
+        if (preparoPdfLocalizacaoEmAndamento) return;
+        const arquivoPdf = preparoUltimoPdfFile;
+        if (!arquivoPdf || arquivoPdf.type !== "application/pdf") {
+          throw new Error("Selecione novamente o PDF original para localizar a proveniência já registrada.");
+        }
+        if (!window.FiscalAuthV3 || typeof window.FiscalAuthV3.localizarPdfClear !== "function") {
+          throw new Error("Consulta autenticada de proveniência PDF indisponível. Atualize a aplicação publicada.");
+        }
+        preparoPdfLocalizacaoEmAndamento = true;
+        let localizacaoPdf;
+        try {
+          localizacaoPdf = await window.FiscalAuthV3.localizarPdfClear({
+            expectedUserId: owner,
+            file: arquivoPdf,
+            tradeDate: nota.data_pregao
+          }, { expectedUserId: owner });
+        } finally {
+          preparoPdfLocalizacaoEmAndamento = false;
+        }
+        if (!localizacaoPdf || localizacaoPdf.error || !localizacaoPdf.data) {
+          throw new Error(
+            (localizacaoPdf && localizacaoPdf.error && localizacaoPdf.error.message) ||
+            "Não foi possível confirmar a proveniência PDF. Nenhum novo upload será iniciado."
+          );
+        }
+        if (localizacaoPdf.data.found === true) {
+          const achado = localizacaoPdf.data;
+          if (!achado.document || !achado.import || !achado.importRowIds) {
+            throw new Error("A proveniência PDF encontrada está incompleta. O envio permanece bloqueado.");
+          }
+          preparoUltimoPdfRegistro = {
+            file: arquivoPdf,
+            filename: arquivoPdf.name,
+            documentId: achado.document.document_id,
+            importId: achado.import.import_id,
+            importRowIds: achado.importRowIds,
+            periodStart: achado.document.period_start,
+            periodEnd: achado.document.period_end,
+            ownerId: owner,
+            report: achado.import.report,
+            alreadyRegistered: true,
+            documentData: {
+              document_id: achado.document.document_id,
+              import_id: achado.import.import_id,
+              storage_path: achado.document.storage_path,
+              sha256: achado.document.sha256,
+              byte_size: achado.document.byte_size
+            }
+          };
+        } else if (localizacaoPdf.data.found === false) {
+          preparoUltimoPdfRegistro = null;
+        } else {
+          throw new Error("A consulta retornou um estado de proveniência desconhecido. O envio permanece bloqueado.");
+        }
       }
       const entradaV3 = preparoEntradaAdaptadorV3(nota, owner);
       const adaptado = window.FiscalNotaV3.adaptarNota(entradaV3.nota, entradaV3.opcoes);

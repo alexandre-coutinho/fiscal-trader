@@ -396,3 +396,84 @@ test("envio V3 de Ações à Vista confirmado usa a mesma confirmação verde re
   assert.match(sucesso, /botao\.hidden = true/);
   assert.match(sucesso, /copiar\.hidden = true/);
 });
+
+test("UI V3 diferencia prévia local de envio remoto e protege proveniência PDF já registrada", function () {
+  const gate = functionSource(
+    "preparoAtualizarDisponibilidadeV2",
+    "preparoEnviarDayTradeSupabaseUI"
+  );
+  assert.match(gate, /Prévia V3 aprovada localmente/);
+  assert.match(gate, /somente após a confirmação do envio/);
+  assert.match(gate, /Nada foi gravado ainda/);
+  assert.doesNotMatch(gate, /PDF aprovado para envio V3 com proveniência/);
+
+  const send = functionSource("preparoEnviarSupabaseUI", "preparoRegistrarV2UI");
+  assert.match(send, /resultado && resultado\.document && resultado\.document\.import_id/);
+  assert.match(send, /Proveniência registrada — recuperação pendente/);
+  assert.match(send, /Não reenvie o PDF/);
+  assert.match(send, /reutilizar a importação existente/);
+});
+test("prévia A Vista consulta por hash e bloqueia duplicidade antes de montar o envelope V3", function () {
+  const start = INDEX.indexOf("async function preparoPrepararUI()");
+  const end = INDEX.indexOf("function preparoCopiarUI(", start);
+  assert.ok(start >= 0 && end > start);
+  const source = INDEX.slice(start, end);
+  assert.match(source, /await window\.FiscalAuthV3\.localizarPdfClear/);
+  assert.match(source, /Nenhum novo upload será iniciado/);
+  assert.match(source, /PROVENIENCIA|localizacaoPdf\.error/);
+  assert.match(source, /alreadyRegistered:\s*true/);
+  assert.match(source, /preparoUltimoPdfRegistro = null/);
+});
+
+test("adaptador V3 reutiliza document_id, import_id e import_row_ids já localizados", function () {
+  const source = functionSource("preparoEntradaAdaptadorV3", "preparoMostrarEnvioBloqueado");
+  const vm = require("node:vm");
+  const file = { name: "nota-clear.pdf", type: "application/pdf" };
+  const ids = {
+    "cost:clearing:taxa_liquidacao": "10000000-0000-4000-8000-000000000001",
+    "cost:clearing:taxa_registro": "10000000-0000-4000-8000-000000000002",
+    "cost:bolsa:taxa_termo_opcoes": "10000000-0000-4000-8000-000000000003",
+    "cost:bolsa:taxa_ana": "10000000-0000-4000-8000-000000000004",
+    "cost:bolsa:emolumentos": "10000000-0000-4000-8000-000000000005",
+    "cost:bolsa:taxa_transferencia_ativos": "10000000-0000-4000-8000-000000000006",
+    "cost:custos_operacionais:taxa_operacional": "10000000-0000-4000-8000-000000000007",
+    "cost:custos_operacionais:execucao": "10000000-0000-4000-8000-000000000008",
+    "cost:custos_operacionais:taxa_custodia": "10000000-0000-4000-8000-000000000009",
+    "cost:custos_operacionais:impostos": "10000000-0000-4000-8000-000000000010",
+    "cost:custos_operacionais:outros": "10000000-0000-4000-8000-000000000011",
+    "irrf:irrf_operacoes": "10000000-0000-4000-8000-000000000012"
+  };
+  const registro = {
+    file, ownerId: "30000000-0000-4000-8000-000000000001",
+    periodStart: "2026-12-08", periodEnd: "2026-12-08",
+    documentId: "20000000-0000-4000-8000-000000000051",
+    importId: "20000000-0000-4000-8000-000000000052",
+    importRowIds: ids, alreadyRegistered: true,
+    documentData: {
+      document_id: "20000000-0000-4000-8000-000000000051",
+      import_id: "20000000-0000-4000-8000-000000000052",
+      storage_path: "30000000-0000-4000-8000-000000000001/20000000-0000-4000-8000-000000000051/nota.pdf",
+      sha256: "a".repeat(64), byte_size: 5
+    }
+  };
+  const sandbox = {
+    preparoUltimoResultado: null,
+    preparoUltimoPdfFile: file,
+    preparoUltimoPdfContext: { nr_nota: "150704139", data_pregao: "2026-12-08" },
+    preparoUltimoPdfRegistro: registro,
+    preparoCatalogosResolvidos: { broker: {}, conta: {}, instrumentos: [] },
+    window: { crypto: { randomUUID: () => { throw new Error("nao deve gerar IDs novos"); } } },
+    JSON, String, Object
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(source + "\nthis.preparoTeste = preparoEntradaAdaptadorV3;", sandbox);
+  const nota = {
+    modo: "acoes_a_vista", origem_dados: "pdf_import",
+    nr_nota: "150704139", data_pregao: "2026-12-08",
+    resumo: { r: { irrf: "0,00" }, pdf_clear: { custos_operacionais: { irrf_operacoes: { valor: "0,00" } } } }
+  };
+  const result = sandbox.preparoTeste(nota, registro.ownerId);
+  assert.equal(result.opcoes.documentId, registro.documentId);
+  assert.equal(result.opcoes.sourceImportId, registro.importId);
+  assert.deepEqual(result.opcoes.importRowIds, ids);
+});
