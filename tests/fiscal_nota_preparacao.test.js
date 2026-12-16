@@ -201,6 +201,50 @@ test("951.287: IRRF vazio bloqueia sem confirmação explícita", async () => {
   assert.equal(comConfirmacao.p_content.summary.irrf, 0);
 });
 
+test("986.433: total_net considera IRRF Day Trade separado dos custos", () => {
+  const nota = fixture.criarNota();
+  const valoresAssinados = [
+    6922, -3078, 1922, -6078, 5922, -1200, -14578, -18200, -16000, -26100,
+    -18400, -6922, 7078, 2156, 8578, 20578, 1400, 7700, 16400, 24600, 18700
+  ];
+  nota.nr_nota = "986.433";
+  nota.data_pregao = "2026-12-04";
+  nota.linhas = valoresAssinados.map((valor) => ({
+    tipo: "DAY TRADE",
+    valor_signed: valor
+  }));
+  nota.resumo.r.valor_negocios = "114,00";
+  nota.resumo.dc.valor_negocios_dc = "C";
+  nota.resumo.r.total_custos = "16,06";
+  nota.resumo.r.irrf_dt = "0,97";
+  nota.resumo.r.irrf = "";
+  nota.resumo.r.total_liquido = "96,97";
+  nota.resumo.dc.total_liquido_dc = "C";
+  nota.total_liquido = 9697;
+  nota.resumo.r.total_conferencia = "113,50";
+  nota.resumo.dc.total_conferencia_dc = "D";
+  nota.total_conferencia = -11350;
+
+  const resultado = preparacao.analisarNotaLocal(nota);
+
+  assert.equal(valoresAssinados.reduce((soma, valor) => soma + valor, 0), 11400);
+  assert.equal(resultado.totais.gross_value, 11400);
+  assert.equal(resultado.totais.total_costs, 1606);
+  assert.equal(resultado.totais.irrf_day_trade, 97);
+  assert.equal(resultado.totais.total_net, 9697);
+  assert.equal(resultado.totais.total_conference, -11350);
+  assert.equal(resultado.irrfVazio, true);
+
+  const semDescontoIrrfDt = fixture.copiar(nota);
+  semDescontoIrrfDt.resumo.r.total_liquido = "97,94";
+  semDescontoIrrfDt.total_liquido = 9794;
+  assert.throws(
+    () => preparacao.analisarNotaLocal(semDescontoIrrfDt),
+    (erro) => erro.codigo === "TOTAL_DIVERGENTE" &&
+      erro.campo === "summary.total_net"
+  );
+});
+
 test("951.287: total_conference conserva D/C próprio e não altera total_net", async () => {
   const nota = fixture.criarNota();
   nota.resumo.r.total_conferencia = "13,50";

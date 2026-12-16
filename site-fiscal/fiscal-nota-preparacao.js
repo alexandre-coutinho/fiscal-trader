@@ -253,10 +253,11 @@
 
     /* Aritmetica bloqueante do contrato local (MIGRATION_06, §5.2 e §7.5):
        a soma assinada das linhas fecha com o valor dos negocios assinado e
-       o total liquido e o valor dos negocios menos os custos. Todos os
-       valores estao em centavos inteiros, portanto a comparacao e exata e
-       uma diferenca de um centavo ja bloqueia. total_conference permanece
-       independente e nao entra em nenhuma das duas igualdades. */
+       o total liquido e o valor dos negocios menos custos e IRRF Day Trade,
+       que e informado separadamente de total_custos. Todos os valores estao
+       em centavos inteiros, portanto a comparacao e exata e uma diferenca de
+       um centavo ja bloqueia. total_conference permanece independente e
+       nao entra em nenhuma das duas igualdades. */
     if (somaLinhas !== grossSigned) {
       throw falha(
         "summary.valor_negocios",
@@ -265,11 +266,12 @@
         "TOTAL_DIVERGENTE"
       );
     }
-    if (grossSigned - costsAbs !== totalNet) {
+    const totalLiquidoEsperado = grossSigned - costsAbs - irrfDtAbs;
+    if (totalLiquidoEsperado !== totalNet) {
       throw falha(
         "summary.total_net",
-        "valor dos negocios menos custos (" + (grossSigned - costsAbs) +
-        ") difere de total_net (" + totalNet + ").",
+        "valor dos negocios menos custos e IRRF Day Trade (" +
+          totalLiquidoEsperado + ") difere de total_net (" + totalNet + ").",
         "TOTAL_DIVERGENTE"
       );
     }
