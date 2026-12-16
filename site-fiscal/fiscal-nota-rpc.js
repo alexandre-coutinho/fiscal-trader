@@ -272,11 +272,15 @@
       if (linha.direction !== "D" && linha.direction !== "C") {
         throw erro(campo + ".direction", "direction invalida");
       }
-      if (linha.side === "compra" && linha.direction !== "D") {
-        throw erro(campo + ".direction", "compra exige direction D");
-      }
-      if (linha.side === "venda" && linha.direction !== "C") {
-        throw erro(campo + ".direction", "venda exige direction C");
+      /* O contrato V2 de Day Trade/Futuros preserva side e D/C de forma
+         independente. A regra historica continua para Acoes a Vista V2. */
+      if (header.mode === "acoes_a_vista") {
+        if (linha.side === "compra" && linha.direction !== "D") {
+          throw erro(campo + ".direction", "compra exige direction D");
+        }
+        if (linha.side === "venda" && linha.direction !== "C") {
+          throw erro(campo + ".direction", "venda exige direction C");
+        }
       }
       if (!Number.isSafeInteger(linha.quantity) ||
           linha.quantity < 1 ||

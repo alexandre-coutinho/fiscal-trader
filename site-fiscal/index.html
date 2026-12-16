@@ -361,6 +361,11 @@ footer a{color:var(--accent)}
       <label>Nota local <select id="prepNota"></select></label>
       <label>Corretora (catálogo) <input id="prepCorretora" value="Clear" autocomplete="off"></label>
       <label>Conta (catálogo) <input id="prepConta" value="Clear" autocomplete="off"></label>
+      <label>Notas enviadas
+        <select id="prepNotasEnviadas" aria-label="Notas já enviadas ao Supabase" disabled>
+          <option value="">Carregando...</option>
+        </select>
+      </label>
     </div>
     <p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <button id="btnPrepResolver" class="small" type="button">Resolver catálogos (somente leitura)</button>
@@ -1132,6 +1137,7 @@ let catalogoAccountId = null;
 let preparoCatalogosResolvidos = null;
 let preparoCatalogosContexto = null;
 let preparoNotaIdAtual = null;
+let preparoNotasEnviadasGeracao = 0;
 let preparoUltimoResultado = null;
 let preparoResultadoContexto = null;
 let preparoResolucaoGeracao = 0;
@@ -3643,6 +3649,46 @@ function preparoStatus(mensagem, classe) {
   el.className = "muted " + (classe || "");
 }
 
+async function preparoCarregarNotasEnviadas() {
+  const select = document.getElementById("prepNotasEnviadas");
+  if (!select) return;
+  const geracao = ++preparoNotasEnviadasGeracao;
+  const owner = ownerPaginaAtual();
+
+  select.disabled = true;
+  select.innerHTML = '<option value="">Carregando...</option>';
+
+  if (!owner || !window.FiscalAuthV3 ||
+      typeof window.FiscalAuthV3.listarNotasEnviadas !== "function") {
+    select.innerHTML = '<option value="">Entre na conta</option>';
+    return;
+  }
+
+  try {
+    const resposta = await window.FiscalAuthV3.listarNotasEnviadas({
+      expectedUserId: owner
+    });
+    if (geracao !== preparoNotasEnviadasGeracao || owner !== ownerPaginaAtual()) return;
+    if (!resposta || resposta.error || !Array.isArray(resposta.data)) {
+      select.innerHTML = '<option value="">Não foi possível confirmar</option>';
+      return;
+    }
+
+    const numeros = resposta.data;
+    if (numeros.length === 0) {
+      select.innerHTML = '<option value="">Nenhuma nota enviada</option>';
+      return;
+    }
+    select.innerHTML = '<option value="">Selecione...</option>' + numeros.map(function (numero) {
+      return '<option value="' + esc(numero) + '">' + esc(numero) + '</option>';
+    }).join("");
+    select.disabled = false;
+  } catch (_) {
+    if (geracao !== preparoNotasEnviadasGeracao || owner !== ownerPaginaAtual()) return;
+    select.innerHTML = '<option value="">Não foi possível confirmar</option>';
+  }
+}
+
 function preparoNotaSelecionada() {
   const select = document.getElementById("prepNota");
   const id = select ? select.value : "";
@@ -4391,6 +4437,7 @@ async function preparoEnviarDayTradeSupabaseUI(botao, status, nota) {
       botao.textContent = "Enviar nota ao Supabase";
       status.className = "ok";
       status.textContent = "Enviado com sucesso!";
+      preparoCarregarNotasEnviadas();
 
       const statusV2 = document.getElementById("prepV2Status");
       if (statusV2) {
@@ -4541,6 +4588,7 @@ async function preparoEnviarSupabaseUI() {
       botao.textContent = "Enviar nota ao Supabase";
       status.className = "ok";
       status.textContent = "Enviado com sucesso!";
+      preparoCarregarNotasEnviadas();
 
       const statusV2 = document.getElementById("prepV2Status");
       if (statusV2) {
@@ -4954,6 +5002,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (window.FiscalAuth && typeof window.FiscalAuth.onAuthChange === "function") {
     window.FiscalAuth.onAuthChange(catalogoLimparSelecao);
     window.FiscalAuth.onAuthChange(preparoLimparSelecao);
+    window.FiscalAuth.onAuthChange(preparoCarregarNotasEnviadas);
   }
   const btnTentarSalvar = document.getElementById("btnTentarSalvar");
   if (btnTentarSalvar) btnTentarSalvar.onclick = () => tentarSalvarPendente();

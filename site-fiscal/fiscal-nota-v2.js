@@ -451,7 +451,7 @@
     return dc === "D" ? -Math.abs(centavos) : Math.abs(centavos);
   }
 
-  function montarLinha(linha, indice, notaId, notaUuid, identidades) {
+  function montarLinha(linha, indice, notaId, notaUuid, identidades, modoNota) {
     exigirObjeto(linha, "linha");
     if (!Number.isSafeInteger(indice) || indice < 0) {
       throw falha("linha.line_number", "indice de linha invalido");
@@ -486,8 +486,12 @@
     const dc = exigirTexto(linha.dc, "linha.dc", true);
     if (lado !== "C" && lado !== "V") throw falha("linha.lado", "lado invalido");
     if (dc !== "D" && dc !== "C") throw falha("linha.dc", "direcao invalida");
-    if (lado === "C" && dc !== "D") throw falha("linha.dc", "compra exige direcao D");
-    if (lado === "V" && dc !== "C") throw falha("linha.dc", "venda exige direcao C");
+    /* Em Acoes a Vista V2, conserva-se a regra historica. Em Day Trade/Futuros,
+       side (compra/venda) e direction (D/C) sao campos independentes da nota. */
+    if (modoNota === "acoes_a_vista") {
+      if (lado === "C" && dc !== "D") throw falha("linha.dc", "compra exige direcao D");
+      if (lado === "V" && dc !== "C") throw falha("linha.dc", "venda exige direcao C");
+    }
 
     const modalidade = mapearModalidadeRemota(linha.modalidade);
     const ticker = normalizarTicker(linha.mercadoria);
@@ -555,7 +559,7 @@
     }
     const identidadesLinhas = new Map();
     const linhasV2 = linhas.map(function (linha, indice) {
-      return montarLinha(linha, indice, nota.id, notaUuid, identidadesLinhas);
+      return montarLinha(linha, indice, nota.id, notaUuid, identidadesLinhas, modo);
     });
 
     const grossValueCentavos = resumoCentavos(nota, "valor_negocios", false);

@@ -200,6 +200,35 @@ test("1. preparacao correta do envelope v2", () => {
   assert.equal(Object.isFrozen(env.p_content), true);
 });
 
+test("1b. RPC Day Trade transmite compra/C preservando direction original", async () => {
+  const notaMista = nota({
+    linhas: [
+      linha({ lado: "C", dc: "C" }),
+      linha({ id: LINHA_2, lado: "V", dc: "D" })
+    ]
+  });
+  const mock = clienteSucesso("created");
+  const resultado = await rpc.transmitirNotaDayTrade(opcoes({
+    nota: notaMista,
+    client: mock
+  }));
+
+  assert.equal(resultado.ok, true);
+  assert.equal(mock.chamadas.length, 1);
+  assert.equal(mock.chamadas[0].funcao, "create_daytrade_note");
+  assert.equal(mock.chamadas[0].argumentos.p_content.lines[0].side, "compra");
+  assert.equal(mock.chamadas[0].argumentos.p_content.lines[0].direction, "C");
+  assert.equal(mock.chamadas[0].argumentos.p_content.lines[1].side, "venda");
+  assert.equal(mock.chamadas[0].argumentos.p_content.lines[1].direction, "D");
+});
+
+test("1c. validador V2 mantém regra lado/D-C em Acoes a Vista", () => {
+  const envelope = envelopeClonado();
+  envelope.p_content.header.mode = "acoes_a_vista";
+  envelope.p_content.lines[0].direction = "C";
+  assert.throws(() => rpc.validarEnvelope(envelope), /compra exige direction D/);
+});
+
 test("2. chamada simulada com os tres parametros da RPC", async () => {
   const env = rpc.prepararEnvelopeFiscal(opcoes());
   const mock = clienteSucesso("created");
@@ -609,6 +638,8 @@ test("27. validarEnvelope exige chaves exatas em todos os niveis", () => {
     alterar(env);
     assert.throws(() => rpc.validarEnvelope(env));
   });
+
+
 });
 
 test("28. envelope adulterado e bloqueado antes da RPC", async () => {
@@ -639,7 +670,7 @@ test("30b. valores invalidos no envelope sao bloqueados", () => {
     function (env) { env.p_content.header.account_id = "nao-e-uuid"; },
     function (env) { env.p_content.lines[0].price = "100"; },
     function (env) { env.p_content.lines[0].quantity = 0; },
-    function (env) { env.p_content.lines[0].side = "venda"; },
+    function (env) { env.p_content.lines[0].side = "invalid"; },
     function (env) { env.p_content.lines[0].ticker = "wdo"; },
     function (env) { env.p_content.summary.total_net = "0"; }
   ];
@@ -648,6 +679,11 @@ test("30b. valores invalidos no envelope sao bloqueados", () => {
     alterar(env);
     assert.throws(() => rpc.validarEnvelope(env));
   });
+
+  const aVista = envelopeClonado();
+  aVista.p_content.header.mode = "acoes_a_vista";
+  aVista.p_content.lines[0].direction = "C";
+  assert.throws(() => rpc.validarEnvelope(aVista), /compra exige direction D/);
 });
 
 test("31. supersedes_id divergente na resposta e indeterminado", async () => {

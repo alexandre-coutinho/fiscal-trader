@@ -1276,6 +1276,103 @@
     return { data: resposta.data, error: null };
   }
 
+  async function fiscalAuthListarNotasEnviadas(opcoes) {
+    if (state.ready !== true) {
+      return respostaErroPonte("PGRST301", "Autenticacao ainda nao inicializada.", 401);
+    }
+    if (state.configured !== true || !state.client) {
+      return respostaErroPonte("PGRST106", "Cliente Supabase indisponivel.", 500);
+    }
+    if (state.busy === true) {
+      return respostaErroPonte("PGRST301", "Operacao de autenticacao em andamento.", 401);
+    }
+    if (state.validated !== true || !state.session || !state.user || !state.user.id) {
+      return respostaErroPonte("PGRST301", "Sessao nao autenticada ou nao validada.", 401);
+    }
+
+    const usuario = state.user;
+    try {
+      validarOpcoesCreateNote(opcoes, usuario.id);
+    } catch (e) {
+      return respostaErroPonte(e.codigo || "42501", e.message, e.status || 403);
+    }
+
+    const geracao = state.generation;
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte("PGRST301", "Contexto autenticado alterado antes da listagem.", 401);
+    }
+    if (typeof state.client.schema !== "function") {
+      return respostaErroPonte("PGRST106", "Cliente Supabase nao oferece schema().", 500);
+    }
+
+    let clienteFiscal;
+    try {
+      clienteFiscal = state.client.schema("fiscal");
+    } catch (_) {
+      return respostaErroPonte("PGRST106", "Nao foi possivel selecionar o schema fiscal.", 500);
+    }
+    if (!clienteFiscal || typeof clienteFiscal.from !== "function") {
+      return respostaErroPonte("PGRST106", "Schema fiscal indisponivel para consulta.", 500);
+    }
+
+    let resposta;
+    try {
+      const consulta = clienteFiscal
+        .from("notes")
+        .select("note_number,created_at")
+        .eq("owner_id", usuario.id)
+        .order("created_at", { ascending: false })
+        .limit(1000);
+      resposta = await consulta;
+    } catch (_) {
+      if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+        return respostaErroPonte(
+          "AUTH_CONTEXT_CHANGED",
+          "Contexto de autenticacao alterado durante a listagem.",
+          503
+        );
+      }
+      return respostaErroPonte("CONSULTA_FALHOU", "Falha na consulta read-only das notas enviadas.", 503);
+    }
+
+    if (!contextoAutenticacaoValido(usuario.id, geracao)) {
+      return respostaErroPonte(
+        "AUTH_CONTEXT_CHANGED",
+        "Contexto de autenticacao alterado durante a listagem.",
+        503
+      );
+    }
+    if (resposta && resposta.error) return resposta;
+    if (!resposta || !Array.isArray(resposta.data)) {
+      return respostaErroPonte(
+        "CONSULTA_INDETERMINADA",
+        "Resposta ambigua ou nula da listagem; nao tratar como ausencia de notas.",
+        503
+      );
+    }
+
+    const numeros = [];
+    const vistos = new Set();
+    for (const linha of resposta.data) {
+      if (!ehObjetoSimples(linha) ||
+          typeof linha.note_number !== "string" ||
+          linha.note_number.trim() === "" ||
+          linha.note_number.length > 100) {
+        return respostaErroPonte(
+          "RESPOSTA_INVALIDA",
+          "A listagem retornou numero de nota invalido.",
+          502
+        );
+      }
+      const numero = linha.note_number.trim();
+      if (!vistos.has(numero)) {
+        vistos.add(numero);
+        numeros.push(numero);
+      }
+    }
+    return { data: numeros, error: null };
+  }
+
   async function fiscalAuthCreateNoteV3(args, opcoes) {
     if (state.ready !== true) {
       return respostaErroPonte("PGRST301", "Autenticacao ainda nao inicializada.", 401);
@@ -1418,6 +1515,7 @@
   window.FiscalAuthV3 = Object.freeze({
     createNoteV3: fiscalAuthCreateNoteV3,
     consultarNotaPorClientId: fiscalAuthConsultarNotaPorClientId,
+    listarNotasEnviadas: fiscalAuthListarNotasEnviadas,
     registrarPdfClear: fiscalAuthRegistrarPdfClear
   });
 

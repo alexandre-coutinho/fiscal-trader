@@ -207,9 +207,30 @@ test("11. mapeamento C/V para compra/venda", () => {
   assert.equal(out.p_content.lines[1].direction, "C");
 });
 
-test("12. validacao D/C e incompatibilidade lado x direcao", () => {
-  assert.throws(() => adaptar(notaLocal({ linhas: [linhaLocal({ lado: "C", dc: "C" })] })), /compra exige direcao D/);
-  assert.throws(() => adaptar(notaLocal({ linhas: [linhaLocal({ lado: "V", dc: "D" })] })), /venda exige direcao C/);
+test("12. Day Trade/Futuros preserva side e D/C de forma independente", () => {
+  const out = adaptar(notaLocal({
+    linhas: [
+      linhaLocal({ lado: "C", dc: "C" }),
+      linhaLocal({ id: LINHA_2, lado: "V", dc: "D" })
+    ]
+  }));
+  assert.equal(out.p_content.lines[0].side, "compra");
+  assert.equal(out.p_content.lines[0].direction, "C");
+  assert.equal(out.p_content.lines[1].side, "venda");
+  assert.equal(out.p_content.lines[1].direction, "D");
+});
+
+test("12b. Acoes a Vista V2 conserva a regra historica lado x D/C", () => {
+  assert.throws(
+    () => adaptar(notaLocal({
+      modo: "acoes_a_vista",
+      linhas: [linhaLocal({ lado: "C", dc: "C" })]
+    })),
+    /compra exige direcao D/
+  );
+});
+
+test("12c. D/C invalido continua bloqueado", () => {
   assert.throws(() => adaptar(notaLocal({ linhas: [linhaLocal({ dc: "" })] })), /linha\.dc/);
 });
 

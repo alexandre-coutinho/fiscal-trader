@@ -117,6 +117,7 @@ function harness(opcoes) {
             tabela: tabela,
             select: null,
             filtros: [],
+            ordem: null,
             limite: null
           };
           estado.fromCalls.push(registro);
@@ -127,6 +128,10 @@ function harness(opcoes) {
             },
             eq: function (coluna, valor) {
               registro.filtros.push([coluna, valor]);
+              return builder;
+            },
+            order: function (coluna, opcoesOrdem) {
+              registro.ordem = { coluna: coluna, opcoes: opcoesOrdem };
               return builder;
             },
             limit: function (n) {
@@ -260,7 +265,7 @@ test("ponte v3: logout durante a RPC vira contexto alterado", async function () 
 test("ponte v3: API congelada e sem cliente ou tokens", async function () {  const h = harness();
   await h.iniciar();
   assert.equal(Object.isFrozen(h.FiscalAuthV3), true);
-  assert.deepEqual(Object.keys(h.FiscalAuthV3), ["createNoteV3", "consultarNotaPorClientId", "registrarPdfClear"]);
+  assert.deepEqual(Object.keys(h.FiscalAuthV3), ["createNoteV3", "consultarNotaPorClientId", "listarNotasEnviadas", "registrarPdfClear"]);
   assert.equal(Object.isFrozen(h.FiscalAuth), true);
   assert.equal(typeof h.FiscalAuth.createNote, "function");
   assert.equal("createNoteV3" in h.FiscalAuth, false);
@@ -440,6 +445,79 @@ test("reconciliacao: chaves extras bloqueiam e logout durante consulta vira cont
   await h2.iniciar();
   const resultado = await h2.FiscalAuthV3.consultarNotaPorClientId({
     clientId: fixture.REMOTE_LINEAGE_ID,
+    expectedUserId: fixture.OWNER_ID
+  });
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "AUTH_CONTEXT_CHANGED");
+});
+
+test("notas enviadas: listagem read-only filtra owner e retorna somente numeros unicos", async function () {
+  const h = harness({
+    fromResult: {
+      data: [
+        { note_number: "951.287", created_at: "2026-12-16T10:00:00Z" },
+        { note_number: "951.286", created_at: "2026-12-15T10:00:00Z" },
+        { note_number: "951.287", created_at: "2026-12-14T10:00:00Z" }
+      ],
+      error: null
+    }
+  });
+  await h.iniciar();
+
+  const resultado = await h.FiscalAuthV3.listarNotasEnviadas({
+    expectedUserId: fixture.OWNER_ID
+  });
+
+  assert.equal(resultado.error, null);
+  assert.deepEqual(Array.from(resultado.data), ["951.287", "951.286"]);
+  assert.equal(h.estado.rpcCalls.length, 0);
+  assert.equal(h.estado.fromCalls.length, 1);
+  const chamada = h.estado.fromCalls[0];
+  assert.equal(chamada.schema, "fiscal");
+  assert.equal(chamada.tabela, "notes");
+  assert.equal(chamada.select, "note_number,created_at");
+  assert.deepEqual(chamada.filtros, [["owner_id", fixture.OWNER_ID]]);
+  assert.equal(chamada.ordem.coluna, "created_at");
+  assert.equal(chamada.ordem.opcoes.ascending, false);
+  assert.equal(chamada.limite, 1000);
+});
+
+test("notas enviadas: sessao, owner divergente e resposta ambigua falham fechados", async function () {
+  const semSessao = harness({ session: null, user: null });
+  await semSessao.iniciar();
+  const bloqueado = await semSessao.FiscalAuthV3.listarNotasEnviadas({
+    expectedUserId: fixture.OWNER_ID
+  });
+  assert.equal(bloqueado.error.code, "PGRST301");
+  assert.equal(semSessao.estado.fromCalls.length, 0);
+
+  const h = harness();
+  await h.iniciar();
+  const divergente = await h.FiscalAuthV3.listarNotasEnviadas({
+    expectedUserId: fixture.VALE3_ID
+  });
+  assert.equal(divergente.error.code, "42501");
+  assert.equal(h.estado.fromCalls.length, 0);
+
+  const ambiguo = harness({ fromResult: { data: null, error: null } });
+  await ambiguo.iniciar();
+  const semResposta = await ambiguo.FiscalAuthV3.listarNotasEnviadas({
+    expectedUserId: fixture.OWNER_ID
+  });
+  assert.equal(semResposta.data, null);
+  assert.equal(semResposta.error.code, "CONSULTA_INDETERMINADA");
+});
+
+test("notas enviadas: logout durante consulta invalida o resultado", async function () {
+  let h;
+  h = harness({
+    fromHandler: function () {
+      h.estado.authCallback("SIGNED_OUT", null);
+      return { data: [{ note_number: "951.287", created_at: "2026-12-16T10:00:00Z" }], error: null };
+    }
+  });
+  await h.iniciar();
+  const resultado = await h.FiscalAuthV3.listarNotasEnviadas({
     expectedUserId: fixture.OWNER_ID
   });
   assert.equal(resultado.data, null);
