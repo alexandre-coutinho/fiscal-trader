@@ -78,6 +78,21 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     </div>
   </div>
   <div class="card">
+    <h2>Resumo de risco atual</h2>
+    <div class="grid">
+      <div class="kpi"><div class="label">Saldo disponível</div><div class="value" id="kpiSaldo">R$ 0,00</div></div>
+      <div class="kpi"><div class="label">Saldo em Ações</div><div class="value" id="kpiVM">R$ 0,00</div></div>
+      <div class="kpi"><div class="label">Risco agregado (limite)</div><div class="value" id="kpiRisco">R$ 0,00</div></div>
+    </div>
+    <div style="margin-top:.75rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+      <label>Percentual de limite: <input id="inputPercLimite" type="number" min="0" max="100" step="0.1" style="width:80px"> %</label>
+      <button id="btnPercLimite" type="button" class="small">Aplicar</button>
+    </div>
+    <p id="avisoSaldoInicial" class="muted hidden" style="color:var(--warn)">Saldo inicial da corretora não configurado. O saldo disponível e o risco agregado ficam n/c; a base do demonstrativo semanal não substitui essa configuração.</p>
+    <p id="avisoIncompleto" class="muted hidden">Risco agregado incompleto: existem posições sem dados suficientes.</p>
+    <p id="avisoSaldo" class="muted hidden">Saldo incompleto: existem posições sem cotação. Risco agregado não confiável.</p>
+  </div>
+  <div class="card">
     <h2>Saldo inicial da corretora</h2>
     <p class="muted">Este é o capital de abertura da conta na corretora. Ele compõe o saldo disponível e o risco agregado. É independente do saldo inicial do demonstrativo semanal abaixo; alterar um não altera o outro.</p>
     <div class="grid weekly-setup">
@@ -126,22 +141,6 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     <p id="fatorLucroAviso" class="muted hidden" role="status" aria-live="polite"></p>
     <p class="muted">O resultado das notas é somente leitura. Aportes/depósitos, retiradas e taxas manuais são mantidos no histórico e no backup do Risco.</p>
 
-    <h3>Resumo de risco atual</h3>
-    <div class="grid">
-      <div class="kpi"><div class="label">Saldo disponível</div><div class="value" id="kpiSaldo">R$ 0,00</div></div>
-      <div class="kpi"><div class="label">Saldo em Ações</div><div class="value" id="kpiVM">R$ 0,00</div></div>
-      <div class="kpi"><div class="label">Risco agregado (limite)</div><div class="value" id="kpiRisco">R$ 0,00</div></div>
-    </div>
-    <div style="margin-top:.75rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
-      <label>Percentual de limite: <input id="inputPercLimite" type="number" min="0" max="100" step="0.1" style="width:80px"> %</label>
-      <button id="btnPercLimite" type="button" class="small">Aplicar</button>
-    </div>
-    <p id="situacaoGeral" class="muted" style="margin-top:.75rem">Situação: monitoramento inicial.</p>
-    <p id="avisoSaldoInicial" class="muted hidden" style="color:var(--warn)">Saldo inicial da corretora não configurado. O saldo disponível e o risco agregado ficam n/c; a base do demonstrativo semanal não substitui essa configuração.</p>
-    <p id="resultadoDayTrade" class="muted" style="margin-top:.5rem">Resultado líquido Day Trade: R$ 0,00 (0 notas)</p>
-    <p id="composicaoSaldo" class="muted" style="margin-top:.25rem;font-size:.85rem">Composição: saldo inicial da corretora + movimentações Swing + valor de mercado das posições Swing + resultado líquido Day Trade/Futuros = saldo disponível. O resultado Swing das notas não é somado para evitar duplicidade.</p>
-    <p id="avisoIncompleto" class="muted hidden">Risco agregado incompleto: existem posições sem dados suficientes.</p>
-    <p id="avisoSaldo" class="muted hidden">Saldo incompleto: existem posições sem cotação. Risco agregado não confiável.</p>
   </div>
 </main>
 </div>
@@ -505,11 +504,6 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     $("kpiSaldo").textContent = (sd.completo && sd.valor !== null) ? fmt(sd.valor) : "n/c";
     $("kpiVM").textContent = (sd.posicoesSemCotacao && sd.posicoesSemCotacao.length) ? "n/c" : fmt(vm);
     $("kpiRisco").textContent = (agg.incompleto || !sd.completo || agg.limite === null) ? "n/c" : fmt(agg.limite);
-    const fiscalInfo = sd.fiscal || riscoLerDadosFiscais();
-    const elRes = $("resultadoDayTrade");
-    if (elRes) elRes.textContent = (fiscalInfo && fiscalInfo.completo)
-      ? "Resultado líquido Day Trade: " + fmt(fiscalInfo.resultado_day_trade || 0) + " (" + (fiscalInfo.quantidade_day_trade || 0) + " notas)"
-      : "Resultado líquido Day Trade: n/c (notas indisponíveis)";
     renderPainelSemanal();
     const avisoSI = $("avisoSaldoInicial");
     if (avisoSI) {
@@ -520,32 +514,6 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
         avisoSI.textContent = "Saldo inicial da corretora não configurado. O saldo disponível e o risco agregado ficam n/c; a base do demonstrativo semanal não substitui essa configuração.";
       } else if (inconsistente) {
         avisoSI.textContent = "Saldo de caixa inconsistente com o saldo inicial da corretora e as movimentações. O saldo disponível e o risco agregado ficam n/c até a conferência dos dados.";
-      }
-    }
-    const composicaoEl = $("composicaoSaldo");
-    if (composicaoEl) {
-      if (!sd.saldoInicialConfigurado) {
-        composicaoEl.textContent = "Composição indisponível: falta configurar o saldo inicial da corretora. O saldo inicial do demonstrativo semanal não é usado como substituto.";
-      } else if (sd.motivoIncompleto === "saldo_inconsistente" || sd.erro) {
-        composicaoEl.textContent = "Composição inconsistente: " + (sd.erro || "dados de caixa e movimentações divergentes.") + " Cálculo bloqueado.";
-      } else if (sd.motivoIncompleto === "notas_incompletas") {
-        composicaoEl.textContent = "Composição indisponível: leitura das notas fiscais incompleta; os resultados Day Trade e Swing não podem ser exibidos como zero. Cálculo bloqueado.";
-      } else if (sd.motivoIncompleto === "posicao_sem_cotacao") {
-        composicaoEl.textContent = "Composição indisponível: existem posições Swing sem cotação válida; o valor de mercado não pode ser exibido como zero. Cálculo bloqueado.";
-      } else if (!sd.completo) {
-        composicaoEl.textContent = "Composição indisponível: saldo disponível incompleto. Cálculo bloqueado.";
-      } else {
-        composicaoEl.textContent = "Composição: saldo inicial da corretora " + formatarCentavos(sd.saldoInicialCentavos) +
-          " + movimentações Swing " + formatarCentavos(sd.movimentacoesSwingCentavos) +
-          " + valor de mercado Swing " + formatarCentavos(sd.valorMercadoCentavos) +
-          " + resultado Day Trade/Futuros " + formatarCentavos(sd.resultadoDayTradeCentavos) +
-          (sd.resultadoSwingNotasIncluido
-            ? " + resultado Swing das notas " + formatarCentavos(sd.resultadoSwingNotasAplicadoCentavos)
-            : (sd.resultadoSwingNotasCentavos !== 0
-              ? " + resultado Swing das notas não somado (há compras, vendas ou posições Swing registradas no Risco; fiscal: " +
-                formatarCentavos(sd.resultadoSwingNotasCentavos) + ")"
-              : "")) +
-          " = " + (sd.completo && sd.valor !== null ? formatarCentavos(Math.round(sd.valor * 100)) : "n/c") + ".";
       }
     }
     const inputPerc = $("inputPercLimite");
@@ -564,16 +532,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
               : "Saldo incompleto: existem posições sem cotação. Risco agregado não confiável."));
       }
     }
-    if (agg.incompleto || !sd.completo) {
-      $("situacaoGeral").textContent = "Situação: monitoramento incompleto.";
-    } else {
-      const efetivo = agg.somaRiscosEfetivos;
-      if (efetivo > agg.limite) {
-        $("situacaoGeral").textContent = "Situação: risco efetivo (" + fmt(efetivo) + ") acima do limite (" + fmt(agg.limite) + ").";
-      } else {
-        $("situacaoGeral").textContent = "Situação: risco efetivo dentro do limite configurado.";
-      }
-    }
+
   }
 
   function formatarCentavos(valor) {

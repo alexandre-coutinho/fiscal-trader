@@ -1187,6 +1187,10 @@ test("risco: interface remove seções e mantém demonstrativo, resumo e seletor
   );
   assert.match(html, /id="kpiSaldo"/);
   assert.match(html, /id="kpiRisco"/);
+  assert.ok(html.indexOf('<h2>Resumo de risco atual</h2>') >= 0);
+  assert.ok(html.indexOf('<h2>Resumo de risco atual</h2>') < html.indexOf('<h2>Saldo inicial da corretora</h2>'));
+  assert.doesNotMatch(html, /id="situacaoGeral"|id="resultadoDayTrade"|id="composicaoSaldo"/);
+  assert.doesNotMatch(html, /Situa\u00e7\u00e3o: risco efetivo dentro do limite configurado|Resultado l\u00edquido Day Trade:|Composi\u00e7\u00e3o:/);
   assert.match(html, /id="btnRetiradaSemanal"/);
   assert.match(html, /id="btnTaxaSemanal"/);
   assert.match(html, /id="btnDepositoSemanal"/);
@@ -1194,8 +1198,9 @@ test("risco: interface remove seções e mantém demonstrativo, resumo e seletor
   assert.match(html, /riscoDepositar\(window\.riscoState, valor, \$\("semSemanaLancamento"\)\.value\)/);
   assert.match(html, /\$\("btnDepositoSemanal"\)\.onclick = async \(\) => \{[\s\S]*?riscoDepositar\(window\.riscoState, valor, \$\("semSemanaLancamento"\)\.value\)[\s\S]*?await salvarRisco\(\)/);
   assert.match(html, /linha\("Depósito \/ aporte", "deposito"/);
-  assert.match(html, /motivoIncompleto === "notas_incompletas"/);
-  assert.match(html, /motivoIncompleto === "posicao_sem_cotacao"/);
+  assert.match(html, /sd\.fiscal && !sd\.fiscal\.completo/);
+  assert.match(html, /posicoesSemCotacao/);
+  assert.match(html, /id="avisoSaldo"/);
 });
 
 test("risco: depósito manual positivo atualiza caixa, movimento e semana sem alterar saldos iniciais", () => {

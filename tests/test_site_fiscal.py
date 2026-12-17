@@ -443,6 +443,11 @@ def test_persistencia_risco_expoe_aviso_e_retry() -> None:
     assert 'id="tPainelSemanal"' in html
     assert 'id="kpiSaldo"' in html
     assert 'id="kpiRisco"' in html
+    assert html.index('<h2>Resumo de risco atual</h2>') < html.index('<h2>Saldo inicial da corretora</h2>')
+    for removido in ['id="situacaoGeral"', 'id="resultadoDayTrade"', 'id="composicaoSaldo"',
+                     'Situa\u00e7\u00e3o: risco efetivo dentro do limite configurado',
+                     'Resultado l\u00edquido Day Trade:', 'Composi\u00e7\u00e3o:']:
+        assert removido not in html, removido
     assert 'id="btnConfigurarPainelSemanal"' in html
     assert 'id="btnRetiradaSemanal"' in html
     assert 'id="btnTaxaSemanal"' in html
