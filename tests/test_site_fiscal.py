@@ -42,6 +42,9 @@ def test_todos_os_modulos_usam_a_mesma_largura_no_fiscal_e_no_risco() -> None:
         assert "width:100%;max-width:1150px;margin:24px auto 0" in html
         assert "header .header-inner,header .risk-header-inner{width:100%;max-width:none" in html
         assert "header #authSection{width:100%;max-width:1120px" in html
+        assert "grid-template-columns:max-content minmax(0,1120px) max-content;justify-content:space-between;" in html
+        assert "@media(max-width:1800px)" in html
+        assert "grid-template-columns:minmax(0,1fr) auto" in html
         assert "<main>" in html and "</main>" in html
 
 

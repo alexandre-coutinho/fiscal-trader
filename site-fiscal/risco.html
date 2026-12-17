@@ -10,7 +10,7 @@
 *{box-sizing:border-box}.badge{padding:.2rem .6rem;border-radius:999px;font-size:.75rem;background:#334155;color:#e2e8f0}.badge.conectado{background:#22c55e;color:#0f172a}.badge.local{background:#334155;color:#e2e8f0}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
 header{position:sticky;top:0;z-index:1000;background:var(--bg);width:100%;margin:0;padding:0}
-header .header-inner,header .risk-header-inner{width:100%;max-width:none;margin:0 auto;padding:12px 15px;display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;align-items:center;gap:20px}
+header .header-inner,header .risk-header-inner{width:100%;max-width:none;margin:0 auto;padding:12px 15px;display:grid;grid-template-columns:max-content minmax(0,1120px) max-content;justify-content:space-between;align-items:center;gap:20px}
 header .header-brand,header .risk-brand{display:flex;align-items:center;gap:12px;min-width:0;white-space:nowrap}
 header .header-brand h1{margin:0;font-size:22px}
 header .risk-brand h1{margin:0;font-size:1.4rem}
@@ -29,7 +29,7 @@ header .header-actions{display:flex;align-items:center;justify-content:flex-end;
 header .header-actions .nav{display:flex;align-items:center;gap:1rem;margin:0}
 header .header-actions #authLogout{margin:0;padding:0;border:0;white-space:nowrap}
 header .header-actions #authLogout button{white-space:nowrap}
-@media(max-width:1000px){header .header-inner,header .risk-header-inner{grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:10px 15px}header #authSection{grid-column:1/-1;grid-row:2;justify-content:center}header #authSection #loginForm{max-width:100%}}
+@media(max-width:1800px){header .header-inner,header .risk-header-inner{grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:10px 15px}header #authSection{grid-column:1/-1;grid-row:2;justify-content:center}header #authSection #loginForm{max-width:100%}}
 @media(max-width:700px){header .header-brand h1{font-size:19px}header .risk-brand h1{font-size:1.15rem}header .header-actions{gap:10px}header .header-actions .nav{gap:.7rem}}
 @media(max-width:560px){header .header-inner,header .risk-header-inner{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 12px}header .header-brand,header .risk-brand{justify-content:space-between}header .header-actions{grid-row:2;justify-content:space-between}header #authSection{grid-row:3;grid-column:1}header #authSection #loginForm{grid-template-columns:minmax(0,1fr)}header #authSection .authactions button{width:100%}}
 h1{margin:0;font-size:1.4rem}
