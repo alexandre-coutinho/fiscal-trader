@@ -795,6 +795,66 @@ function notasSemanaisObservadas() {
   ];
 }
 
+test("risco: fator de lucro semanal agrega trades encerrados Day Trade e A Vista", () => {
+  const { contexto } = criarContexto();
+  const notas = [
+    { id: "dt-03", note_lineage_id: "dt-03", version: 1, supersedes_id: null, status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-03", total_net: "-18.76", total_costs: "2.76", created_at: "2026-12-03T22:00:00Z" },
+    { id: "dt-04", note_lineage_id: "dt-04", version: 1, supersedes_id: null, status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-04", total_net: "96.97", total_costs: "16.06", irrf_day_trade: "0.97", created_at: "2026-12-04T22:00:00Z" },
+    { id: "av-buy", note_lineage_id: "av-buy", version: 1, supersedes_id: null, status: "lancada", mode: "acoes_a_vista", trade_date: "2026-12-08", total_net: "-4033.20", total_costs: "1.20", total_purchases: "4032.00", total_sales: "0.00", created_at: "2026-12-08T20:00:00Z" },
+    { id: "av-sell", note_lineage_id: "av-sell", version: 1, supersedes_id: null, status: "lancada", mode: "acoes_a_vista", trade_date: "2026-12-09", total_net: "4090.79", total_costs: "1.21", total_purchases: "0.00", total_sales: "4092.00", created_at: "2026-12-09T20:00:00Z" }
+  ];
+  const trades = [
+    { id: "d3-1", note_id: "dt-03", account_id: "acc", instrument_id: "wdo", line_number: 1, side: "compra", direction: "D", quantity: 1, price: 5698, gross_value: "155.67", executed_at: null },
+    { id: "d3-2", note_id: "dt-03", account_id: "acc", instrument_id: "wdo", line_number: 2, side: "venda", direction: "C", quantity: 1, price: 5695, gross_value: "125.67", executed_at: null },
+    { id: "d3-3", note_id: "dt-03", account_id: "acc", instrument_id: "win", line_number: 3, side: "compra", direction: "D", quantity: 1, price: 172370, gross_value: "172.80", executed_at: null },
+    { id: "d3-4", note_id: "dt-03", account_id: "acc", instrument_id: "win", line_number: 4, side: "venda", direction: "C", quantity: 1, price: 172440, gross_value: "186.80", executed_at: null },
+    { id: "d4-1", note_id: "dt-04", account_id: "acc", instrument_id: "wdo", line_number: 1, side: "compra", direction: "C", quantity: 1, price: 5711, gross_value: "300.00", executed_at: null },
+    { id: "d4-2", note_id: "dt-04", account_id: "acc", instrument_id: "wdo", line_number: 2, side: "venda", direction: "D", quantity: 1, price: 5712, gross_value: "75.00", executed_at: null },
+    { id: "d4-3", note_id: "dt-04", account_id: "acc", instrument_id: "win", line_number: 3, side: "compra", direction: "D", quantity: 1, price: 172000, gross_value: "200.00", executed_at: null },
+    { id: "d4-4", note_id: "dt-04", account_id: "acc", instrument_id: "win", line_number: 4, side: "venda", direction: "C", quantity: 1, price: 172010, gross_value: "89.00", executed_at: null },
+    { id: "av-1", note_id: "av-buy", account_id: "acc", instrument_id: "petr4", line_number: 1, side: "compra", direction: "D", quantity: 100, price: 40.32, gross_value: "4032.00", executed_at: null },
+    { id: "av-2", note_id: "av-sell", account_id: "acc", instrument_id: "petr4", line_number: 1, side: "venda", direction: "C", quantity: 100, price: 40.92, gross_value: "4092.00", executed_at: null }
+  ];
+  valor(contexto, "riscoDefinirNotasFiscaisBanco(" + JSON.stringify(notas) + ");");
+  const fator = valor(contexto, "riscoDefinirTradesFiscaisBanco(" + JSON.stringify(trades) + ");");
+  assert.equal(fator.ok, true);
+
+  const fiscal = valor(contexto, "riscoLerDadosFiscais();");
+  const sem49 = fiscal.semanas_fator_lucro["2026-W49"];
+  const sem50 = fiscal.semanas_fator_lucro["2026-W50"];
+  assert.equal(sem49.ganhos_centavos, 23900);
+  assert.equal(sem49.perdas_centavos, 14100);
+  assert.equal(sem49.quantidade_trades, 4);
+  assert.equal(sem49.completo, true);
+  assert.equal(sem50.ganhos_centavos, 6000);
+  assert.equal(sem50.perdas_centavos, 0);
+  assert.equal(sem50.quantidade_trades, 1);
+  assert.equal(sem50.completo, true);
+
+  valor(contexto, "riscoAplicarPainelSemanalPadrao(riscoState);");
+  const demo = valor(contexto, "riscoCalcularPainelSemanal(riscoState, riscoLerDadosFiscais(), '2026-W49', '2026-W50');");
+  assert.equal(demo.semanas[0].fator_lucro.valor, 239 / 141);
+  assert.equal(demo.semanas[1].fator_lucro.valor, Infinity);
+  assert.equal(demo.geral.fator_lucro.valor, 299 / 141);
+});
+
+test("risco: fator de lucro fica indisponível quando trade individual não pode ser conciliado", () => {
+  const { contexto } = criarContexto();
+  const notas = [
+    { id: "dt-a", note_lineage_id: "dt-a", version: 1, supersedes_id: null, status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-03", total_net: "10.00", total_costs: "0.00", created_at: "2026-12-03T20:00:00Z" }
+  ];
+  const trades = [
+    { id: "a1", note_id: "dt-a", account_id: "acc", instrument_id: "wdo", line_number: 1, side: "compra", direction: "D", quantity: 2, price: 10, gross_value: "20.00", executed_at: null },
+    { id: "a2", note_id: "dt-a", account_id: "acc", instrument_id: "wdo", line_number: 2, side: "venda", direction: "C", quantity: 1, price: 10, gross_value: "30.00", executed_at: null }
+  ];
+  valor(contexto, "riscoDefinirNotasFiscaisBanco(" + JSON.stringify(notas) + ");");
+  assert.equal(valor(contexto, "riscoDefinirTradesFiscaisBanco(" + JSON.stringify(trades) + ").ok;"), true);
+  valor(contexto, "riscoAplicarPainelSemanalPadrao(riscoState);");
+  const demo = valor(contexto, "riscoCalcularPainelSemanal(riscoState, riscoLerDadosFiscais(), '2026-W49', '2026-W49');");
+  assert.equal(demo.semanas[0].fator_lucro.completo, false);
+  assert.equal(demo.semanas[0].fator_lucro.valor, null);
+});
+
 test("risco: demonstrativo semanal exibe todas as semanas da W49 até a semana atual W51", () => {
   const { contexto } = criarContexto();
   const fiscal = valor(contexto, "riscoDefinirNotasFiscaisBanco(" + JSON.stringify(notasSemanaisObservadas()) + ");");
@@ -922,6 +982,36 @@ test("risco: saldo disponível soma inicial + movimentações + mercado Swing + 
   assert.equal(agg.saldoDisponivel, 1091.92);
   assert.equal(agg.somaRiscosEfetivos, 6 * (60 - 50));
   assert.equal(agg.limite, 1091.92 * 5 / 100);
+  assert.equal(sd.resultadoSwingNotasIncluido, false);
+  assert.equal(sd.resultadoSwingNotasAplicadoCentavos, 0);
+});
+
+test("risco: inclui resultado Swing das notas quando não há operações Swing lançadas no Risco", () => {
+  const { contexto } = criarContexto();
+  const linhas = [
+    { id: "dt-66", note_lineage_id: "dt-66", version: 1, supersedes_id: null, status: "lancada", mode: "day_trade_futuros", trade_date: "2026-12-09", total_net: "66.63" },
+    { id: "av-57", note_lineage_id: "av-57", version: 1, supersedes_id: null, status: "lancada", mode: "acoes_a_vista", trade_date: "2026-12-09", total_net: "57.59" }
+  ];
+  valor(contexto, "riscoDefinirNotasFiscaisBanco(" + JSON.stringify(linhas) + ");");
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
+  valor(contexto, "riscoRegistrarTaxa(riscoState, 16.45, '2026-W50');");
+
+  const sd = valor(contexto, "riscoSaldoDisponivel(riscoState);");
+  assert.equal(sd.completo, true);
+  assert.equal(sd.saldoInicialCentavos, 200016);
+  assert.equal(sd.saldoCaixaCentavos, 198371);
+  assert.equal(sd.movimentacoesSwingCentavos, -1645);
+  assert.equal(sd.valorMercadoCentavos, 0);
+  assert.equal(sd.resultadoDayTradeCentavos, 6663);
+  assert.equal(sd.resultadoSwingNotasCentavos, 5759);
+  assert.equal(sd.resultadoSwingNotasIncluido, true);
+  assert.equal(sd.resultadoSwingNotasAplicadoCentavos, 5759);
+  assert.equal(sd.valor, 2107.93);
+
+  const agg = valor(contexto, "riscoAgregado(riscoState);");
+  assert.equal(agg.incompleto, false);
+  assert.equal(agg.saldoDisponivel, 2107.93);
+  assert.equal(agg.limite, 2107.93 * 5 / 100);
 });
 
 test("risco: saldo inicial explícito zero persiste e é reconhecido após normalização", () => {
@@ -1085,6 +1175,16 @@ test("risco: interface remove seções e mantém demonstrativo, resumo e seletor
   assert.doesNotMatch(html, /data-cot|data-stop/);
   assert.doesNotMatch(html, /fmtNum|\.actions\{/);
   assert.match(html, /id="tPainelSemanal"/);
+  assert.match(html, /Fator de lucro/);
+  assert.match(html, /riscoDefinirTradesFiscaisBanco\(tradesResposta\.data\)/);
+  assert.match(html, /semanasFatorIncompletas/);
+  const htmlLinhas = html.slice(html.indexOf("const linhas = ["));
+  assert.ok(
+    htmlLinhas.indexOf('" <tr><td>Alcançado</td>"') === -1 &&
+    htmlLinhas.indexOf('"<tr><td>Alcançado</td>"') >= 0 &&
+    htmlLinhas.indexOf('"<tr><td>Alcançado</td>"') < htmlLinhas.indexOf("fatorLucroHtml"),
+    "a linha Fator de lucro precisa vir abaixo de Alcançado"
+  );
   assert.match(html, /id="kpiSaldo"/);
   assert.match(html, /id="kpiRisco"/);
   assert.match(html, /id="btnRetiradaSemanal"/);

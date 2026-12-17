@@ -918,11 +918,47 @@ test("ponte Risco: consulta notas no schema fiscal, filtrada pelo owner e limita
   const chamada = h.estado.fromCalls[0];
   assert.equal(chamada.schema, "fiscal");
   assert.equal(chamada.tabela, "notes");
-  assert.equal(chamada.select, "id,mode,trade_date,total_net,status,version,supersedes_id,note_lineage_id");
+  assert.equal(chamada.select, "id,mode,trade_date,total_net,total_costs,irrf,irrf_day_trade,total_purchases,total_sales,created_at,status,version,supersedes_id,note_lineage_id");
   assert.deepEqual(chamada.filtros, [["owner_id", fixture.OWNER_ID]]);
   assert.equal(chamada.limite, 5000);
   assert.equal(chamada.ordem.coluna, "trade_date");
-  assert.deepEqual(Object.keys(h.FiscalAuthRisco).sort(), ["carregarEstado", "listarNotas", "salvarEstado"]);
+  assert.deepEqual(Object.keys(h.FiscalAuthRisco).sort(), ["carregarEstado", "listarNotas", "listarTrades", "salvarEstado"]);
+});
+
+test("ponte Risco: consulta operações read-only no schema fiscal, filtradas pelo owner e limitadas", async function () {
+  const trades = [{
+    id: fixture.TRADE_ID,
+    note_id: fixture.OWNER_ID,
+    account_id: fixture.ACCOUNT_ID,
+    instrument_id: fixture.REMOTE_ID,
+    trade_date: "2026-12-14",
+    executed_at: null,
+    side: "compra",
+    quantity: 1,
+    price: 100,
+    gross_value: 100,
+    direction: "D",
+    modality: "day_trade",
+    market: null,
+    operational_strategy: "nao_informada",
+    execution_time_status: "nao_informada",
+    line_number: 1
+  }];
+  const h = harness({ fromHandler: function () {
+    return Promise.resolve({ data: trades, error: null, status: 200 });
+  }});
+  await h.iniciar();
+  const resposta = await h.FiscalAuthRisco.listarTrades({ expectedUserId: fixture.OWNER_ID });
+  assert.equal(resposta.error, null);
+  assert.deepEqual(resposta.data, trades);
+  assert.equal(h.estado.fromCalls.length, 1);
+  const chamada = h.estado.fromCalls[0];
+  assert.equal(chamada.schema, "fiscal");
+  assert.equal(chamada.tabela, "trades");
+  assert.equal(chamada.select, "id,note_id,account_id,instrument_id,trade_date,executed_at,side,quantity,price,gross_value,direction,modality,market,operational_strategy,execution_time_status,line_number");
+  assert.deepEqual(chamada.filtros, [["owner_id", fixture.OWNER_ID]]);
+  assert.equal(chamada.limite, 5000);
+  assert.equal(chamada.ordem.coluna, "trade_date");
 });
 
 test("ponte Risco: carrega estado somente leitura com owner e revision", async function () {

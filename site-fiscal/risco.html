@@ -122,6 +122,8 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
         <tbody><tr><td colspan="7" class="muted">Configure o saldo inicial para montar o demonstrativo.</td></tr></tbody>
       </table>
     </div>
+    <p class="muted">Fator de lucro = soma dos resultados brutos positivos ÷ valor absoluto da soma dos resultados brutos negativos, considerando somente operações encerradas. Em Day Trade/Futuros, as execuções são consolidadas por ativo dentro de cada nota; em Ações à Vista, as vendas são conciliadas por FIFO. Taxas, custos e IRRF da nota não são rateados por operação. Acima de 1,50 é uma referência informativa; não representa garantia de desempenho.</p>
+    <p id="fatorLucroAviso" class="muted hidden" role="status" aria-live="polite"></p>
     <p class="muted">O resultado das notas é somente leitura. Aportes/depósitos, retiradas e taxas manuais são mantidos no histórico e no backup do Risco.</p>
 
     <h3>Resumo de risco atual</h3>
@@ -536,9 +538,14 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
         composicaoEl.textContent = "Composição: saldo inicial da corretora " + formatarCentavos(sd.saldoInicialCentavos) +
           " + movimentações Swing " + formatarCentavos(sd.movimentacoesSwingCentavos) +
           " + valor de mercado Swing " + formatarCentavos(sd.valorMercadoCentavos) +
-          " + resultado Day Trade " + formatarCentavos(sd.resultadoDayTradeCentavos) +
-          " = " + (sd.completo && sd.valor !== null ? formatarCentavos(Math.round(sd.valor * 100)) : "n/c") +
-          ". O resultado Swing das notas (" + formatarCentavos(sd.resultadoSwingNotasCentavos) + ") não é somado para evitar duplicidade.";
+          " + resultado Day Trade/Futuros " + formatarCentavos(sd.resultadoDayTradeCentavos) +
+          (sd.resultadoSwingNotasIncluido
+            ? " + resultado Swing das notas " + formatarCentavos(sd.resultadoSwingNotasAplicadoCentavos)
+            : (sd.resultadoSwingNotasCentavos !== 0
+              ? " + resultado Swing das notas não somado (há compras, vendas ou posições Swing registradas no Risco; fiscal: " +
+                formatarCentavos(sd.resultadoSwingNotasCentavos) + ")"
+              : "")) +
+          " = " + (sd.completo && sd.valor !== null ? formatarCentavos(Math.round(sd.valor * 100)) : "n/c") + ".";
       }
     }
     const inputPerc = $("inputPercLimite");
@@ -647,6 +654,17 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       return "<tr><td>" + rotulo + "</td>" + semanasHtml +
         "<td" + (total < 0 ? " class='negative'" : "") + ">" + formatarCentavos(total) + "</td></tr>";
     };
+    const fatorTexto = (fator) => {
+      if (!fator || !fator.completo) return "n/c";
+      if (fator.quantidade_trades === 0 ||
+          (fator.ganhos_centavos === 0 && fator.perdas_centavos === 0)) return "—";
+      if (fator.perdas_centavos === 0) return fator.ganhos_centavos > 0 ? "∞" : "—";
+      const valor = fator.ganhos_centavos / fator.perdas_centavos;
+      return valor.toLocaleString("pt-BR", {minimumFractionDigits:2, maximumFractionDigits:2});
+    };
+    const fatorLucroHtml = "<tr><td>Fator de lucro Daytrade</td>" +
+      semanas.map(w => "<td>" + fatorTexto(w.fator_lucro) + "</td>").join("") +
+      "<td>" + fatorTexto(geral.fator_lucro) + "</td></tr>";
     const alertaTotal = semanas.every(w => w.resultado_centavos === 0 &&
       w.resultado_day_trade_centavos === 0 && w.resultado_swing_trade_centavos === 0 &&
       w.retirada_centavos === 0 && w.taxa_centavos === 0 && w.deposito_centavos === 0);
@@ -668,8 +686,27 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
       linha("Saldo", "saldo", w => w.saldo_centavos, geral.saldo_centavos),
       "<tr><td>Alcançado</td>" +
         semanas.map(alcancadoTd).join("") +
-        "<td>" + (alertaTotal ? "—" : formatarPercentual(geral.alcancado_percentual)) + "</td></tr>"
+        "<td>" + (alertaTotal ? "—" : formatarPercentual(geral.alcancado_percentual)) + "</td></tr>",
+      fatorLucroHtml
     ];
+    const fatorAviso = $("fatorLucroAviso");
+    if (fatorAviso) {
+      const semanasFatorIncompletas = Object.values(fiscal.semanas_fator_lucro || {})
+        .filter(bucket => bucket && bucket.completo !== true);
+      const motivosFator = Array.from(new Set(semanasFatorIncompletas
+        .map(bucket => bucket.motivo)
+        .filter(Boolean)));
+      const mensagemFator = fiscal.fator_lucro_ok !== true
+        ? "Fator de lucro indisponível: " + (fiscal.fator_lucro_erro || "operação individual não validada.")
+        : (semanasFatorIncompletas.length
+          ? "Fator de lucro indisponível em uma ou mais semanas por falta de conciliação: " +
+            (motivosFator.join(" ") || "dados das operações incompletos.")
+          : "");
+      fatorAviso.classList.toggle("hidden", !mensagemFator);
+      fatorAviso.textContent = mensagemFator
+        ? mensagemFator + " Os demais resultados do demonstrativo continuam disponíveis."
+        : "";
+    }
     $("tPainelSemanal").querySelector("thead").innerHTML =
       "<tr><th>Movimento</th>" + th + "<th>GERAL</th></tr>";
     corpo.innerHTML = linhas.join("");
@@ -755,6 +792,7 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     const api = window.FiscalAuthRisco;
     if (!auth || typeof auth.whenReady !== "function" ||
         !api || typeof api.listarNotas !== "function" ||
+        typeof api.listarTrades !== "function" ||
         typeof api.carregarEstado !== "function") {
       habilitarControlesRisco(false);
       mostrarAvisoPersistenciaRisco("A autenticação ou a API remota do Risco está indisponível. Nenhum dado local será usado.", false, "Risco bloqueado");
@@ -795,11 +833,13 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     try {
       const respostas = await Promise.all([
         api.carregarEstado({ expectedUserId: owner }),
-        api.listarNotas({ expectedUserId: owner })
+        api.listarNotas({ expectedUserId: owner }),
+        api.listarTrades({ expectedUserId: owner })
       ]);
       if (geracao !== riscoGeracaoBoot || auth.getUserId() !== owner) return;
       const estadoResposta = respostas[0];
       const notasResposta = respostas[1];
+      const tradesResposta = respostas[2];
       if (!estadoResposta || estadoResposta.error) {
         throw new Error(estadoResposta && estadoResposta.error
           ? estadoResposta.error.message
@@ -815,6 +855,15 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
         throw new Error(fiscal && fiscal.erro
           ? fiscal.erro
           : "A validação das notas fiscais não foi concluída.");
+      }
+      if (tradesResposta && tradesResposta.error &&
+          tradesResposta.error.code === "AUTH_CONTEXT_CHANGED") {
+        throw new Error(tradesResposta.error.message || "A sessão mudou durante a leitura das operações.");
+      }
+      if (!tradesResposta || tradesResposta.error || !Array.isArray(tradesResposta.data)) {
+        riscoDefinirTradesFiscaisBanco(null);
+      } else {
+        riscoDefinirTradesFiscaisBanco(tradesResposta.data);
       }
 
       const remoto = estadoResposta.data;

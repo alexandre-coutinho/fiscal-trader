@@ -333,7 +333,11 @@ function riscoFiscalResultadoVazio(erro) {
     ausente: false,
     semanas_centavos: {},
     semanas_day_trade_centavos: {},
-    semanas_swing_trade_centavos: {}
+    semanas_swing_trade_centavos: {},
+    notas_vigentes: [],
+    semanas_fator_lucro: {},
+    fator_lucro_ok: false,
+    fator_lucro_erro: "Operacoes individuais ainda nao foram carregadas."
   };
 }
 
@@ -467,11 +471,321 @@ function riscoDefinirNotasFiscaisBanco(linhas) {
     resultado.quantidade_day_trade = qtdDayTrade;
     resultado.quantidade_swing_trade = qtdSwingTrade;
     resultado.quantidade_total = qtdDayTrade + qtdSwingTrade;
+    resultado.notas_vigentes = vigentes
+      .filter(n => n.mode === "day_trade_futuros" || n.mode === "acoes_a_vista")
+      .map(n => ({
+        id: n.id,
+        mode: n.mode,
+        trade_date: n.trade_date,
+        total_net: n.total_net,
+        total_costs: n.total_costs,
+        irrf: n.irrf,
+        irrf_day_trade: n.irrf_day_trade,
+        total_purchases: n.total_purchases,
+        total_sales: n.total_sales,
+        created_at: n.created_at || null
+      }));
     riscoFiscalDados = resultado;
     return riscoFiscalDados;
   } catch (e) {
     return falhar((e && e.message) ? e.message : "Falha na validacao das notas do Supabase.");
   }
+}
+
+function riscoFatorLucroBucket(map, semana) {
+  if (!map.has(semana)) {
+    map.set(semana, {
+      ganhos_centavos: 0,
+      perdas_centavos: 0,
+      quantidade_trades: 0,
+      completo: true,
+      motivo: null
+    });
+  }
+  return map.get(semana);
+}
+
+function riscoFatorLucroMarcarIncompleto(map, semana, motivo) {
+  const bucket = riscoFatorLucroBucket(map, semana);
+  bucket.completo = false;
+  bucket.motivo = bucket.motivo || motivo || "Operacoes individuais incompletas.";
+}
+
+function riscoFatorLucroAdicionar(map, semana, resultadoCentavos) {
+  if (!Number.isSafeInteger(resultadoCentavos)) {
+    throw new Error("Resultado individual excede o limite seguro.");
+  }
+  const bucket = riscoFatorLucroBucket(map, semana);
+  bucket.quantidade_trades++;
+  if (resultadoCentavos > 0) bucket.ganhos_centavos += resultadoCentavos;
+  else if (resultadoCentavos < 0) bucket.perdas_centavos += Math.abs(resultadoCentavos);
+  if (!Number.isSafeInteger(bucket.ganhos_centavos) ||
+      !Number.isSafeInteger(bucket.perdas_centavos) ||
+      !Number.isSafeInteger(bucket.quantidade_trades)) {
+    throw new Error("Acumulado semanal do fator de lucro excede o limite seguro.");
+  }
+}
+
+function riscoDefinirTradesFiscaisBanco(linhas) {
+  const dados = riscoFiscalDados;
+  const falhar = function (mensagem) {
+    dados.fator_lucro_ok = false;
+    dados.fator_lucro_erro = mensagem || "Nao foi possivel validar as operacoes individuais.";
+    dados.semanas_fator_lucro = {};
+    return { ok: false, erro: dados.fator_lucro_erro };
+  };
+  try {
+    if (!dados || dados.completo !== true || !Array.isArray(dados.notas_vigentes)) {
+      return falhar("Notas fiscais vigentes indisponiveis para conciliar as operacoes.");
+    }
+    if (!Array.isArray(linhas) || linhas.length >= 5000) {
+      return falhar("Lista de operacoes ausente, invalida ou truncada; fator de lucro bloqueado.");
+    }
+
+    const notasPorId = new Map(dados.notas_vigentes.map(n => [n.id, n]));
+    const linhasPorNota = new Map();
+    const idsTrades = new Set();
+    for (const linha of linhas) {
+      if (!riscoEhObjetoSimples(linha) || riscoTemChavePerigosa(linha)) {
+        return falhar("A consulta de operacoes retornou uma linha invalida.");
+      }
+      if (typeof linha.note_id !== "string" || !notasPorId.has(linha.note_id)) continue;
+      if (typeof linha.id !== "string" || linha.id.trim() === "" || idsTrades.has(linha.id) ||
+          typeof linha.account_id !== "string" || linha.account_id.trim() === "" ||
+          typeof linha.instrument_id !== "string" || linha.instrument_id.trim() === "" ||
+          !Number.isSafeInteger(linha.line_number) || linha.line_number < 1 ||
+          !["compra", "venda"].includes(linha.side) ||
+          !["D", "C"].includes(linha.direction)) {
+        return falhar("Metadados de uma operacao vinculada a nota vigente sao invalidos.");
+      }
+      const quantidade = Number(linha.quantity);
+      const preco = Number(linha.price);
+      if (!Number.isFinite(quantidade) || quantidade <= 0 ||
+          !Number.isFinite(preco) || preco <= 0) {
+        return falhar("Quantidade ou preco invalido em operacao vigente.");
+      }
+      const brutoCentavos = riscoTotalLiquidoCentavos(linha.gross_value);
+      if (brutoCentavos <= 0) return falhar("Valor bruto invalido em operacao vigente.");
+      if (linha.executed_at !== null && linha.executed_at !== undefined &&
+          (typeof linha.executed_at !== "string" || Number.isNaN(Date.parse(linha.executed_at)))) {
+        return falhar("Horario de execucao invalido em operacao vigente.");
+      }
+      idsTrades.add(linha.id);
+      if (!linhasPorNota.has(linha.note_id)) linhasPorNota.set(linha.note_id, []);
+      linhasPorNota.get(linha.note_id).push({
+        id: linha.id,
+        note_id: linha.note_id,
+        account_id: linha.account_id,
+        instrument_id: linha.instrument_id,
+        side: linha.side,
+        direction: linha.direction,
+        quantity: quantidade,
+        price: preco,
+        gross_centavos: brutoCentavos,
+        executed_at: linha.executed_at || null,
+        line_number: linha.line_number
+      });
+    }
+
+    const semanas = new Map();
+    const linhasVista = [];
+    for (const nota of dados.notas_vigentes) {
+      const semana = riscoSemanaIsoDaData(nota.trade_date);
+      if (!semana) return falhar("Data invalida em nota vigente durante o calculo do fator de lucro.");
+      const ops = linhasPorNota.get(nota.id) || [];
+      const irrfCentavos = nota.irrf === null || nota.irrf === undefined
+        ? 0 : riscoTotalLiquidoCentavos(nota.irrf);
+      const irrfDayTradeCentavos = nota.irrf_day_trade === null || nota.irrf_day_trade === undefined
+        ? 0 : riscoTotalLiquidoCentavos(nota.irrf_day_trade);
+      const brutoEsperado = riscoTotalLiquidoCentavos(nota.total_net) +
+        riscoTotalLiquidoCentavos(nota.total_costs) +
+        irrfCentavos + irrfDayTradeCentavos;
+      if (!Number.isSafeInteger(brutoEsperado)) {
+        riscoFatorLucroMarcarIncompleto(semanas, semana, "Totais da nota excedem o limite seguro.");
+        continue;
+      }
+      if (!ops.length) {
+        const temTotalOperacional = nota.mode === "day_trade_futuros"
+          ? brutoEsperado !== 0
+          : (riscoTotalLiquidoCentavos(nota.total_purchases) !== 0 ||
+             riscoTotalLiquidoCentavos(nota.total_sales) !== 0);
+        if (temTotalOperacional) {
+          riscoFatorLucroMarcarIncompleto(semanas, semana, "Nota vigente sem linhas individuais de operacao.");
+        }
+        continue;
+      }
+
+      if (nota.mode === "day_trade_futuros") {
+        const grupos = new Map();
+        let brutoAssinadoNota = 0;
+        for (const op of ops) {
+          const chave = op.account_id + "|" + op.instrument_id;
+          if (!grupos.has(chave)) grupos.set(chave, {
+            compras: 0, vendas: 0, resultado_centavos: 0
+          });
+          const grupo = grupos.get(chave);
+          if (op.side === "compra") grupo.compras += op.quantity;
+          else grupo.vendas += op.quantity;
+          const sinal = op.direction === "C" ? 1 : -1;
+          const assinado = op.gross_centavos * sinal;
+          grupo.resultado_centavos += assinado;
+          brutoAssinadoNota += assinado;
+        }
+        let gruposValidos = true;
+        for (const grupo of grupos.values()) {
+          if (!Number.isSafeInteger(grupo.resultado_centavos) ||
+              Math.abs(grupo.compras - grupo.vendas) > 0.000001) {
+            gruposValidos = false;
+            break;
+          }
+        }
+        if (!Number.isSafeInteger(brutoAssinadoNota) || brutoAssinadoNota !== brutoEsperado) {
+          gruposValidos = false;
+        }
+        if (!gruposValidos) {
+          riscoFatorLucroMarcarIncompleto(semanas, semana,
+            "Nota Day Trade/Futuros com operacoes nao conciliadas por ativo.");
+          continue;
+        }
+        for (const grupo of grupos.values()) {
+          riscoFatorLucroAdicionar(semanas, semana, grupo.resultado_centavos);
+        }
+      } else if (nota.mode === "acoes_a_vista") {
+        let comprasCentavos = 0;
+        let vendasCentavos = 0;
+        let brutoAssinadoNota = 0;
+        let linhasValidas = true;
+        for (const op of ops) {
+          const brutoCalculado = Math.round(op.quantity * op.price * 100);
+          if (!Number.isSafeInteger(brutoCalculado) ||
+              Math.abs(brutoCalculado - op.gross_centavos) > 1 ||
+              (op.side === "compra" && op.direction !== "D") ||
+              (op.side === "venda" && op.direction !== "C")) {
+            linhasValidas = false;
+            break;
+          }
+          if (op.side === "compra") comprasCentavos += op.gross_centavos;
+          else vendasCentavos += op.gross_centavos;
+          brutoAssinadoNota += op.side === "venda" ? op.gross_centavos : -op.gross_centavos;
+        }
+        const comprasNota = riscoTotalLiquidoCentavos(nota.total_purchases);
+        const vendasNota = riscoTotalLiquidoCentavos(nota.total_sales);
+        if (!linhasValidas || ![comprasCentavos, vendasCentavos, brutoAssinadoNota].every(Number.isSafeInteger) ||
+            comprasCentavos !== comprasNota || vendasCentavos !== vendasNota ||
+            brutoAssinadoNota !== brutoEsperado) {
+          riscoFatorLucroMarcarIncompleto(semanas, semana,
+            "Nota A Vista com linhas individuais divergentes dos totais.");
+          continue;
+        }
+        for (const op of ops) {
+          linhasVista.push({
+            ...op,
+            semana,
+            trade_date: nota.trade_date,
+            created_at: nota.created_at
+          });
+        }
+      }
+    }
+
+    const semTimestampPorDia = new Map();
+    for (const op of linhasVista) {
+      if (op.executed_at) continue;
+      const chave = op.trade_date + "|" + op.account_id + "|" + op.instrument_id;
+      if (!semTimestampPorDia.has(chave)) semTimestampPorDia.set(chave, new Set());
+      semTimestampPorDia.get(chave).add(op.note_id);
+    }
+    for (const [chave, ids] of semTimestampPorDia.entries()) {
+      if (ids.size > 1) {
+        const data = chave.split("|")[0];
+        const semana = riscoSemanaIsoDaData(data);
+        riscoFatorLucroMarcarIncompleto(semanas, semana,
+          "Notas A Vista do mesmo dia/ativo sem horario de execucao nao permitem ordenar com seguranca.");
+      }
+    }
+
+    linhasVista.sort((a, b) => {
+      if (a.trade_date !== b.trade_date) return a.trade_date < b.trade_date ? -1 : 1;
+      const ta = a.executed_at ? Date.parse(a.executed_at) :
+        (a.created_at && !Number.isNaN(Date.parse(a.created_at)) ? Date.parse(a.created_at) : 0);
+      const tb = b.executed_at ? Date.parse(b.executed_at) :
+        (b.created_at && !Number.isNaN(Date.parse(b.created_at)) ? Date.parse(b.created_at) : 0);
+      if (ta !== tb) return ta - tb;
+      if (a.note_id !== b.note_id) return a.note_id < b.note_id ? -1 : 1;
+      return a.line_number - b.line_number;
+    });
+
+    const lotes = new Map();
+    for (const op of linhasVista) {
+      const chave = op.account_id + "|" + op.instrument_id;
+      if (!lotes.has(chave)) lotes.set(chave, []);
+      const fila = lotes.get(chave);
+      if (op.side === "compra") {
+        fila.push({ quantidade: op.quantity, preco: op.price });
+        continue;
+      }
+      let restante = op.quantity;
+      let resultadoOperacao = 0;
+      while (restante > 0.000001 && fila.length) {
+        const lote = fila[0];
+        const quantidadeCasada = Math.min(restante, lote.quantidade);
+        const pnl = Math.round((op.price - lote.preco) * quantidadeCasada * 100);
+        if (!Number.isSafeInteger(pnl) || !Number.isSafeInteger(resultadoOperacao + pnl)) {
+          return falhar("Resultado de operacao A Vista excede o limite seguro.");
+        }
+        resultadoOperacao += pnl;
+        restante -= quantidadeCasada;
+        lote.quantidade -= quantidadeCasada;
+        if (lote.quantidade <= 0.000001) fila.shift();
+      }
+      if (restante > 0.000001) {
+        riscoFatorLucroMarcarIncompleto(semanas, op.semana,
+          "Venda A Vista sem compras anteriores suficientes para apurar o resultado.");
+      } else {
+        riscoFatorLucroAdicionar(semanas, op.semana, resultadoOperacao);
+      }
+    }
+
+    const mapaFinal = {};
+    for (const [semana, bucket] of semanas.entries()) {
+      mapaFinal[semana] = bucket;
+    }
+    dados.semanas_fator_lucro = mapaFinal;
+    dados.fator_lucro_ok = true;
+    dados.fator_lucro_erro = null;
+    return { ok: true, semanas: mapaFinal };
+  } catch (e) {
+    return falhar((e && e.message) ? e.message : "Falha ao calcular o fator de lucro.");
+  }
+}
+
+function riscoFatorLucroResumo(fiscalInfo, chavesSemanas) {
+  const mapa = fiscalInfo && fiscalInfo.semanas_fator_lucro;
+  const completo = !!(fiscalInfo && fiscalInfo.fator_lucro_ok === true && mapa && typeof mapa === "object");
+  let ganhos = 0;
+  let perdas = 0;
+  let quantidade = 0;
+  let semanasComDados = 0;
+  let semErro = completo;
+  for (const chave of chavesSemanas) {
+    const bucket = mapa && mapa[chave];
+    if (!bucket) continue;
+    semanasComDados++;
+    if (bucket.completo !== true) semErro = false;
+    ganhos += bucket.ganhos_centavos;
+    perdas += bucket.perdas_centavos;
+    quantidade += bucket.quantidade_trades;
+    if (![ganhos, perdas, quantidade].every(Number.isSafeInteger)) semErro = false;
+  }
+  return {
+    ganhos_centavos: ganhos,
+    perdas_centavos: perdas,
+    quantidade_trades: quantidade,
+    completo: semErro,
+    valor: !semErro || (ganhos === 0 && perdas === 0)
+      ? null
+      : (perdas === 0 ? Infinity : ganhos / perdas)
+  };
 }
 
 function riscoLerDadosFiscais() { return riscoFiscalDados; }
@@ -541,6 +855,13 @@ function riscoSaldoDisponivel(state) {
     Number.isFinite(fiscal.resultado_day_trade) ? Math.round(fiscal.resultado_day_trade * 100) : 0;
   const swingNotasCentavos = fiscalCompleto && typeof fiscal.resultado_swing_trade === "number" &&
     Number.isFinite(fiscal.resultado_swing_trade) ? Math.round(fiscal.resultado_swing_trade * 100) : 0;
+  const movimentos = state && Array.isArray(state.movimentos) ? state.movimentos : [];
+  const existeOperacaoSwingNoRisco = posicoes.some(p =>
+    p && typeof p.quantidade === "number" && p.quantidade > 0
+  ) || movimentos.some(m => m && (m.tipo === "compra" || m.tipo === "venda"));
+  const resultadoSwingNotasIncluido = fiscalCompleto &&
+    Number(fiscal.quantidade_swing_trade) > 0 && !existeOperacaoSwingNoRisco;
+  const resultadoSwingNotasAplicadoCentavos = resultadoSwingNotasIncluido ? swingNotasCentavos : 0;
   let caixaCentavos = 0;
   let fluxoCentavos = 0;
   let consistente = true;
@@ -563,7 +884,8 @@ function riscoSaldoDisponivel(state) {
   }
   let totalCentavos = null;
   if (saldoInicialConfigurado && consistente) {
-    const calculado = saldoInicialCampo + fluxoCentavos + vmCentavos + dayTradeCentavos;
+    const calculado = saldoInicialCampo + fluxoCentavos + vmCentavos +
+      dayTradeCentavos + resultadoSwingNotasAplicadoCentavos;
     if (Number.isSafeInteger(calculado)) totalCentavos = calculado;
     else {
       consistente = false;
@@ -589,6 +911,8 @@ function riscoSaldoDisponivel(state) {
     resultadoDayTradeCentavos: dayTradeCentavos,
     resultadoSwingNotas: swingNotasCentavos / 100,
     resultadoSwingNotasCentavos: swingNotasCentavos,
+    resultadoSwingNotasIncluido: resultadoSwingNotasIncluido,
+    resultadoSwingNotasAplicadoCentavos: resultadoSwingNotasAplicadoCentavos,
     posicoesSemCotacao: posicoesSemCotacao,
     motivoIncompleto: !saldoInicialConfigurado ? "saldo_inicial_nao_configurado" :
       (!consistente || totalCentavos === null) ? "saldo_inconsistente" :
@@ -831,7 +1155,8 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao, seman
       taxa_centavos: fluxo.taxa,
       deposito_centavos: fluxo.deposito,
       saldo_centavos: saldo,
-      alcancado_percentual: inicial > 0 ? ((saldo / inicial) - 1) * 100 : null
+      alcancado_percentual: inicial > 0 ? ((saldo / inicial) - 1) * 100 : null,
+      fator_lucro: riscoFatorLucroResumo(fiscalInfo, [chave])
     });
     totalResultado += fluxo.resultado;
     totalResultadoDayTrade += fluxo.resultado_day_trade;
@@ -857,7 +1182,8 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao, seman
       taxa_centavos: totalTaxa,
       deposito_centavos: totalDeposito,
       saldo_centavos: finalGeral,
-      alcancado_percentual: inicialGeral > 0 ? ((finalGeral / inicialGeral) - 1) * 100 : null
+      alcancado_percentual: inicialGeral > 0 ? ((finalGeral / inicialGeral) - 1) * 100 : null,
+      fator_lucro: riscoFatorLucroResumo(fiscalInfo, semanas.map(w => w.chave))
     }
   };
 }
@@ -1141,7 +1467,8 @@ if (typeof module !== "undefined" && module.exports) {
     riscoDefinirSaldoInicial, riscoEncontrarPosicao, riscoImportar,
     riscoDefinirPainelSemanal, riscoDefinirSemanaVisualizacao, riscoCalcularPainelSemanal,
     riscoSemanaIsoValida, riscoSemanaIsoDaData, riscoSemanaIsoAtual, riscoSomarSemanasIso,
-    riscoRegistrarTaxa, riscoDefinirNotasFiscaisBanco, riscoTotalLiquidoCentavos,
+    riscoRegistrarTaxa, riscoDefinirNotasFiscaisBanco, riscoDefinirTradesFiscaisBanco,
+    riscoFatorLucroResumo, riscoTotalLiquidoCentavos,
     riscoLerDadosFiscais, riscoLerFiscal, riscoResultadoDayTrade,
     riscoResultadoSwingTrade, riscoResultadoNotasTotal,
     riscoFiscalCompleto, riscoQuantidadeNotasDayTrade, riscoQuantidadeNotasSwingTrade,

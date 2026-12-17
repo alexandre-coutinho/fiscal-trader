@@ -505,7 +505,7 @@
     try {
       resposta = await ctx.clienteFiscal
         .from("notes")
-        .select("id,mode,trade_date,total_net,status,version,supersedes_id,note_lineage_id")
+        .select("id,mode,trade_date,total_net,total_costs,irrf,irrf_day_trade,total_purchases,total_sales,created_at,status,version,supersedes_id,note_lineage_id")
         .eq("owner_id", ctx.usuario.id)
         .order("trade_date", { ascending: true })
         .limit(5000);
@@ -521,6 +521,33 @@
     if (resposta && resposta.error) return resposta;
     if (!resposta || !Array.isArray(resposta.data) || resposta.data.length >= 5000) {
       return respostaErroPonte("RISCO_NOTES_INDETERMINATE", "A consulta de notas excedeu o limite seguro ou retornou dados ambiguos; nao houve calculo parcial.", 503);
+    }
+    return { data: resposta.data, error: null };
+  }
+
+  async function fiscalAuthRiscoListarTrades(opcoes) {
+    const ctx = fiscalAuthRiscoContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal
+        .from("trades")
+        .select("id,note_id,account_id,instrument_id,trade_date,executed_at,side,quantity,price,gross_value,direction,modality,market,operational_strategy,execution_time_status,line_number")
+        .eq("owner_id", ctx.usuario.id)
+        .order("trade_date", { ascending: true })
+        .limit(5000);
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura das operacoes; resultado indeterminado.", 503);
+      }
+      return respostaErroPonte("RISCO_TRADES_QUERY_FAILED", "Falha na consulta read-only das operacoes para o fator de lucro.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura das operacoes; resultado indeterminado.", 503);
+    }
+    if (resposta && resposta.error) return resposta;
+    if (!resposta || !Array.isArray(resposta.data) || resposta.data.length >= 5000) {
+      return respostaErroPonte("RISCO_TRADES_INDETERMINATE", "A consulta de operacoes excedeu o limite seguro ou retornou dados ambiguos; fator de lucro indisponivel.", 503);
     }
     return { data: resposta.data, error: null };
   }
@@ -1952,6 +1979,7 @@
 
   window.FiscalAuthRisco = Object.freeze({
     listarNotas: fiscalAuthRiscoListarNotas,
+    listarTrades: fiscalAuthRiscoListarTrades,
     carregarEstado: fiscalAuthRiscoCarregarEstado,
     salvarEstado: fiscalAuthRiscoSalvarEstado
   });
