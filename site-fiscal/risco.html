@@ -78,6 +78,18 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     </div>
   </div>
   <div class="card">
+    <h2>Saldo inicial da corretora</h2>
+    <p class="muted">Este é o capital de abertura da conta na corretora. Ele compõe o saldo disponível e o risco agregado. É independente do saldo inicial do demonstrativo semanal abaixo; alterar um não altera o outro.</p>
+    <div class="grid weekly-setup">
+      <label>Saldo inicial da corretora (R$)
+        <input id="saldoInicialCorretora" type="text" inputmode="decimal" placeholder="Ex.: 2.000,16">
+      </label>
+      <div class="weekly-action">
+        <button id="btnSalvarSaldoInicialCorretora" type="button">Salvar saldo da corretora</button>
+      </div>
+    </div>
+    <p id="saldoInicialCorretoraAtual" class="muted" role="status" aria-live="polite"></p>
+
     <h2>Demonstrativo semanal do capital</h2>
     <p class="muted">Resultado semanal = soma do Total líquido assinado das notas Day Trade/Futuros e Ações à Vista (compras e vendas), agrupada pela data do pregão. Retiradas, taxas e depósitos são lançamentos manuais do Risco. O saldo inicial desta tabela é uma base própria do demonstrativo e não altera o saldo de caixa da corretora.</p>
     <div class="grid weekly-setup">
@@ -476,6 +488,18 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     const sd = riscoSaldoDisponivel(s);
     const vm = sd.valorMercado;
     const agg = riscoAgregado(s);
+    const saldoInicialInput = $("saldoInicialCorretora");
+    if (saldoInicialInput && document.activeElement !== saldoInicialInput) {
+      saldoInicialInput.value = sd.saldoInicialConfigurado
+        ? (sd.saldoInicialCentavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : "";
+    }
+    const saldoInicialAtual = $("saldoInicialCorretoraAtual");
+    if (saldoInicialAtual) {
+      saldoInicialAtual.textContent = sd.saldoInicialConfigurado
+        ? "Configurado: " + formatarCentavos(sd.saldoInicialCentavos) + ". A alteração recalcula o caixa preservando o histórico de movimentações."
+        : "Ainda não configurado. Informe o capital de abertura da corretora para liberar os cálculos de saldo e risco.";
+    }
     $("kpiSaldo").textContent = (sd.completo && sd.valor !== null) ? fmt(sd.valor) : "n/c";
     $("kpiVM").textContent = (sd.posicoesSemCotacao && sd.posicoesSemCotacao.length) ? "n/c" : fmt(vm);
     $("kpiRisco").textContent = (agg.incompleto || !sd.completo || agg.limite === null) ? "n/c" : fmt(agg.limite);
@@ -658,6 +682,23 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
     if (v === null || v === "") return;
     try { riscoDefinirPercentualLimite(window.riscoState, Number(v)); salvarRisco(); render(); }
     catch(e){ alert(e.message); }
+  };
+  $("btnSalvarSaldoInicialCorretora").onclick = async () => {
+    const v = $("saldoInicialCorretora").value.trim();
+    if (v === "") { alert("Informe o saldo inicial da corretora."); return; }
+    try {
+      const valor = riscoParseValorMonetario(v);
+      const centavos = Math.round(valor * 100);
+      const anterior = window.riscoState.saldo_inicial_corretora_centavos;
+      if (anterior !== null && anterior !== centavos &&
+          !confirm("Alterar o saldo inicial da corretora recalculará o saldo de caixa com as movimentações já registradas preservadas. O demonstrativo semanal e as notas não serão alterados. Continuar?")) return;
+      riscoDefinirSaldoInicial(window.riscoState, valor);
+      if (!(await salvarRisco())) { render(); return; }
+      render();
+      alert("Saldo inicial da corretora salvo no Supabase: " + formatarCentavos(centavos) + ".");
+    } catch (e) {
+      alert(e.message || "Não foi possível salvar o saldo inicial da corretora.");
+    }
   };
   $("btnConfigurarPainelSemanal").onclick = async () => {
     const saldo = $("semSaldoInicial").value;

@@ -1298,11 +1298,13 @@ test("risco: limite monetário é consistente entre escrita, validação e infer
   assert.equal(valor(contexto, "riscoState.saldo_inicial_corretora_centavos;"), null);
 });
 
-test("risco: interface mantém aviso textual sem botão substituto para saldo inicial da corretora", () => {
+test("risco: interface oferece configuração explícita do saldo inicial da corretora", () => {
   const html = fs.readFileSync("C:/Users/User/GitHub/fiscal-trader/site-fiscal/risco.html", "utf8");
   assert.match(html, /Saldo inicial da corretora não configurado/);
-  assert.doesNotMatch(html, /Definir saldo inicial da corretora/);
-  assert.doesNotMatch(html, /riscoDefinirSaldoInicial\(/);
+  assert.match(html, /id="saldoInicialCorretora"/);
+  assert.match(html, /id="btnSalvarSaldoInicialCorretora"/);
+  assert.ok(html.includes("riscoDefinirSaldoInicial(window.riscoState"));
+  assert.match(html, /demonstrativo semanal abaixo/);
   assert.doesNotMatch(html, /riscoSaldoInicialPendente/);
   assert.doesNotMatch(html, /Faça um backup desta tela/);
   assert.doesNotMatch(html, /exportar um backup/);
