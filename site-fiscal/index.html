@@ -13,8 +13,17 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);
   font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{border-bottom:1px solid var(--border);max-width:1200px;margin:0 auto;padding:1rem 1.5rem}
+header{position:sticky;top:0;z-index:1000;background:var(--bg);border-bottom:1px solid var(--border);width:100%;margin:0;padding:.35rem 1rem .6rem;box-shadow:0 3px 12px rgba(0,0,0,.22)}
 header .header-inner{max-width:1080px;margin:0 auto;padding:20px 24px 8px}
+header #authSection{max-width:1080px;margin:0 auto;padding:0 24px}
+header #authSection .section-details{margin:4px 0 0;padding:0}
+header #authSection .section-details > summary{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border:1px solid var(--border);border-radius:7px;background:var(--panel);font-size:13px}
+header #authSection .section-details[open]{margin-top:6px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
+header #authSection .section-details[open] > summary{border:0;background:transparent;padding:0}
+header #authSection .authform{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+header #authSection #authMsg{margin:6px 0}
+header #authSection p{margin:8px 0}
+@media(max-width:640px){header{padding:.35rem .65rem .55rem}header .header-inner{padding:8px 8px 4px}header #authSection{padding:0 8px}header #authSection .section-details[open]{padding:8px}}
 h1{margin:0 0 6px;font-size:22px}
 h2{font-size:17px;margin:26px 0 10px}
 h3{font-size:15px;margin:18px 0 8px;color:var(--muted)}
@@ -132,9 +141,6 @@ footer a{color:var(--accent)}
     <div class="authline"><span id="authBadge" class="badge local">Sem sessão</span>
       <span class="muted"></span></div>
   </div>
-</header>
-<main>
-
 <!-- ================= CONTA ================= -->
 <section id="authSection">
   <details class="section-details">
@@ -156,7 +162,7 @@ footer a{color:var(--accent)}
 
   <div id="authUser" hidden>
     <p>Conectado como <b id="authEmailShow"></b></p>
-    <p class="muted">Dados fiscais permanecem neste dispositivo. Exporte backups regularmente.</p>
+    <p class="muted">Notas, lotes e auditoria do Fiscal continuam neste dispositivo; saldos de abertura e conferências mensais são lidos e gravados no Supabase. Exporte backups regularmente.</p>
   </div>
 
   <ul id="authMsg" class="alertas" aria-live="polite"></ul>
@@ -165,6 +171,9 @@ footer a{color:var(--accent)}
   <p id="authLogout" class="separador" hidden><button id="btnLogout" class="ghost" type="button">Sair da conta</button></p>
   </details>
 </section>
+</header>
+<main>
+
 
 <div id="appContent" hidden>
 
@@ -616,6 +625,7 @@ footer a{color:var(--accent)}
 <script src="vendor/supabase-js-2.120.0.js"></script>
 <script src="auth.js"></script>
 <script src="fiscal-catalogs.js"></script>
+<script src="fiscal-dados-remotos.js"></script>
 <script src="pdf-import.js"></script>
 <script src="pdf-import-avista.js"></script>
 <script src="fiscal-nota-classificacao.js"></script>
@@ -1020,13 +1030,13 @@ function validarNota(nota) {
 function validarAbertura(abertura) {
   if (abertura === null || abertura === undefined) return null;
   if (!ehObjetoSimples(abertura) || temChavePerigosa(abertura)) throw new Error("saldo de abertura inválido");
-  const permitidas = new Set(["id", "valor", "data_base", "inicio_utilizacao", "ano_calendario", "exercicio", "modalidade", "referencia", "observacao", "responsavel", "evidencias", "status", "homologacao", "created_at"]);
+  const permitidas = new Set(["id", "valor", "data_base", "inicio_utilizacao", "ano_calendario", "exercicio", "modalidade", "referencia", "observacao", "responsavel", "evidencias", "status", "homologacao", "created_at", "remote_updated_at", "source_kind", "evidence_reference", "legacy_record_id", "source_snapshot_sha256"]);
   if (chavesDesconhecidas(abertura, permitidas)) throw new Error("saldo de abertura contém campos não permitidos");
   const status = validarTextoSeguro(abertura.status || "pendente_conciliacao", 50, true);
   if (STATUS_LOTE.indexOf(status) === -1) throw new Error("status de saldo de abertura inválido");
   const modalidade = validarTextoSeguro(abertura.modalidade, 50, true);
   if (["day_trade", "comum"].indexOf(modalidade) === -1) throw new Error("modalidade de saldo de abertura inválida");
-  return {
+  const resultado = {
     id: validarIdSeguro(abertura.id, true),
     valor: validarInteiroSeguro(abertura.valor, 1, 1000000000000, true),
     data_base: validarTextoSeguro(abertura.data_base, 20, true),
@@ -1042,6 +1052,24 @@ function validarAbertura(abertura) {
     homologacao: validarHomologacao(abertura.homologacao),
     created_at: validarDataHoraIso(abertura.created_at)
   };
+  if (abertura.remote_updated_at !== undefined && abertura.remote_updated_at !== null) {
+    resultado.remote_updated_at = validarDataHoraIso(abertura.remote_updated_at);
+  }
+  if (abertura.source_kind !== undefined && abertura.source_kind !== null) {
+    resultado.source_kind = validarTextoSeguro(abertura.source_kind, 50, true);
+  }
+  if (abertura.evidence_reference !== undefined && abertura.evidence_reference !== null) {
+    resultado.evidence_reference = validarTextoSeguro(abertura.evidence_reference, 2000, false);
+  }
+  if (abertura.legacy_record_id !== undefined && abertura.legacy_record_id !== null) {
+    resultado.legacy_record_id = validarTextoSeguro(abertura.legacy_record_id, 500, true);
+  }
+  if (abertura.source_snapshot_sha256 !== undefined && abertura.source_snapshot_sha256 !== null) {
+    const hash = validarTextoSeguro(abertura.source_snapshot_sha256, 64, true);
+    if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("hash de origem invalido");
+    resultado.source_snapshot_sha256 = hash;
+  }
+  return resultado;
 }
 
 function validarConferencias(conferencias) {
@@ -1052,7 +1080,7 @@ function validarConferencias(conferencias) {
     validarMesCompetencia(k);
     const c = conferencias[k];
     if (!ehObjetoSimples(c) || temChavePerigosa(c)) throw new Error("conferência inválida");
-    const permitidas = new Set(["status", "at", "who", "note", "reaberta_em"]);
+    const permitidas = new Set(["status", "at", "who", "note", "reaberta_em", "id", "remote_updated_at", "source_snapshot_sha256"]);
     if (chavesDesconhecidas(c, permitidas)) throw new Error("conferência contém campos não permitidos");
     const status = validarTextoSeguro(c.status, 50, true);
     if (STATUS_CONFERENCIA.indexOf(status) === -1) throw new Error("status de conferência inválido");
@@ -1063,6 +1091,13 @@ function validarConferencias(conferencias) {
       note: validarTextoSeguro(c.note || "", 1000, false)
     };
     if (c.reaberta_em !== undefined && c.reaberta_em !== null) resultado[k].reaberta_em = validarDataHoraIso(c.reaberta_em);
+    if (c.id !== undefined && c.id !== null) resultado[k].id = validarIdSeguro(c.id, true);
+    if (c.remote_updated_at !== undefined && c.remote_updated_at !== null) resultado[k].remote_updated_at = validarDataHoraIso(c.remote_updated_at);
+    if (c.source_snapshot_sha256 !== undefined && c.source_snapshot_sha256 !== null) {
+      const hash = validarTextoSeguro(c.source_snapshot_sha256, 64, true);
+      if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("hash de origem invalido");
+      resultado[k].source_snapshot_sha256 = hash;
+    }
   }
   return resultado;
 }
@@ -1223,6 +1258,26 @@ function limparPendenciaPersistencia() {
   atualizarAvisoPersistencia();
 }
 
+
+function estadoLocalFiscalParaPersistir() {
+  const copia = JSON.parse(JSON.stringify(state));
+  // Em modo remoto, saldos e conferencias em state sao a autoridade da sessao,
+  // mas a copia local pre-existente nunca e apagada nem sobrescrita por save().
+  if (!fiscalDadosRemotosModoAtivo()) return copia;
+  const key = fiscalStorageKey();
+  if (!key) return copia;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return copia;
+    const anterior = JSON.parse(raw);
+    if (!ehObjetoSimples(anterior)) return copia;
+    if (Object.prototype.hasOwnProperty.call(anterior, "abertura")) copia.abertura = anterior.abertura;
+    if (Object.prototype.hasOwnProperty.call(anterior, "abertura_comum")) copia.abertura_comum = anterior.abertura_comum;
+    if (Object.prototype.hasOwnProperty.call(anterior, "conferencias")) copia.conferencias = anterior.conferencias;
+  } catch (_) {}
+  return copia;
+}
+
 function save(){
   if (dadosLocaisInvalidos) {
     return marcarFalhaPersistencia("Os dados locais não foram carregados com segurança. Importe um backup válido ou limpe manualmente antes de gravar.");
@@ -1232,7 +1287,7 @@ function save(){
     return marcarFalhaPersistencia("Sessão não validada. As alterações permanecem apenas na memória e não foram salvas no navegador.");
   }
   try {
-    localStorage.setItem(key, JSON.stringify(state));
+    localStorage.setItem(key, JSON.stringify(estadoLocalFiscalParaPersistir()));
     limparPendenciaPersistencia();
     return true;
   } catch (e) {
@@ -2663,6 +2718,38 @@ function vencimentoDarf(mes){
 }
 
 function calcularApuracao(mes){
+  if (!fiscalDadosRemotosExigirPronto()) {
+    return {
+      bloqueadoRemoto: true,
+      resultadoProvisorio: true,
+      notasMes: [],
+      mesesAnterioresPendentes: [],
+      saldosHistoricosPendentes: [],
+      resDt: null,
+      irrfDt: null,
+      sim: { aplic: {}, poolAplic: {}, saldos: {}, saldosIni: {}, pool: 0, poolIni: 0 },
+      aplicadoLotes: 0,
+      aplicadoPool: 0,
+      aplicadoTotal: 0,
+      positivo: 0,
+      base: null,
+      impostoAntes: null,
+      imposto: null,
+      darfDt: null,
+      comSim: { aplic: {}, aplic_abertura: {}, aplic_corrente: {}, pool: 0, ganho: 0, vendas: 0, sem_alocacao: 0, saldo_abertura_inicial: 0, saldo_abertura: 0 },
+      temComum: false,
+      poolComumAplic: 0,
+      ganhoPosComum: 0,
+      baseComum: null,
+      tributavel: false,
+      motivoIsencao: "",
+      impostoComum: null,
+      irrfComum: null,
+      venc: "-",
+      temDarf: false,
+      totalDarf: null
+    };
+  }
   const notasMes = state.notas.filter(n => n.data_pregao.startsWith(mes));
   const mesesAnterioresPendentes = [];
   if (mes >= "2026-01") {
@@ -2744,6 +2831,18 @@ function atualizarPainelApuracao(){
   const elPrejuizoAnterior = document.getElementById("painelPrejuizoAnterior");
   const elPrejuizoAnteriorInfo = document.getElementById("painelPrejuizoAnteriorInfo");
   const elAviso = document.getElementById("painelApuracaoAviso");
+  if (!fiscalDadosRemotosExigirPronto()) {
+    if (elDarf) elDarf.textContent = "n/c";
+    if (elInfo) elInfo.textContent = "Aguardando leitura confirmada dos saldos e conferencias no Supabase.";
+    if (elSaldo) elSaldo.textContent = "n/c";
+    if (elPrejuizoAnterior) elPrejuizoAnterior.textContent = "n/c";
+    if (elPrejuizoAnteriorInfo) elPrejuizoAnteriorInfo.textContent = "Dados remotos indisponiveis; apuracao bloqueada.";
+    if (elAviso) {
+      elAviso.hidden = false;
+      elAviso.innerHTML = '<b>Apuracao bloqueada.</b> ' + esc(fiscalDadosRemotosErro || "Aguardando Supabase.");
+    }
+    return;
+  }
   if (!mes) {
     if (elDarf) elDarf.textContent = "R$ 0,00";
     if (elInfo) elInfo.textContent = "Selecione a competência.";
@@ -2792,6 +2891,11 @@ function atualizarPainelApuracao(){
 function apurar(){
   const mes = document.getElementById("f_mes").value;
   const box = document.getElementById("apuraRes");
+  if (!fiscalDadosRemotosExigirPronto()) {
+    box.innerHTML = '<p class="err">Apuracao bloqueada: os saldos e conferencias remotos ainda nao foram lidos e validados. ' + esc(fiscalDadosRemotosErro) + '</p>';
+    atualizarPainelApuracao();
+    return;
+  }
   if (!mes) { box.innerHTML = '<p class="err">Escolha a competência.</p>'; atualizarPainelApuracao(); return; }
 
   const ap = calcularApuracao(mes);
@@ -3028,6 +3132,20 @@ function renderAbertura(){
   const statusComum = document.getElementById("aberturaComumStatus");
   const a = state.abertura;
   const c = state.abertura_comum;
+  if (!fiscalDadosRemotosExigirPronto()) {
+    const mensagem = fiscalDadosRemotosStatus === "loading"
+      ? "Carregando saldos do Supabase..."
+      : fiscalDadosRemotosStatus === "error"
+        ? "Saldos remotos indisponiveis: " + fiscalDadosRemotosErro + " Os dados locais nao serao usados como fallback."
+        : "Aguardando sessao autenticada do Fiscal.";
+    box.innerHTML = '<p class="muted">' + esc(mensagem) + '</p>';
+    boxComum.innerHTML = '<p class="muted">' + esc(mensagem) + '</p>';
+    if (statusDt) { statusDt.hidden = false; statusDt.textContent = mensagem; }
+    if (statusComum) { statusComum.hidden = false; statusComum.textContent = mensagem; }
+    if (btnHomologar) btnHomologar.hidden = true;
+    if (btnHomologarComum) btnHomologarComum.hidden = true;
+    return;
+  }
   if (!a) {
     box.innerHTML = '<p class="muted">Nenhum saldo de abertura de Day Trade cadastrado.</p>';
     if (statusDt) { statusDt.hidden = true; statusDt.textContent = ""; }
@@ -3104,6 +3222,10 @@ function criarAberturaHistorica(valor, modalidade, referencia, observacao, respo
 
 function importarSaldosHistoricos(file){
   if (!file) return;
+  if (fiscalDadosRemotosModoAtivo()) {
+    alert("A importacao pelo arquivo legado esta bloqueada enquanto os saldos consolidados sao mantidos no Supabase; use o cadastro remoto individual.");
+    return;
+  }
   if (file.size > 100000) { alert("Arquivo de conciliação excede o limite permitido."); return; }
   const fr = new FileReader();
   fr.onload = function(){
@@ -3152,37 +3274,98 @@ function importarSaldosHistoricos(file){
   fr.readAsText(file);
 }
 
-function homologarAbertura(modalidade){
+async function homologarAbertura(modalidade){
+  if (!fiscalDadosRemotosModoAtivo()) {
+    const abertura = modalidade === "comum" ? state.abertura_comum : state.abertura;
+    if (!abertura || abertura.status !== "pendente_conciliacao") return;
+    const evidencia = prompt("Informe uma evid�ncia documental independente que confirme este saldo (ex.: declara��o retificadora, demonstrativo fiscal ou parecer do contador com data e refer�ncia). O pr�prio relato do respons�vel n�o basta:");
+    if (!evidencia || evidencia.trim().length < 10) {
+      alert("Homologa��o cancelada: informe evid�ncia independente com pelo menos 10 caracteres.");
+      return;
+    }
+    if (!confirm("Confirmar que a evid�ncia informada foi consultada e que o saldo pode ser utilizado somente na modalidade " +
+        (modalidade === "comum" ? "comum" : "Day Trade") + "?")) return;
+    const snapshot = JSON.stringify(abertura);
+    const auditLength = state.audit.length;
+    abertura.status = "homologado";
+    abertura.evidencias = (abertura.evidencias || []).concat(["homologa��o: " + evidencia.trim()]);
+    abertura.homologacao = {
+      who: responsavelAbertura(),
+      at: agora(),
+      what: "Saldo de abertura " + modalidade + " confirmado com evid�ncia independente",
+      evidence: evidencia.trim(),
+      confirmacao_independencia: true
+    };
+    audit("Saldo de abertura " + modalidade + " homologado com evid�ncia documental independente: " + evidencia.trim());
+    if (!save()) {
+      const restaurado = JSON.parse(snapshot);
+      if (modalidade === "comum") state.abertura_comum = restaurado;
+      else state.abertura = restaurado;
+      state.audit.length = auditLength;
+      alert("N�o foi poss�vel salvar a homologa��o; o saldo permanece pendente.");
+      return;
+    }
+    renderAbertura(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
+    return;
+  }
+  if (!fiscalDadosRemotosExigirPronto()) {
+    alert("Homologacao indisponivel: os dados remotos nao foram carregados.");
+    return;
+  }
   const abertura = modalidade === "comum" ? state.abertura_comum : state.abertura;
   if (!abertura || abertura.status !== "pendente_conciliacao") return;
-  const evidencia = prompt("Informe uma evidência documental independente que confirme este saldo (ex.: declaração retificadora, demonstrativo fiscal ou parecer do contador com data e referência). O próprio relato do responsável não basta:");
+  const evidencia = prompt("Informe uma evidencia documental independente que confirme este saldo (ex.: declaracao retificadora, demonstrativo fiscal ou parecer do contador com data e referencia). O proprio relato do responsavel nao basta:");
   if (!evidencia || evidencia.trim().length < 10) {
-    alert("Homologação cancelada: informe evidência independente com pelo menos 10 caracteres.");
+    alert("Homologacao cancelada: informe evidencia independente com pelo menos 10 caracteres.");
     return;
   }
-  if (!confirm("Confirmar que a evidência informada foi consultada e que o saldo pode ser utilizado somente na modalidade " +
+  if (!confirm("Confirmar que a evidencia informada foi consultada e que o saldo pode ser utilizado somente na modalidade " +
       (modalidade === "comum" ? "comum" : "Day Trade") + "?")) return;
-  const snapshot = JSON.stringify(abertura);
-  const auditLength = state.audit.length;
-  abertura.status = "homologado";
-  abertura.evidencias = (abertura.evidencias || []).concat(["homologação: " + evidencia.trim()]);
-  abertura.homologacao = {
+  if (!abertura.id || !abertura.remote_updated_at) {
+    alert("Este saldo nao possui identificador/revisao remotos. Nenhuma alteracao foi feita.");
+    return;
+  }
+  const evidenciaLimpa = evidencia.trim();
+  const homologacao = {
     who: responsavelAbertura(),
     at: agora(),
-    what: "Saldo de abertura " + modalidade + " confirmado com evidência independente",
-    evidence: evidencia.trim(),
+    what: "Saldo de abertura " + modalidade + " confirmado com evidencia independente",
+    evidence: evidenciaLimpa,
     confirmacao_independencia: true
   };
-  audit("Saldo de abertura " + modalidade + " homologado com evidência documental independente: " + evidencia.trim());
-  if (!save()) {
-    const restaurado = JSON.parse(snapshot);
-    if (modalidade === "comum") state.abertura_comum = restaurado;
-    else state.abertura = restaurado;
-    state.audit.length = auditLength;
-    alert("Não foi possível salvar a homologação; o saldo permanece pendente.");
+  const evidencias = (abertura.evidencias || []).concat(["homologacao: " + evidenciaLimpa]);
+  let resposta;
+  try {
+    resposta = await window.FiscalAuthDados.atualizarAbertura({
+      id: abertura.id,
+      expectedUpdatedAt: abertura.remote_updated_at,
+      patch: {
+        status: "homologado",
+        evidence_reference: evidenciaLimpa,
+        evidence_items: evidencias,
+        homologation: homologacao,
+        responsible: homologacao.who
+      }
+    }, { expectedUserId: fiscalOwnerAtual });
+  } catch (_) {
+    resposta = { data: null, error: { message: "Falha inesperada ao homologar o saldo." } };
+  }
+  if (!resposta || resposta.error || !resposta.data) {
+    fiscalDadosRemotosStatus = "error";
+    fiscalDadosRemotosErro = resposta && resposta.error && resposta.error.message
+      ? resposta.error.message
+      : "Homologacao sem confirmacao. Atualize os dados antes de continuar.";
+    fiscalDadosRemotosRenderizarEstado();
+    alert("O Supabase nao confirmou a homologacao: " + fiscalDadosRemotosErro);
     return;
   }
+  const atualizado = fiscalAberturaDoBanco(resposta.data);
+  if (modalidade === "comum") state.abertura_comum = atualizado;
+  else state.abertura = atualizado;
+  audit("Saldo de abertura " + modalidade + " homologado com evidencia documental independente");
+  const salvo = save();
   renderAbertura(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
+  if (!salvo) alert("O Supabase confirmou a homologacao, mas o cache local nao foi atualizado. O registro remoto permanece preservado.");
 }
 
 function responsavelAbertura(){
@@ -3192,36 +3375,94 @@ function responsavelAbertura(){
   return "operador";
 }
 
-function cadastrarAbertura(){
+async function cadastrarAbertura(){
   const st = document.getElementById("ab_status");
   st.textContent = "";
-  if (state.abertura) { st.innerHTML = '<span class="err">Já existe saldo de abertura. Não é permitido duplicar.</span>'; return; }
-  const valor = parseBR(document.getElementById("ab_valor").value);
-  const confirmacao = !!document.getElementById("ab_confirmacao").checked;
-  if (!isFinite(valor) || valor <= 0) { st.innerHTML = '<span class="err">Saldo inválido.</span>'; return; }
-  if (!confirmacao) { st.innerHTML = '<span class="err">Confirme o saldo antes de cadastrar.</span>'; return; }
-  const responsavel = responsavelAbertura();
-  state.abertura = criarAberturaHistorica(
-    valor,
-    "day_trade",
-    "Saldo informado pelo responsável; origem e transporte histórico ainda em conciliação documental.",
-    "Registro provisório em 31/12/2025. A confirmação do responsável não substitui homologação com evidência independente.",
-    responsavel
-  );
-  audit("Saldo de abertura de Day Trade registrado como pendente por " + responsavel + ": " + fmt(valor) + " (base 31/12/2025)", responsavel);
-  const salvo = save();
-  renderAbertura(); renderEvolucao(); atualizarPainelApuracao();
-  if (!salvo) {
-    st.innerHTML = '<span class="err">Saldo mantido apenas na memória; não foi salvo no navegador. Use “Tentar salvar novamente”.</span>';
+  if (!fiscalDadosRemotosModoAtivo()) {
+    if (state.abertura) { st.innerHTML = '<span class="err">J� existe saldo de abertura. N�o � permitido duplicar.</span>'; return; }
+    const valor = parseBR(document.getElementById("ab_valor").value);
+    const confirmacao = !!document.getElementById("ab_confirmacao").checked;
+    if (!isFinite(valor) || valor <= 0) { st.innerHTML = '<span class="err">Saldo inv�lido.</span>'; return; }
+    if (!confirmacao) { st.innerHTML = '<span class="err">Confirme o saldo antes de cadastrar.</span>'; return; }
+    const responsavel = responsavelAbertura();
+    state.abertura = criarAberturaHistorica(
+      valor,
+      "day_trade",
+      "Saldo informado pelo respons�vel; origem e transporte hist�rico ainda em concilia��o documental.",
+      "Registro provis�rio em 31/12/2025. A confirma��o do respons�vel n�o substitui homologa��o com evid�ncia independente.",
+      responsavel
+    );
+    audit("Saldo de abertura de Day Trade registrado como pendente por " + responsavel + ": " + fmt(valor) + " (base 31/12/2025)", responsavel);
+    const salvo = save();
+    renderAbertura(); renderEvolucao(); atualizarPainelApuracao();
+    if (!salvo) {
+      st.innerHTML = '<span class="err">Saldo mantido apenas na mem�ria; n�o foi salvo no navegador. Use "Tentar salvar novamente".</span>';
+      return;
+    }
+    st.innerHTML = '<span class="ok">Saldo de abertura registrado como pendente. A utiliza��o exige homologa��o com evid�ncia documental independente.</span>';
+    document.getElementById("ab_valor").value = "";
+    document.getElementById("ab_confirmacao").checked = false;
     return;
   }
-  st.innerHTML = '<span class="ok">Saldo de abertura registrado como pendente. A utilização exige homologação com evidência documental independente.</span>';
+  if (!fiscalDadosRemotosExigirPronto()) {
+    st.innerHTML = '<span class="err">Dados remotos indisponiveis. O saldo nao foi cadastrado.</span>';
+    return;
+  }
+  if (state.abertura) { st.innerHTML = '<span class="err">Ja existe saldo de abertura. Nao e permitido duplicar.</span>'; return; }
+  const valor = parseBR(document.getElementById("ab_valor").value);
+  const confirmacao = !!document.getElementById("ab_confirmacao").checked;
+  if (!isFinite(valor) || valor <= 0) { st.innerHTML = '<span class="err">Saldo invalido.</span>'; return; }
+  if (!confirmacao) { st.innerHTML = '<span class="err">Confirme o saldo antes de cadastrar.</span>'; return; }
+  const responsavel = responsavelAbertura();
+  const aberturaLocal = criarAberturaHistorica(valor, "day_trade",
+    "Saldo informado pelo responsavel; origem e transporte historico ainda em conciliacao documental.",
+    "Registro provisorio em 31/12/2025. A confirmacao do responsavel nao substitui homologacao com evidencia independente.",
+    responsavel);
+  let payload;
+  try {
+    if (!window.FiscalDadosRemotos || typeof window.FiscalDadosRemotos.mapearSaldoLocalParaRemoto !== "function") {
+      throw new Error("Servico de dados remotos indisponivel para validar o saldo.");
+    }
+    payload = window.FiscalDadosRemotos.mapearSaldoLocalParaRemoto(aberturaLocal);
+  } catch (erro) {
+    st.innerHTML = '<span class="err">' + esc(erro && erro.message ? erro.message : "Nao foi possivel validar o saldo local.") + '</span>';
+    return;
+  }
+  let resposta;
+  try {
+    resposta = await window.FiscalAuthDados.inserirAbertura(payload, { expectedUserId: fiscalOwnerAtual });
+  } catch (_) {
+    resposta = { data: null, error: { message: "Falha inesperada ao cadastrar o saldo." } };
+  }
+  if (!resposta || resposta.error || !resposta.data) {
+    st.innerHTML = '<span class="err">O Supabase nao confirmou o cadastro: ' +
+      esc(resposta && resposta.error && resposta.error.message ? resposta.error.message : "resultado indeterminado") + '</span>';
+    return;
+  }
+  state.abertura = fiscalAberturaDoBanco(resposta.data);
+  audit("Saldo de abertura Day Trade registrado como pendente: " + fmt(valor));
+  const salvo = save();
+  renderAbertura(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
+  if (!salvo) {
+    st.innerHTML = '<span class="warn">O Supabase confirmou o saldo, mas o cache local nao foi atualizado.</span>';
+    return;
+  }
+  st.innerHTML = '<span class="ok">Saldo cadastrado no Supabase como pendente. A utilizacao exige homologacao com evidencia documental.</span>';
   document.getElementById("ab_valor").value = "";
   document.getElementById("ab_confirmacao").checked = false;
 }
 
 function renderConferencias(){
   const tb = document.querySelector("#tConferencias tbody");
+  if (!fiscalDadosRemotosExigirPronto()) {
+    const mensagem = fiscalDadosRemotosStatus === "loading"
+      ? "Carregando conferencias do Supabase..."
+      : fiscalDadosRemotosStatus === "error"
+        ? "Conferencias remotas indisponiveis: " + fiscalDadosRemotosErro
+        : "Aguardando sessao autenticada.";
+    tb.innerHTML = '<tr><td colspan="5" class="muted">' + esc(mensagem) + '</td></tr>';
+    return;
+  }
   const meses = mesesEntre("2026-01", document.getElementById("f_mes").value || mesAtual());
   tb.innerHTML = meses.map(m => {
     const c = state.conferencias[m];
@@ -3241,17 +3482,56 @@ function renderConferencias(){
   tb.querySelectorAll("[data-conf]").forEach(b => b.onclick = () => marcarConferencia(b.dataset.conf, "conferido"));
   tb.querySelectorAll("[data-sem]").forEach(b => b.onclick = () => marcarConferencia(b.dataset.sem, "sem_operacoes"));
   tb.querySelectorAll("[data-reabrir]").forEach(b => b.onclick = () => {
-    delete state.conferencias[b.dataset.reabrir];
-    audit("Competência " + b.dataset.reabrir + " reaberta");
-    save(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
+    if (!fiscalDadosRemotosModoAtivo()) {
+      delete state.conferencias[b.dataset.reabrir];
+      audit("Compet�ncia " + b.dataset.reabrir + " reaberta");
+      save(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
+      return;
+    }
+    void reabrirConferenciaRemota(b.dataset.reabrir);
   });
 }
-function marcarConferencia(mes, status){
-  const who = prompt("Quem confere esta competência? (nome real)");
+async function reabrirConferenciaRemota(mes) {
+  const atual = state.conferencias[mes];
+  if (!atual || !atual.id) return;
+  const resposta = await fiscalSalvarConferenciaRemota(mes, {
+    status: "pendente",
+    at: atual.at,
+    who: atual.who,
+    note: atual.note,
+    reaberta_em: agora()
+  });
+  if (!resposta.ok) {
+    alert("Nao foi possivel reabrir a competencia no Supabase: " + resposta.error);
+    return;
+  }
+  audit("Competencia " + mes + " reaberta no Supabase");
+  save(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
+}
+async function marcarConferencia(mes, status){
+  if (!fiscalDadosRemotosModoAtivo()) {
+    const who = prompt("Quem confere esta compet�ncia? (nome real)");
+    if (!who || !who.trim()) return;
+    const note = (status === "sem_operacoes") ? "Confirmado: sem opera��es de Day Trade." : "Notas conferidas.";
+    state.conferencias[mes] = { status: status, at: agora(), who: who.trim(), note: note };
+    audit("Compet�ncia " + mes + " marcada como " + status + " por " + who.trim());
+    save(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
+    return;
+  }
+  if (!fiscalDadosRemotosExigirPronto()) {
+    alert("Conferencias indisponiveis: aguarde a leitura confirmada do Supabase.");
+    return;
+  }
+  const who = prompt("Quem confere esta competencia? (nome real)");
   if (!who || !who.trim()) return;
-  const note = (status === "sem_operacoes") ? "Confirmado: sem operações de Day Trade." : "Notas conferidas.";
-  state.conferencias[mes] = { status: status, at: agora(), who: who.trim(), note: note };
-  audit("Competência " + mes + " marcada como " + status + " por " + who.trim());
+  const note = (status === "sem_operacoes") ? "Confirmado: sem operacoes de Day Trade." : "Notas conferidas.";
+  const valores = { status: status, at: agora(), who: who.trim(), note: note, reaberta_em: null };
+  const resposta = await fiscalSalvarConferenciaRemota(mes, valores);
+  if (!resposta.ok) {
+    alert("A conferencia nao foi confirmada no Supabase: " + resposta.error);
+    return;
+  }
+  audit("Competencia " + mes + " marcada como " + status + " por " + who.trim());
   save(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
 }
 function mesAtual(){
@@ -3260,18 +3540,54 @@ function mesAtual(){
 }
 function reabrirCompetenciasAPartirDe(mes){
   if (!state.conferencias) return;
-  let alterou = false;
-  for (const m of Object.keys(state.conferencias)) {
-    if (m >= mes) {
-      state.conferencias[m].status = "pendente";
-      state.conferencias[m].reaberta_em = agora();
-      alterou = true;
+  if (!fiscalDadosRemotosModoAtivo()) {
+    let alterou = false;
+    for (const m of Object.keys(state.conferencias)) {
+      if (m >= mes) {
+        state.conferencias[m].status = "pendente";
+        state.conferencias[m].reaberta_em = agora();
+        alterou = true;
+      }
     }
+    if (alterou) audit("Compet�ncias a partir de " + mes + " reabertas por altera��o de nota");
+    return;
   }
-  if (alterou) audit("Competências a partir de " + mes + " reabertas por alteração de nota");
+  if (!fiscalDadosRemotosExigirPronto()) return;
+  const alvo = Object.keys(state.conferencias).filter(function (m) {
+    return m >= mes && state.conferencias[m].status !== "pendente";
+  });
+  if (!alvo.length) return;
+  const jobs = alvo.map(function (m) {
+    const atual = state.conferencias[m];
+    return fiscalSalvarConferenciaRemota(m, {
+      status: "pendente",
+      at: atual.at,
+      who: atual.who,
+      note: atual.note,
+      reaberta_em: agora()
+    });
+  });
+  Promise.all(jobs).then(function (resultados) {
+    if (resultados.some(function (r) { return !r.ok; })) {
+      fiscalDadosRemotosStatus = "error";
+      fiscalDadosRemotosErro = "Uma ou mais competencias nao puderam ser reabertas no Supabase. Atualize antes de calcular.";
+    } else {
+      audit("Competencias a partir de " + mes + " reabertas no Supabase por alteracao de nota");
+    }
+    save();
+    fiscalDadosRemotosRenderizarEstado();
+  }).catch(function () {
+    fiscalDadosRemotosStatus = "error";
+    fiscalDadosRemotosErro = "Falha ao reabrir competencias no Supabase.";
+    fiscalDadosRemotosRenderizarEstado();
+  });
 }
 function renderEvolucao(){
   const box = document.getElementById("evolucaoCredito");
+  if (!fiscalDadosRemotosExigirPronto()) {
+    box.innerHTML = '<p class="muted">Evolucao indisponivel: aguardando leitura confirmada dos saldos e conferencias no Supabase.</p>';
+    return;
+  }
   const mes = mesAtual();
   const sim = (mes >= "2026-01") ? simularCreditosAte(mes) : null;
   const ab = state.abertura;
@@ -3312,6 +3628,7 @@ function movimentosExport(){
   }
 }
 function exportar(){
+  if (!fiscalDadosRemotosExigirPronto()) { alert("Backup indisponivel: os saldos e conferencias remotos nao foram confirmados."); return; }
   movimentosExport();
   const payload = {
     schema: SCHEMA, exported_at: agora(),
@@ -3349,6 +3666,7 @@ function exportarCsv(){
 }
 function importar(file){
   if (!file) return;
+  if (!fiscalDadosRemotosExigirPronto()) { alert("Importacao bloqueada: primeiro confirme os dados remotos do Supabase."); return; }
   if (file.size > MAX_BACKUP_BYTES) {
     alert("O backup excede o limite de 10 MB e não foi importado.");
     return;
@@ -3370,6 +3688,11 @@ function importar(file){
       return;
     }
     const estadoAnterior = state;
+    if (fiscalDadosRemotosModoAtivo()) {
+      novoEstado.abertura = estadoAnterior.abertura;
+      novoEstado.abertura_comum = estadoAnterior.abertura_comum;
+      novoEstado.conferencias = estadoAnterior.conferencias;
+    }
     state = novoEstado;
     migrarLinhasFiscais();
     audit("Backup importado de arquivo (" + (s.exported_at || "sem data") + ")");
@@ -3484,6 +3807,7 @@ function obterSidecarV2(owner) {
 }
 
 async function exportarIntegrado() {
+  if (!fiscalDadosRemotosExigirPronto()) { alert("Backup integrado indisponivel: os saldos e conferencias remotos nao foram confirmados."); return; }
   const owner = ownerPaginaAtual();
   if (!owner) { alert("Entre com sua conta para exportar o backup integrado."); return; }
   try {
@@ -3535,6 +3859,12 @@ function portasRestauracaoIntegrada(owner) {
       };
     },
     gravarFiscal: async function (novo) {
+      if (fiscalDadosRemotosModoAtivo()) {
+        if (!fiscalDadosRemotosExigirPronto()) throw new Error("Dados remotos indisponiveis; restauracao fiscal bloqueada.");
+        novo.abertura = state.abertura;
+        novo.abertura_comum = state.abertura_comum;
+        novo.conferencias = state.conferencias;
+      }
       state = novo;
       migrarLinhasFiscais();
       if (!save()) throw new Error("Não foi possível persistir o Fiscal.");
@@ -3550,6 +3880,11 @@ function portasRestauracaoIntegrada(owner) {
       });
     },
     restaurar: async function (anterior) {
+      if (fiscalDadosRemotosModoAtivo()) {
+        anterior.fiscal.abertura = state.abertura;
+        anterior.fiscal.abertura_comum = state.abertura_comum;
+        anterior.fiscal.conferencias = state.conferencias;
+      }
       state = anterior.fiscal;
       migrarLinhasFiscais();
       if (!save()) throw new Error("Não foi possível restaurar o Fiscal.");
@@ -3572,6 +3907,7 @@ function portasRestauracaoIntegrada(owner) {
 
 function importarIntegrado(file) {
   if (!file) return;
+  if (!fiscalDadosRemotosExigirPronto()) { alert("Restauracao integrada bloqueada: primeiro confirme os dados remotos do Supabase."); return; }
   if (file.size > 25 * 1024 * 1024) {
     alert("O backup integrado excede 25 MB e não foi importado.");
     return;
@@ -5297,16 +5633,229 @@ function preparoLimparSelecao() {
 }
 
 /* ---------- init ---------- */
+
+/* ---------- dados consolidados remotos (Supabase) ---------- */
+let fiscalDadosRemotosStatus = "aguardando";
+let fiscalDadosRemotosErro = "";
+let fiscalDadosRemotosOwner = null;
+let fiscalDadosRemotosGeracao = 0;
+let fiscalDadosRemotosPendentes = 0;
+
+function fiscalCentavosDoBanco(valor) {
+  if (typeof valor === "number") {
+    if (!Number.isFinite(valor) || valor <= 0 || valor > 999999999999.99) throw new Error("Valor monetario remoto invalido.");
+    const texto = valor.toFixed(2);
+    if (Math.abs(valor - Number(texto)) > 1e-7) throw new Error("Valor monetario remoto invalido.");
+    const partes = texto.split(".");
+    return Number(partes[0]) * 100 + Number(partes[1]);
+  }
+  const s = String(valor);
+  const m = /^(0|[1-9]\d{0,15})(?:\.(\d{1,2}))?$/.exec(s);
+  if (!m) throw new Error("Valor monetario remoto invalido.");
+  const centavos = Number(((m[2] || "") + "00").slice(0, 2));
+  const total = Number(m[1]) * 100 + centavos;
+  if (!Number.isSafeInteger(total) || total <= 0) throw new Error("Valor monetario remoto invalido.");
+  return total;
+}
+
+function fiscalAberturaDoBanco(row) {
+  return {
+    id: row.id,
+    valor: fiscalCentavosDoBanco(row.amount),
+    data_base: row.base_date.split("-").reverse().join("/"),
+    inicio_utilizacao: row.first_usable_month.slice(0, 7),
+    ano_calendario: row.origin_year,
+    exercicio: row.tax_exercise,
+    modalidade: row.modality,
+    referencia: row.source_reference,
+    observacao: row.observation || "",
+    responsavel: row.responsible || "",
+    evidencias: row.evidence_items.slice(),
+    status: row.status,
+    homologacao: row.homologation || null,
+    created_at: row.created_at,
+    remote_updated_at: row.updated_at,
+    source_kind: row.source_kind,
+    evidence_reference: row.evidence_reference || "",
+    legacy_record_id: row.legacy_record_id,
+    source_snapshot_sha256: row.source_snapshot_sha256
+  };
+}
+
+function fiscalConferenciaDoBanco(row) {
+  return {
+    status: row.status,
+    at: row.occurred_at || row.updated_at,
+    who: row.who || "",
+    note: row.note || "",
+    id: row.id,
+    remote_updated_at: row.updated_at,
+    reaberta_em: row.reopened_at || null,
+    source_snapshot_sha256: row.source_snapshot_sha256 || null
+  };
+}
+
+function fiscalDadosRemotosRenderizarEstado() {
+  renderAbertura();
+  renderConferencias();
+  renderEvolucao();
+  atualizarPainelApuracao();
+}
+
+async function fiscalCarregarDadosRemotos(owner, geracao) {
+  const localSnapshot = {
+    abertura: state.abertura ? JSON.parse(JSON.stringify(state.abertura)) : null,
+    abertura_comum: state.abertura_comum ? JSON.parse(JSON.stringify(state.abertura_comum)) : null,
+    conferencias: state.conferencias ? JSON.parse(JSON.stringify(state.conferencias)) : {}
+  };
+  const localValido = !dadosLocaisInvalidos;
+
+  fiscalDadosRemotosStatus = "loading";
+  fiscalDadosRemotosErro = "";
+  fiscalDadosRemotosOwner = owner;
+  fiscalDadosRemotosGeracao = geracao;
+  state.abertura = null;
+  state.abertura_comum = null;
+  state.conferencias = {};
+  fiscalDadosRemotosRenderizarEstado();
+
+  if (!window.FiscalAuthDados || typeof window.FiscalAuthDados.carregar !== "function" ||
+      !window.FiscalDadosRemotos || typeof window.FiscalDadosRemotos.criarServico !== "function") {
+    fiscalDadosRemotosStatus = "error";
+    fiscalDadosRemotosErro = "A ponte ou o servico de dados remotos nao esta disponivel. Os saldos e conferencias locais nao serao usados como fallback.";
+    fiscalDadosRemotosRenderizarEstado();
+    return;
+  }
+
+  let resultado;
+  try {
+    const servico = window.FiscalDadosRemotos.criarServico(window.FiscalAuthDados);
+    resultado = await servico.carregarEEmigrar(owner, localSnapshot, { localValido: localValido });
+  } catch (erro) {
+    if (geracao !== fiscalGeracao || owner !== fiscalOwnerAtual || owner !== fiscalDadosRemotosOwner) return;
+    fiscalDadosRemotosStatus = "error";
+    fiscalDadosRemotosErro = erro && erro.message ? erro.message : "Falha ao carregar saldos e conferencias remotos.";
+    state.abertura = null;
+    state.abertura_comum = null;
+    state.conferencias = {};
+    fiscalDadosRemotosRenderizarEstado();
+    return;
+  }
+  if (geracao !== fiscalGeracao || owner !== fiscalOwnerAtual || owner !== fiscalDadosRemotosOwner) return;
+
+  if (!resultado || resultado.localIgnorado) {
+    fiscalDadosRemotosStatus = "error";
+    fiscalDadosRemotosErro = "Dados locais invalidos impedem a migracao inicial; nenhum registro local foi enviado.";
+    state.abertura = resultado ? resultado.abertura : null;
+    state.abertura_comum = resultado ? resultado.abertura_comum : null;
+    state.conferencias = resultado ? resultado.conferencias : {};
+    fiscalDadosRemotosRenderizarEstado();
+    return;
+  }
+
+  state.abertura = resultado.abertura || null;
+  state.abertura_comum = resultado.abertura_comum || null;
+  state.conferencias = resultado.conferencias || {};
+  fiscalDadosRemotosStatus = "ready";
+  fiscalDadosRemotosErro = "";
+  if (localValido) save();
+  fiscalDadosRemotosRenderizarEstado();
+}
+
+function fiscalDadosRemotosModoAtivo() {
+  // Em producao o auth.js real expoe whenReady/FiscalAuthDados; ausencia da
+  // ponte nesse contexto continua fail-closed. Apenas harnesses legados sem
+  // auth real (ou com a marca explicita de teste) usam o modo local antigo.
+  if (window.__FISCAL_TESTE_LOCAL__ === true) return false;
+  if (window.FiscalAuthDados && typeof window.FiscalAuthDados.carregar === "function") return true;
+  return !!(window.FiscalAuth && typeof window.FiscalAuth.whenReady === "function");
+}
+
+function fiscalDadosRemotosContextoValido() {
+  return fiscalDadosRemotosStatus === "ready" && fiscalOwnerAtual &&
+    fiscalDadosRemotosOwner === fiscalOwnerAtual &&
+    fiscalDadosRemotosGeracao === fiscalGeracao;
+}
+
+function fiscalDadosRemotosExigirPronto() {
+  if (!fiscalDadosRemotosModoAtivo()) return true;
+  return fiscalDadosRemotosContextoValido() && fiscalDadosRemotosPendentes === 0;
+}
+
+async function fiscalSalvarConferenciaRemota(mes, valores) {
+  if (!fiscalDadosRemotosContextoValido()) return { ok: false, error: "Dados remotos ainda nao estao prontos." };
+  const owner = fiscalOwnerAtual;
+  const geracao = fiscalGeracao;
+  const atual = state.conferencias[mes] || null;
+  const row = {
+    competence_month: mes + "-01",
+    status: valores.status,
+    occurred_at: valores.at || null,
+    who: valores.who || null,
+    note: valores.note || null,
+    reopened_at: valores.reaberta_em || null,
+    source_snapshot_sha256: atual ? atual.source_snapshot_sha256 : null
+  };
+  const args = { row: row };
+  if (atual && atual.id && atual.remote_updated_at) {
+    args.id = atual.id;
+    args.expectedUpdatedAt = atual.remote_updated_at;
+  }
+  fiscalDadosRemotosPendentes += 1;
+  try {
+    let resposta;
+    try {
+      resposta = await window.FiscalAuthDados.salvarConferencia(args, { expectedUserId: owner });
+    } catch (_) {
+      resposta = { data: null, error: { message: "Falha inesperada ao gravar a conferencia." } };
+    }
+    if (geracao !== fiscalGeracao || owner !== fiscalOwnerAtual) {
+      return { ok: false, error: "A sessao mudou durante a gravacao; atualize os dados." };
+    }
+    if (!resposta || resposta.error || !resposta.data) {
+      fiscalDadosRemotosStatus = "error";
+      fiscalDadosRemotosErro = resposta && resposta.error && resposta.error.message
+        ? resposta.error.message
+        : "O Supabase nao confirmou a conferencia. Atualize os dados antes de continuar.";
+      return { ok: false, error: fiscalDadosRemotosErro };
+    }
+    state.conferencias[mes] = fiscalConferenciaDoBanco(resposta.data);
+    save();
+    return { ok: true, data: resposta.data };
+  } finally {
+    if (geracao === fiscalGeracao && owner === fiscalOwnerAtual) {
+      fiscalDadosRemotosPendentes = Math.max(0, fiscalDadosRemotosPendentes - 1);
+      fiscalDadosRemotosRenderizarEstado();
+    }
+  }
+}
+
+
 function fiscalAplicarMudancaAuth() {
   const novoOwner = (window.FiscalAuth && typeof window.FiscalAuth.getUserId === "function") ? window.FiscalAuth.getUserId() : null;
   if (novoOwner === fiscalOwnerAtual) return;
   fiscalGeracao++;
+  fiscalDadosRemotosPendentes = 0;
   fiscalOwnerAtual = novoOwner;
   state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
   dadosLocaisInvalidos = false;
   limparPendenciaPersistencia();
   preparoLimparResultado(true);
-  if (novoOwner) load();
+  if (novoOwner) {
+    load();
+    if (fiscalDadosRemotosModoAtivo()) {
+      fiscalDadosRemotosStatus = "loading";
+      void fiscalCarregarDadosRemotos(novoOwner, fiscalGeracao);
+    } else {
+      fiscalDadosRemotosStatus = "local";
+      fiscalDadosRemotosOwner = null;
+      fiscalDadosRemotosErro = "";
+    }
+  } else {
+    fiscalDadosRemotosStatus = "sem_sessao";
+    fiscalDadosRemotosOwner = null;
+    fiscalDadosRemotosErro = "";
+  }
   renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao(); renderAudit();
 }
 

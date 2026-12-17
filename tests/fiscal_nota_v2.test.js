@@ -775,6 +775,7 @@ function criarContextoLocal() {
     clearTimeout() {}
   };
   contexto.window = contexto;
+  contexto.__FISCAL_TESTE_LOCAL__ = true;
   contexto.globalThis = contexto;
   contexto.__getUltimoExport = function () { return ultimoExport; };
   vm.createContext(contexto);
@@ -782,6 +783,12 @@ function criarContextoLocal() {
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   vm.runInContext(scripts[scripts.length - 1], contexto);
   vm.runInContext(`
+    fiscalOwnerAtual = "owner-teste";
+    fiscalGeracao = 1;
+    fiscalDadosRemotosStatus = "ready";
+    fiscalDadosRemotosOwner = "owner-teste";
+    fiscalDadosRemotosGeracao = 1;
+    fiscalDadosRemotosPendentes = 0;
     renderNotas = function(){};
     renderLotes = function(){};
     renderAbertura = function(){};
@@ -1105,4 +1112,41 @@ test("local: controle visual de modalidade esta no HTML", () => {
   assert.match(html, /Comum/);
   assert.match(html, /Day Trade/);
   assert.match(html, /src="fiscal-nota-v2\.js"/);
+});
+
+test("localStorage preserva saldos e conferencias locais sem auto-delete em modo remoto", () => {
+  const local = criarContextoLocal();
+  valorContexto(local.contexto, `
+    window.__FISCAL_TESTE_LOCAL__ = false;
+    const chave = "fiscal-robosinais-v1:owner-teste";
+    const localOriginal = {
+      schema: "fiscal-site-v1",
+      notas: [{ id: "nota-local" }],
+      lotes: [],
+      abertura: { id: "local-dt", valor: 3158937, status: "homologado", observacao: "original" },
+      abertura_comum: { id: "local-comum", valor: 70646, status: "homologado" },
+      conferencias: { "2026-01": { status: "sem_operacoes", who: "Alexandre" } },
+      comp: { comum_acum: 0 },
+      audit: []
+    };
+    localStorage.setItem(chave, JSON.stringify(localOriginal));
+    state = JSON.parse(JSON.stringify(localOriginal));
+    state.notas = [{ id: "nota-atualizada" }];
+    state.abertura = { id: "remoto-dt", valor: 999, status: "pendente_conciliacao" };
+    state.abertura_comum = null;
+    state.conferencias = { "2026-02": { status: "conferido" } };
+    save();
+  `);
+  const persistido = JSON.parse(valorContexto(local.contexto, 'localStorage.getItem("fiscal-robosinais-v1:owner-teste")'));
+  assert.equal(persistido.notas[0].id, "nota-atualizada");
+  assert.deepEqual(persistido.abertura, { id: "local-dt", valor: 3158937, status: "homologado", observacao: "original" });
+  assert.deepEqual(persistido.abertura_comum, { id: "local-comum", valor: 70646, status: "homologado" });
+  assert.deepEqual(persistido.conferencias, { "2026-01": { status: "sem_operacoes", who: "Alexandre" } });
+});
+
+test("runtime nao habilita fallback local quando a ponte remota esta ausente", () => {
+  const local = criarContextoLocal();
+  valorContexto(local.contexto, "window.__FISCAL_TESTE_LOCAL__ = false; fiscalDadosRemotosStatus = null;");
+  assert.equal(valorContexto(local.contexto, "fiscalDadosRemotosModoAtivo()"), true);
+  assert.equal(valorContexto(local.contexto, "fiscalDadosRemotosExigirPronto()"), false);
 });

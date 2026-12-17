@@ -57,6 +57,8 @@ TABELAS_DO_OPERADOR = {
     "note_documents",
     "custody_transfers",
     "risk_state",
+    "opening_balances",
+    "monthly_conferences",
 }
 
 TABELAS_DE_REFERENCIA = {
@@ -469,3 +471,56 @@ def test_arquitetura_registra_o_numero_de_tabelas_do_schema() -> None:
 def test_tabela_recebe_privilegio_explicito_para_autenticado(nome: str) -> None:
     sql = _sql()
     assert re.search(rf"grant [^;]*fiscal\.{nome}\b", sql), nome
+
+def test_saldos_consolidados_e_conferencias_mensais_tem_modelos_proprios() -> None:
+    sql = _sql()
+    tabelas = _tabelas(sql)
+    abertura = tabelas["opening_balances"]
+    mensal = tabelas["monthly_conferences"]
+
+    for coluna in (
+        "modality",
+        "amount",
+        "base_date",
+        "origin_year",
+        "tax_exercise",
+        "first_usable_month",
+        "status",
+        "source_reference",
+        "evidence_reference",
+        "evidence_items",
+        "observation",
+        "homologation",
+        "legacy_record_id",
+        "source_snapshot_sha256",
+    ):
+        assert coluna in abertura
+
+    assert "asset_category" not in abertura
+    assert "market" not in abertura
+    assert "'homologado'" in abertura
+    assert "opening_balances_homologated_evidence" in abertura
+    assert "confirmacao_independencia" in abertura
+    assert "legacy_record_id" in abertura
+    assert "unique (owner_id, base_date, modality)" in abertura
+
+    assert "competence_month" in mensal
+    assert "sem_operacoes" in mensal
+    assert "'pendente'" in mensal
+    assert "occurred_at" in mensal
+    assert "reopened_at" in mensal
+    assert "unique (owner_id, competence_month)" in mensal
+
+    for tabela in ("opening_balances", "monthly_conferences"):
+        assert f"alter table fiscal.{tabela} enable row level security" in sql
+        assert f"on fiscal.{tabela} for select to authenticated" in sql
+        assert f"on fiscal.{tabela} for insert to authenticated" in sql
+        assert f"on fiscal.{tabela} for update to authenticated" in sql
+        assert f"on fiscal.{tabela} for delete" not in sql
+        assert f"touch_updated_at on fiscal.{tabela}" in sql
+        assert f"after insert or update on fiscal.{tabela}" in sql
+
+    assert "grant select, insert, update on table fiscal.opening_balances to authenticated" in sql
+    assert "grant select, insert, update on table fiscal.monthly_conferences to authenticated" in sql
+    assert "grant all on table fiscal.opening_balances" not in sql
+    assert "grant all on table fiscal.monthly_conferences" not in sql

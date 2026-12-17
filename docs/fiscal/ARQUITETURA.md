@@ -48,7 +48,7 @@ Enquanto não houver projeto remoto, o desenvolvimento roda localmente com o mot
 
 ## 4. Modelo de dados
 
-Schema `fiscal`. As tabelas de dados do operador possuem `owner_id`, RLS habilitada e nenhuma política para `anon`; onde aplicável, `owner_id` usa `default auth.uid()`. Em `risk_state`, a RPC obtém o proprietário diretamente da sessão autenticada. São **30 tabelas de negócio**: 5 de referência e 25 de dados do operador, incluindo `notes` e `risk_state`; o runner mantém ainda a tabela técnica `schema_migrations`.
+Schema `fiscal`. As tabelas de dados do operador possuem `owner_id`, RLS habilitada e nenhuma política para `anon`; onde aplicável, `owner_id` usa `default auth.uid()`. Em `risk_state`, a RPC obtém o proprietário diretamente da sessão autenticada. São **32 tabelas de negócio**: 5 de referência e 27 de dados do operador, incluindo `notes` e `risk_state`; o runner mantém ainda a tabela técnica `schema_migrations`.
 
 ### 4.1 Referência (leitura para autenticados, escrita só por migration)
 
@@ -126,6 +126,14 @@ Invariantes:
 - `requires_analysis = true` bloqueia compensação até análise de compatibilidade entre mercado/categoria.
 - Estorno de utilização é movimento novo, com referência ao movimento estornado.
 
+### 4.5.1 Saldos consolidados de abertura e conferências mensais
+
+| Tabela | Conteúdo |
+|---|---|
+| `opening_balances` | saldo fiscal consolidado de abertura por modalidade (`day_trade` ou `comum`), com data-base, exercício, origem IRPF, evidências, observações e homologação preservadas; não é lote individualizado por ativo |
+| `monthly_conferences` | checklist mensal de conferência (`pendente`, `conferido` ou `sem_operacoes`), separado da apuração tributária em `monthly_assessments` |
+
+Os saldos consolidados não são inseridos em `credit_lots`, pois não há categoria de ativo ou mercado individual a atribuir. O estado `homologado` exige evidência textual e o registro da confirmação de independência já existente na homologação. A trilha local de atividade permanece preservada no backup enquanto não houver migração própria. A conferência `sem_operacoes` é um estado de checklist e não gera uma apuração fiscal; competência sem registro permanece pendente por ausência.
 ### 4.6 Apuração, DARF e declaração
 
 | Tabela | Conteúdo |
@@ -263,3 +271,12 @@ Enquanto a stack não for decidida, o motor fiscal é escrito em Python puro, se
 4. ~~Autorização para criar o projeto Supabase de homologação e executar migrations~~ - concedida em 21/11/2026; migrations 01-11 aplicadas (08 em 09/12/2026, A2.19R; 09/10 no ledger; 11 na A2.57.5.3). A Migration 12 permanece local/testada no clone e não aplicada.
 5. Manutenção do projeto Free ativo, considerando a pausa após uma semana sem uso.
 6. Destino do legado `fiscal.py`: manter como está ou aposentar quando o módulo novo entrar em operação.
+
+
+### 4.5.2 Integração atual da interface
+
+A tela principal lê `opening_balances` e `monthly_conferences` do Supabase sob o owner autenticado. Os resultados remotos substituem os valores locais dessas duas áreas em memória. Ausência de sessão, erro de rede, resposta inválida ou conflito de revisão bloqueiam a apuração que depende desses dados; não há fallback silencioso para a cópia local.
+
+As gravações de conferências e dos saldos usam a API restrita `FiscalAuthDados`. Atualizações conferem simultaneamente `id`, `owner_id` e `updated_at`, retornando conflito quando outra sessão já modificou a linha. Não há operação de exclusão nas tabelas novas. A restauração de backup pode atualizar os demais dados locais, mas mantém os saldos e conferências do Supabase como fonte de verdade. Exportação e restauração ficam bloqueadas enquanto a leitura remota não estiver confirmada.
+
+**Limite desta etapa:** o estado usado para notas, lotes, compensação e auditoria local ainda é mantido no `localStorage` com chave por owner. Após a leitura confirmada dos saldos e conferências, as notas e operações já cadastradas no Supabase são lidas em modo restrito e reconciliadas com as notas locais sem apagar nem sobrescrever dados locais. A aplicação permanece híbrida para o restante do estado de cálculo. As chaves locais e o backup original permanecem preservados, sem limpeza automática.

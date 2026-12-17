@@ -39,9 +39,13 @@ def test_cabecalho_tem_a_mesma_largura_do_conteudo_principal() -> None:
     assert 'header .header-inner{max-width:1080px;margin:0 auto' in html
     assert "header .header-inner" in html
     assert re.search(r"main\{padding:[^}]*max-width:1080px;margin:0 auto", html)
+    inicio_header = html.index("<header>")
     inicio = html.index('<div class="header-inner">')
+    inicio_acesso = html.index('<section id="authSection">')
     fim = html.index("</header>")
-    assert inicio < fim
+    assert inicio_header < inicio < inicio_acesso < fim
+    assert "position:sticky;top:0;z-index:1000" in html
+    assert '<summary>0. Acesso</summary>' in html
     assert html.index("<main>") > fim
 
 
@@ -62,7 +66,7 @@ def test_secao_acesso_remove_mensagem_duplicada_e_logout_fica_por_ultimo() -> No
     assert "Acesso autorizado." not in html
     assert "Acesso autorizado." not in auth
     assert "Conectado como" in html
-    assert "Dados fiscais permanecem neste dispositivo. Exporte backups regularmente." in html
+    assert "saldos de abertura e conferências mensais são lidos e gravados no Supabase" in html
 
     secao = html[html.index('<section id="authSection">'):html.index("</section>")]
     pos_logout = secao.index('id="authLogout"')
@@ -390,7 +394,7 @@ def test_auth_preserva_validacao_da_sessao_e_logout() -> None:
     assert "persistSession: true" in auth
     assert "storage: authStorage" in auth
     assert 'storageKey: "fiscal-auth-session-v1"' in auth
-    assert "await state.client.auth.signOut()" in auth
+    assert 'await state.client.auth.signOut({ scope: "local" })' in auth
     assert 'scope: "local"' in auth
     assert "setAppVisible(false)" in auth
     assert "setAppVisible(true)" in auth
@@ -469,3 +473,29 @@ def test_interpretador_pdf_em_node() -> None:
         timeout=60,
     )
     assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+
+def test_saldos_e_conferencias_usa_supabase_com_fallback_fail_closed() -> None:
+    html = _texto(INDEX)
+    auth = _texto(AUTH)
+    assert "window.FiscalAuthDados.carregar" in html
+    assert "window.FiscalAuthDados.salvarConferencia" in html
+    assert "window.FiscalAuthDados.atualizarAbertura" in html
+    assert "window.FiscalAuthDados.inserirAbertura" in html
+    assert "fiscalDadosRemotosExigirPronto" in html
+    assert 'fiscalDadosRemotosStatus = "error"' in html
+    assert "state.abertura = null;" in html
+    assert "state.abertura_comum = null;" in html
+    assert "state.conferencias = {};" in html
+    assert "Apuracao bloqueada" in html
+    assert "novoEstado.abertura = estadoAnterior.abertura;" in html
+    assert "novoEstado.conferencias = estadoAnterior.conferencias;" in html
+    assert "novo.abertura = state.abertura;" in html
+    assert "novo.conferencias = state.conferencias;" in html
+    assert "expectedUpdatedAt" in html
+    assert "fiscalDadosRemotosPendentes" in html
+    assert "window.FiscalAuthDados = Object.freeze({" in auth
+    assert "fiscalAuthDadosCarregar" in auth
+    assert '.eq("owner_id", ctx.usuario.id)' in auth
+    assert "FISCAL_DATA_INVALID" in auth
+    assert "FISCAL_OPENING_CONFLICT" in auth
+    assert "FISCAL_CONFERENCE_CONFLICT" in auth

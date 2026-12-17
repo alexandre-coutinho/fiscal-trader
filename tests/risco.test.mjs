@@ -1187,6 +1187,13 @@ test("risco: interface remove seções e mantém demonstrativo, resumo e seletor
   );
   assert.match(html, /id="kpiSaldo"/);
   assert.match(html, /id="kpiRisco"/);
+  const inicioHeader = html.indexOf("<header>");
+  const fimHeader = html.indexOf("</header>");
+  assert.ok(inicioHeader >= 0 && fimHeader > inicioHeader);
+  assert.ok(html.indexOf('id="authBadge"') < fimHeader);
+  assert.ok(html.indexOf('id="authMsg"') < fimHeader);
+  assert.ok(html.indexOf("<main>") > fimHeader);
+  assert.match(html, /header\{[^}]*position:sticky;top:0;z-index:1000/);
   assert.ok(html.indexOf('<h2>Resumo de risco atual</h2>') >= 0);
   assert.ok(html.indexOf('<h2>Resumo de risco atual</h2>') < html.indexOf('<h2>Saldo inicial da corretora</h2>'));
   assert.doesNotMatch(html, /id="situacaoGeral"|id="resultadoDayTrade"|id="composicaoSaldo"/);

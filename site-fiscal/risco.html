@@ -9,7 +9,12 @@
 :root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
 *{box-sizing:border-box}.badge{padding:.2rem .6rem;border-radius:999px;font-size:.75rem;background:#334155;color:#e2e8f0}.badge.conectado{background:#22c55e;color:#0f172a}.badge.local{background:#334155;color:#e2e8f0}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
-header{padding:1rem 1.5rem;border-bottom:1px solid var(--border);max-width:1200px;margin:0 auto}
+header{position:sticky;top:0;z-index:1000;background:var(--bg);padding:.55rem 1rem .65rem;border-bottom:1px solid var(--border);width:100%;margin:0;box-shadow:0 3px 12px rgba(0,0,0,.22)}
+.risk-header-inner{max-width:1200px;margin:0 auto}
+.risk-header-main{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+header .authline{display:flex;align-items:center;gap:8px;margin:.35rem 0 0}
+header #authMsg{margin:.35rem 0 0}
+@media(max-width:700px){header{padding:.5rem .65rem}header .risk-header-main{align-items:flex-start}header .nav{gap:.75rem}}
 h1{margin:0;font-size:1.4rem}
 main{max-width:1200px;margin:0 auto;padding:1.5rem}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1rem;margin-bottom:1rem}
@@ -54,17 +59,18 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
 </head>
 <body>
 <header>
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap">
-    <h1 style="margin:0">Fiscal Trader — Gerenciamento de Risco</h1>
-    <div class="nav">
+  <div class="risk-header-inner">
+    <div class="risk-header-main">
+      <h1 style="margin:0">Fiscal Trader — Gerenciamento de Risco</h1>
+      <div class="nav">
       <a href="index.html">Fiscal</a>
       <a href="risco.html">Risco</a>
     </div>
+    </div>
+    <div class="authline"><span id="authBadge" class="badge local">Sem sessão</span></div>
+    <div id="authMsg" class="alertas" aria-live="polite" hidden></div>
   </div>
-  <div class="authline"><span id="authBadge" class="badge local">Sem sessão</span></div>
 </header>
-
-<div id="authMsg" class="alertas" aria-live="polite" hidden></div>
 
 <div id="appContent" hidden>
 <main>

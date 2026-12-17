@@ -308,7 +308,7 @@
     message("Sessão encerrada.", "ok");
 
     try {
-      const { error } = await state.client.auth.signOut();
+      const { error } = await state.client.auth.signOut({ scope: "local" });
       if (error) {
         try { await state.client.auth.signOut({ scope: "local" }); } catch (_) {}
       }
@@ -463,6 +463,517 @@
     };
   }
 
+
+  const FISCAL_DADOS_ABERTURA_COLUNAS = "id,owner_id,modality,amount,base_date,origin_year,tax_exercise,first_usable_month,status,source_kind,source_reference,evidence_reference,evidence_items,observation,responsible,homologation,legacy_record_id,source_snapshot_sha256,created_at,updated_at";
+  const FISCAL_DADOS_CONFERENCIAS_COLUNAS = "id,owner_id,competence_month,status,occurred_at,who,note,reopened_at,source_snapshot_sha256,created_at,updated_at";
+  const FISCAL_DADOS_ABERTURA_KEYS = [
+    "modality", "amount", "base_date", "origin_year", "tax_exercise",
+    "first_usable_month", "status", "source_kind", "source_reference",
+    "evidence_reference", "evidence_items", "observation", "responsible",
+    "homologation", "legacy_record_id", "source_snapshot_sha256"
+  ];
+  const FISCAL_DADOS_PATCH_KEYS = [
+    "evidence_reference", "evidence_items", "homologation", "observation",
+    "responsible", "status"
+  ];
+  const FISCAL_DADOS_TIMESTAMP_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$/;
+
+  function fiscalAuthDadosContexto(opcoes) {
+    return fiscalAuthRiscoContexto(opcoes);
+  }
+
+  function fiscalAuthDadosDecimal(valor, codigo) {
+    if (typeof valor === "number") {
+      if (!Number.isFinite(valor) || valor <= 0 || valor > 999999999999.99) return null;
+      const texto = valor.toFixed(2);
+      if (Math.abs(valor - Number(texto)) > 1e-7) return null;
+      return texto;
+    }
+    if (typeof valor !== "string") return null;
+    const m = /^(0|[1-9][0-9]{0,15})(?:\.([0-9]{1,2}))?$/.exec(valor);
+    if (!m) return null;
+    const inteiro = Number(m[1]);
+    const centavos = Number(((m[2] || "") + "00").slice(0, 2));
+    const total = inteiro * 100 + centavos;
+    if (!Number.isSafeInteger(total) || total <= 0) return null;
+    return Math.floor(total / 100).toString() + "." + String(total % 100).padStart(2, "0");
+  }
+
+  function fiscalAuthDadosData(valor) {
+    if (typeof valor !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(valor)) return false;
+    const d = new Date(valor + "T00:00:00Z");
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === valor;
+  }
+
+  function fiscalAuthDadosTimestamp(valor) {
+    return typeof valor === "string" && FISCAL_DADOS_TIMESTAMP_RE.test(valor) &&
+      !Number.isNaN(Date.parse(valor));
+  }
+
+  function fiscalAuthDadosTexto(v, max) {
+    return v === null || v === undefined || (typeof v === "string" && v.length <= (max || 20000));
+  }
+
+  function fiscalAuthDadosClonar(v) {
+    return v === null || v === undefined ? null : JSON.parse(JSON.stringify(v));
+  }
+
+  function fiscalAuthDadosEstavel(valor) {
+    if (valor === null || typeof valor !== "object") return JSON.stringify(valor);
+    if (Array.isArray(valor)) return "[" + valor.map(fiscalAuthDadosEstavel).join(",") + "]";
+    return "{" + Object.keys(valor).sort().map(function (k) {
+      return JSON.stringify(k) + ":" + fiscalAuthDadosEstavel(valor[k]);
+    }).join(",") + "}";
+  }
+
+  function fiscalAuthDadosHomologacaoValida(valor, status) {
+    if (valor === null || valor === undefined) return status !== "homologado";
+    if (!ehObjetoSimples(valor)) return false;
+    if (Object.keys(valor).some(function (k) { return k === "__proto__" || k === "prototype" || k === "constructor"; })) return false;
+    if (status === "homologado") {
+      return valor.confirmacao_independencia === true &&
+        typeof valor.who === "string" && valor.who.trim() !== "" &&
+        fiscalAuthDadosTimestamp(valor.at);
+    }
+    return true;
+  }
+
+  function fiscalAuthDadosAberturaValida(row, owner) {
+    if (!ehObjetoSimples(row) || row.owner_id !== owner ||
+        typeof row.id !== "string" || !UUID_RE.test(row.id) ||
+        ["day_trade", "comum"].indexOf(row.modality) === -1 ||
+        fiscalAuthDadosDecimal(row.amount) === null ||
+        !Number.isSafeInteger(row.origin_year) || row.origin_year < 1990 || row.origin_year > 2100 ||
+        !Number.isSafeInteger(row.tax_exercise) || row.tax_exercise < 1990 || row.tax_exercise > 2100 ||
+        !fiscalAuthDadosData(row.base_date) ||
+        !fiscalAuthDadosData(row.first_usable_month) || row.first_usable_month.slice(8, 10) !== "01" ||
+        ["pendente_conciliacao", "homologado", "rejeitado"].indexOf(row.status) === -1 ||
+        ["declaracao_irpf", "extrato", "relato_operador", "outro"].indexOf(row.source_kind) === -1 ||
+        typeof row.source_reference !== "string" || row.source_reference.trim() === "" ||
+        !fiscalAuthDadosTexto(row.evidence_reference, 20000) ||
+        !Array.isArray(row.evidence_items) ||
+        row.evidence_items.some(function (item) { return typeof item !== "string" || item.length > 20000; }) ||
+        !fiscalAuthDadosTexto(row.observation, 20000) ||
+        !fiscalAuthDadosTexto(row.responsible, 20000) ||
+        !fiscalAuthDadosHomologacaoValida(row.homologation, row.status) ||
+        (row.status === "homologado" &&
+          (typeof row.evidence_reference !== "string" || row.evidence_reference.trim() === "")) ||
+        (row.observation !== null && row.observation !== undefined && typeof row.observation !== "string") ||
+        (row.responsible !== null && row.responsible !== undefined && typeof row.responsible !== "string") ||
+        typeof row.legacy_record_id !== "string" || row.legacy_record_id.trim() === "" ||
+        typeof row.source_snapshot_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(row.source_snapshot_sha256) ||
+        typeof row.updated_at !== "string" || !fiscalAuthDadosTimestamp(row.updated_at)) return false;
+    if (row.created_at !== undefined && row.created_at !== null && !fiscalAuthDadosTimestamp(row.created_at)) return false;
+    return true;
+  }
+
+  function fiscalAuthDadosConferenciaValida(row, owner) {
+    if (!ehObjetoSimples(row) || row.owner_id !== owner ||
+        typeof row.id !== "string" || !UUID_RE.test(row.id) ||
+        !fiscalAuthDadosData(row.competence_month) || row.competence_month.slice(8, 10) !== "01" ||
+        ["pendente", "conferido", "sem_operacoes"].indexOf(row.status) === -1 ||
+        !(row.occurred_at === null || row.occurred_at === undefined || fiscalAuthDadosTimestamp(row.occurred_at)) ||
+        !(row.reopened_at === null || row.reopened_at === undefined || fiscalAuthDadosTimestamp(row.reopened_at)) ||
+        !(row.who === null || row.who === undefined || (typeof row.who === "string" && row.who.length <= 20000)) ||
+        !(row.note === null || row.note === undefined || (typeof row.note === "string" && row.note.length <= 20000)) ||
+        !(row.source_snapshot_sha256 === null || row.source_snapshot_sha256 === undefined ||
+          (typeof row.source_snapshot_sha256 === "string" && /^[0-9a-f]{64}$/.test(row.source_snapshot_sha256))) ||
+        typeof row.updated_at !== "string" || !fiscalAuthDadosTimestamp(row.updated_at)) return false;
+    if (row.created_at !== undefined && row.created_at !== null && !fiscalAuthDadosTimestamp(row.created_at)) return false;
+    if (row.status !== "pendente" &&
+        (!fiscalAuthDadosTimestamp(row.occurred_at) ||
+         typeof row.who !== "string" || row.who.trim() === "")) return false;
+    return true;
+  }
+
+  function fiscalAuthDadosNormalizarSaldoPayload(payload) {
+    if (!ehObjetoSimples(payload)) return null;
+    const chaves = Object.keys(payload).sort();
+    const esperadas = FISCAL_DADOS_ABERTURA_KEYS.slice().sort();
+    if (chaves.length !== esperadas.length ||
+        chaves.some(function (k, i) { return k !== esperadas[i]; })) return null;
+    const amount = fiscalAuthDadosDecimal(payload.amount);
+    if (amount === null) return null;
+    if (["day_trade", "comum"].indexOf(payload.modality) === -1) return null;
+    if (!fiscalAuthDadosData(payload.base_date)) return null;
+    if (!Number.isSafeInteger(payload.origin_year) || payload.origin_year < 1990 || payload.origin_year > 2100 ||
+        !Number.isSafeInteger(payload.tax_exercise) || payload.tax_exercise < 1990 || payload.tax_exercise > 2100) return null;
+    if (!fiscalAuthDadosData(payload.first_usable_month) || payload.first_usable_month.slice(8, 10) !== "01") return null;
+    if (["pendente_conciliacao", "homologado", "rejeitado"].indexOf(payload.status) === -1) return null;
+    if (["declaracao_irpf", "extrato", "relato_operador", "outro"].indexOf(payload.source_kind) === -1) return null;
+    if (typeof payload.source_reference !== "string" || payload.source_reference.trim() === "" || payload.source_reference.length > 20000) return null;
+    if (!fiscalAuthDadosTexto(payload.evidence_reference, 20000)) return null;
+    if (!Array.isArray(payload.evidence_items) ||
+        payload.evidence_items.some(function (item) { return typeof item !== "string" || item.length > 20000; })) return null;
+    if (!fiscalAuthDadosTexto(payload.observation, 20000) ||
+        !fiscalAuthDadosTexto(payload.responsible, 20000)) return null;
+    if (payload.observation !== null && payload.observation !== undefined && typeof payload.observation !== "string") return null;
+    if (payload.responsible !== null && payload.responsible !== undefined && typeof payload.responsible !== "string") return null;
+    if (!fiscalAuthDadosHomologacaoValida(payload.homologation, payload.status)) return null;
+    if (payload.status === "homologado" &&
+        (typeof payload.evidence_reference !== "string" || payload.evidence_reference.trim() === "")) return null;
+    if (typeof payload.legacy_record_id !== "string" || payload.legacy_record_id.trim() === "" || payload.legacy_record_id.length > 20000) return null;
+    if (typeof payload.source_snapshot_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(payload.source_snapshot_sha256)) return null;
+    return {
+      modality: payload.modality,
+      amount: amount,
+      base_date: payload.base_date,
+      origin_year: payload.origin_year,
+      tax_exercise: payload.tax_exercise,
+      first_usable_month: payload.first_usable_month,
+      status: payload.status,
+      source_kind: payload.source_kind,
+      source_reference: payload.source_reference,
+      evidence_reference: payload.evidence_reference === undefined ? null : payload.evidence_reference,
+      evidence_items: payload.evidence_items.slice(),
+      observation: payload.observation === undefined ? null : payload.observation,
+      responsible: payload.responsible === undefined ? null : payload.responsible,
+      homologation: payload.homologation === undefined ? null : fiscalAuthDadosClonar(payload.homologation),
+      legacy_record_id: payload.legacy_record_id,
+      source_snapshot_sha256: payload.source_snapshot_sha256
+    };
+  }
+
+  function fiscalAuthDadosNormalizarPatchAbertura(patch) {
+    if (!ehObjetoSimples(patch) || !Object.keys(patch).length) return null;
+    const chaves = Object.keys(patch);
+    if (chaves.some(function (k) { return FISCAL_DADOS_PATCH_KEYS.indexOf(k) === -1; })) return null;
+    chaves.forEach(function (k) {
+      const v = patch[k];
+      if (k === "status") {
+        if (["pendente_conciliacao", "homologado", "rejeitado"].indexOf(v) === -1) throw falhaPonte("22023", "Status de abertura invalido.", 400);
+      } else if (k === "evidence_reference") {
+        if (!fiscalAuthDadosTexto(v, 20000)) throw falhaPonte("22023", "evidence_reference invalido.", 400);
+      } else if (k === "evidence_items") {
+        if (!Array.isArray(v) || v.some(function (x) { return typeof x !== "string" || x.length > 20000; })) {
+          throw falhaPonte("22023", "evidence_items invalido.", 400);
+        }
+      } else if (k === "homologation") {
+        if (v !== null && !ehObjetoSimples(v)) throw falhaPonte("22023", "homologation invalido.", 400);
+        if (v !== null && !fiscalAuthDadosHomologacaoValida(v, patch.status || "pendente_conciliacao")) {
+          throw falhaPonte("22023", "homologation invalida.", 400);
+        }
+      } else if (k === "observation" || k === "responsible") {
+        if (!fiscalAuthDadosTexto(v, 20000) || (v !== null && v !== undefined && typeof v !== "string")) {
+          throw falhaPonte("22023", k + " invalido.", 400);
+        }
+      }
+    });
+    if (patch.status === "homologado" && patch.homologation !== undefined && patch.homologation !== null &&
+        !fiscalAuthDadosHomologacaoValida(patch.homologation, "homologado")) {
+      throw falhaPonte("22023", "homologation invalida.", 400);
+    }
+    return patch;
+  }
+
+  function fiscalAuthDadosNormalizarConferenciaRow(row, existe) {
+    if (!ehObjetoSimples(row)) return null;
+    const permitidas = ["competence_month", "status", "occurred_at", "who", "note", "reopened_at", "source_snapshot_sha256"];
+    if (Object.keys(row).some(function (k) { return permitidas.indexOf(k) === -1; })) return null;
+    if (!fiscalAuthDadosData(row.competence_month) || row.competence_month.slice(8, 10) !== "01") return null;
+    if (["pendente", "conferido", "sem_operacoes"].indexOf(row.status) === -1) return null;
+    if (!(row.occurred_at === null || row.occurred_at === undefined || fiscalAuthDadosTimestamp(row.occurred_at))) return null;
+    if (!(row.reopened_at === null || row.reopened_at === undefined || fiscalAuthDadosTimestamp(row.reopened_at))) return null;
+    if (!(row.who === null || row.who === undefined || (typeof row.who === "string" && row.who.length <= 20000))) return null;
+    if (!(row.note === null || row.note === undefined || (typeof row.note === "string" && row.note.length <= 20000))) return null;
+    if (!(row.source_snapshot_sha256 === null || row.source_snapshot_sha256 === undefined ||
+      (typeof row.source_snapshot_sha256 === "string" && /^[0-9a-f]{64}$/.test(row.source_snapshot_sha256)))) return null;
+    if (row.status !== "pendente" &&
+        (!fiscalAuthDadosTimestamp(row.occurred_at) || typeof row.who !== "string" || row.who.trim() === "")) return null;
+    return {
+      competence_month: row.competence_month,
+      status: row.status,
+      occurred_at: row.occurred_at === undefined ? null : row.occurred_at,
+      who: row.who === undefined ? null : row.who,
+      note: row.note === undefined ? null : row.note,
+      reopened_at: row.reopened_at === undefined ? null : row.reopened_at,
+      source_snapshot_sha256: row.source_snapshot_sha256 === undefined ? null : row.source_snapshot_sha256
+    };
+  }
+
+  function fiscalAuthDadosIgualValor(a, b, campo) {
+    if (campo === "amount") return fiscalAuthDadosDecimal(a) !== null && fiscalAuthDadosDecimal(a) === fiscalAuthDadosDecimal(b);
+    if (campo === "homologation") return fiscalAuthDadosEstavel(a === undefined ? null : a) === fiscalAuthDadosEstavel(b === undefined ? null : b);
+    if (campo === "evidence_items") {
+      const aa = Array.isArray(a) ? a : [];
+      const bb = Array.isArray(b) ? b : [];
+      return aa.length === bb.length && aa.every(function (v, i) { return v === bb[i]; });
+    }
+    if (campo === "occurred_at" || campo === "reopened_at") {
+      if (a === null || a === undefined) return b === null || b === undefined;
+      if (b === null || b === undefined) return false;
+      return Date.parse(a) === Date.parse(b);
+    }
+    if (a === null || a === undefined) return b === null || b === undefined;
+    if (b === null || b === undefined) return false;
+    return a === b;
+  }
+
+  function fiscalAuthDadosSaldoIgualPayload(row, payload) {
+    return fiscalAuthDadosIgualValor(row.modality, payload.modality, "modality") &&
+      fiscalAuthDadosIgualValor(row.amount, payload.amount, "amount") &&
+      fiscalAuthDadosIgualValor(row.base_date, payload.base_date, "base_date") &&
+      fiscalAuthDadosIgualValor(row.origin_year, payload.origin_year, "origin_year") &&
+      fiscalAuthDadosIgualValor(row.tax_exercise, payload.tax_exercise, "tax_exercise") &&
+      fiscalAuthDadosIgualValor(row.first_usable_month, payload.first_usable_month, "first_usable_month") &&
+      fiscalAuthDadosIgualValor(row.status, payload.status, "status") &&
+      fiscalAuthDadosIgualValor(row.source_kind, payload.source_kind, "source_kind") &&
+      fiscalAuthDadosIgualValor(row.source_reference, payload.source_reference, "source_reference") &&
+      fiscalAuthDadosIgualValor(row.evidence_reference, payload.evidence_reference, "evidence_reference") &&
+      fiscalAuthDadosIgualValor(row.evidence_items, payload.evidence_items, "evidence_items") &&
+      fiscalAuthDadosIgualValor(row.observation, payload.observation, "observation") &&
+      fiscalAuthDadosIgualValor(row.responsible, payload.responsible, "responsible") &&
+      fiscalAuthDadosIgualValor(row.homologation, payload.homologation, "homologation") &&
+      fiscalAuthDadosIgualValor(row.legacy_record_id, payload.legacy_record_id, "legacy_record_id") &&
+      fiscalAuthDadosIgualValor(row.source_snapshot_sha256, payload.source_snapshot_sha256, "source_snapshot_sha256");
+  }
+
+  function fiscalAuthDadosConferenciaIgualPayload(row, payload) {
+    return fiscalAuthDadosIgualValor(row.competence_month, payload.competence_month, "competence_month") &&
+      fiscalAuthDadosIgualValor(row.status, payload.status, "status") &&
+      fiscalAuthDadosIgualValor(row.occurred_at, payload.occurred_at, "occurred_at") &&
+      fiscalAuthDadosIgualValor(row.who, payload.who, "who") &&
+      fiscalAuthDadosIgualValor(row.note, payload.note, "note") &&
+      fiscalAuthDadosIgualValor(row.reopened_at, payload.reopened_at, "reopened_at") &&
+      fiscalAuthDadosIgualValor(row.source_snapshot_sha256, payload.source_snapshot_sha256, "source_snapshot_sha256");
+  }
+
+  function fiscalAuthDadosErroResposta(codigo, mensagem, status) {
+    return respostaErroPonte(codigo, mensagem, status);
+  }
+
+  async function fiscalAuthDadosBuscarUm(ctx, tabela, filtros, colunas) {
+    let resposta;
+    try {
+      let query = ctx.clienteFiscal.from(tabela).select(colunas).eq("owner_id", ctx.usuario.id);
+      filtros.forEach(function (f) { query = query.eq(f[0], f[1]); });
+      resposta = await query.maybeSingle();
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return { erro: fiscalAuthDadosErroResposta("AUTH_CONTEXT_CHANGED", "Contexto autenticado alterado durante a recuperacao de registro.", 503), row: null };
+      }
+      return { erro: fiscalAuthDadosErroResposta("FISCAL_LOOKUP_INDETERMINATE", "Nao foi possivel conferir o registro remoto existente.", 503), row: null };
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return { erro: fiscalAuthDadosErroResposta("AUTH_CONTEXT_CHANGED", "Contexto autenticado alterado durante a recuperacao de registro.", 503), row: null };
+    }
+    if (resposta && resposta.error) {
+      if (resposta.error.code === "PGRST116") return { erro: null, row: null };
+      return { erro: resposta, row: null };
+    }
+    if (!resposta || !resposta.data) return { erro: null, row: null };
+    return { erro: null, row: resposta.data };
+  }
+
+  async function fiscalAuthDadosCarregar(opcoes) {
+    const ctx = fiscalAuthDadosContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    let respostas;
+    try {
+      respostas = await Promise.all([
+        ctx.clienteFiscal.from("opening_balances").select(FISCAL_DADOS_ABERTURA_COLUNAS)
+          .eq("owner_id", ctx.usuario.id).order("base_date", { ascending: true }).limit(20),
+        ctx.clienteFiscal.from("monthly_conferences").select(FISCAL_DADOS_CONFERENCIAS_COLUNAS)
+          .eq("owner_id", ctx.usuario.id).order("competence_month", { ascending: true }).limit(120)
+      ]);
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Auth context changed during Fiscal data read.", 503);
+      return respostaErroPonte("FISCAL_DATA_QUERY_FAILED", "Could not read remote opening balances and monthly conferences.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Auth context changed during Fiscal data read.", 503);
+    if (!Array.isArray(respostas) || respostas.length !== 2 ||
+        respostas.some(function (r, i) { return !r || r.error || !Array.isArray(r.data) || r.data.length >= (i === 0 ? 20 : 120); })) {
+      const erro = respostas && respostas.find(function (r) { return r && r.error; });
+      return erro || respostaErroPonte("FISCAL_DATA_INDETERMINATE", "Remote response is incomplete or ambiguous; local fallback was not used.", 503);
+    }
+    const aberturas = respostas[0].data;
+    const conferencias = respostas[1].data;
+    if (aberturas.some(function (r) { return !fiscalAuthDadosAberturaValida(r, ctx.usuario.id); }) ||
+        conferencias.some(function (r) { return !fiscalAuthDadosConferenciaValida(r, ctx.usuario.id); }) ||
+        new Set(aberturas.map(function (r) { return r.modality + "|" + r.base_date; })).size !== aberturas.length ||
+        new Set(conferencias.map(function (r) { return r.competence_month; })).size !== conferencias.length) {
+      return respostaErroPonte("FISCAL_DATA_INVALID", "Remote Fiscal rows contain invalid owner, fields or duplicate keys.", 502);
+    }
+    return { data: { opening_balances: aberturas, monthly_conferences: conferencias }, error: null };
+  }
+
+  async function fiscalAuthDadosInserirAbertura(payload, opcoes) {
+    const ctx = fiscalAuthDadosContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    let normalizado;
+    try { normalizado = fiscalAuthDadosNormalizarSaldoPayload(payload); }
+    catch (e) { return respostaErroPonte(e.codigo || "22023", e.message, e.status || 400); }
+    if (!normalizado) {
+      return respostaErroPonte("22023", "Invalid opening balance payload.", 400);
+    }
+    const temUndefined = Object.keys(payload).some(function (k) { return payload[k] === undefined; });
+    const envio = temUndefined ? normalizado : payload;
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal.from("opening_balances").insert(envio)
+        .select(FISCAL_DADOS_ABERTURA_COLUNAS).single();
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Auth context changed during opening balance insert.", 503);
+      return respostaErroPonte("FISCAL_OPENING_INSERT_INDETERMINATE", "Insert is unconfirmed; reconcile before retrying.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Auth context changed during opening balance insert; reconcile the result.", 503);
+    if (resposta && resposta.error) {
+      const codigo = resposta.error.code || resposta.error.codigo;
+      if (codigo !== "23505" && Number(resposta.status) !== 409) return resposta;
+      let busca = await fiscalAuthDadosBuscarUm(ctx, "opening_balances", [["legacy_record_id", normalizado.legacy_record_id]], FISCAL_DADOS_ABERTURA_COLUNAS);
+      if (busca.erro) return busca.erro;
+      if (!busca.row) {
+        busca = await fiscalAuthDadosBuscarUm(ctx, "opening_balances", [
+          ["modality", normalizado.modality],
+          ["base_date", normalizado.base_date]
+        ], FISCAL_DADOS_ABERTURA_COLUNAS);
+        if (busca.erro) return busca.erro;
+      }
+      if (!busca.row) {
+        return respostaErroPonte("FISCAL_OPENING_CONFLICT", "Registro remoto em conflito nao pode ser recuperado para comparacao.", 409);
+      }
+      if (!fiscalAuthDadosAberturaValida(busca.row, ctx.usuario.id)) {
+        return respostaErroPonte("FISCAL_OWNER_OR_RESPONSE_INVALID", "Registro remoto recuperado possui owner ou formato invalido.", 502);
+      }
+      if (!fiscalAuthDadosSaldoIgualPayload(busca.row, normalizado)) {
+        return respostaErroPonte("FISCAL_OPENING_CONFLICT", "Registro remoto existente diverge do conteudo local; resolucao manual obrigatoria.", 409);
+      }
+      return { data: busca.row, error: null, idempotent: true };
+    }
+    if (!resposta || !fiscalAuthDadosAberturaValida(resposta.data, ctx.usuario.id) ||
+        !fiscalAuthDadosSaldoIgualPayload(resposta.data, normalizado)) {
+      return respostaErroPonte("FISCAL_OPENING_INSERT_UNCONFIRMED", "The server did not confirm one valid opening balance.", 503);
+    }
+    return { data: resposta.data, error: null };
+  }
+
+  async function fiscalAuthDadosAtualizarAbertura(args, opcoes) {
+    const ctx = fiscalAuthDadosContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    if (!ehObjetoSimples(args) || typeof args.id !== "string" || !UUID_RE.test(args.id) ||
+        typeof args.expectedUpdatedAt !== "string" || !fiscalAuthDadosTimestamp(args.expectedUpdatedAt) ||
+        !ehObjetoSimples(args.patch) || !Object.keys(args.patch).length) {
+      return respostaErroPonte("22023", "Invalid opening balance update arguments.", 400);
+    }
+    let patch;
+    try { patch = fiscalAuthDadosNormalizarPatchAbertura(args.patch); }
+    catch (e) { return respostaErroPonte(e.codigo || "22023", e.message, e.status || 400); }
+    if (!patch) return respostaErroPonte("22023", "Invalid opening balance patch.", 400);
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal.from("opening_balances").update(patch)
+        .eq("id", args.id).eq("owner_id", ctx.usuario.id).eq("updated_at", args.expectedUpdatedAt)
+        .select(FISCAL_DADOS_ABERTURA_COLUNAS).maybeSingle();
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Auth context changed during opening balance update.", 503);
+      return respostaErroPonte("FISCAL_OPENING_UPDATE_INDETERMINATE", "Update was not confirmed; reload before retrying.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Auth context changed during opening balance update.", 503);
+    if (resposta && resposta.error) return resposta;
+    if (!resposta || !resposta.data) return respostaErroPonte("FISCAL_OPENING_CONFLICT", "Opening balance changed in another session; reload first.", 409);
+    if (!fiscalAuthDadosAberturaValida(resposta.data, ctx.usuario.id) || resposta.data.id !== args.id) {
+      return respostaErroPonte("FISCAL_OPENING_UPDATE_INVALID", "Invalid opening balance returned by the server.", 502);
+    }
+    for (const chave of Object.keys(patch)) {
+      if (!fiscalAuthDadosIgualValor(resposta.data[chave], patch[chave], chave)) {
+        return respostaErroPonte("FISCAL_OPENING_UPDATE_UNCONFIRMED", "Server response does not match requested update.", 502);
+      }
+    }
+    return { data: resposta.data, error: null };
+  }
+
+  async function fiscalAuthDadosSalvarConferencia(args, opcoes) {
+    const ctx = fiscalAuthDadosContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    if (!ehObjetoSimples(args) || !ehObjetoSimples(args.row)) return respostaErroPonte("22023", "Invalid monthly conference arguments.", 400);
+    if (Object.keys(args).some(function (k) { return ["id", "expectedUpdatedAt", "row"].indexOf(k) === -1; })) {
+      return respostaErroPonte("22023", "Invalid monthly conference arguments.", 400);
+    }
+    const row = fiscalAuthDadosNormalizarConferenciaRow(args.row, !!args.id);
+    if (!row) return respostaErroPonte("22023", "Invalid monthly conference status or metadata.", 400);
+    let resposta;
+    try {
+      if (args.id) {
+        if (typeof args.id !== "string" || !UUID_RE.test(args.id) ||
+            typeof args.expectedUpdatedAt !== "string" || !fiscalAuthDadosTimestamp(args.expectedUpdatedAt)) {
+          return respostaErroPonte("22023", "Invalid monthly conference id/revision.", 400);
+        }
+        const patch = {
+          status: row.status,
+          occurred_at: row.occurred_at,
+          who: row.who,
+          note: row.note,
+          reopened_at: row.reopened_at
+        };
+        resposta = await ctx.clienteFiscal.from("monthly_conferences").update(patch)
+          .eq("id", args.id).eq("owner_id", ctx.usuario.id).eq("updated_at", args.expectedUpdatedAt)
+          .select(FISCAL_DADOS_CONFERENCIAS_COLUNAS).maybeSingle();
+      } else {
+        const payload = {
+          competence_month: row.competence_month,
+          status: row.status,
+          occurred_at: row.occurred_at,
+          who: row.who,
+          note: row.note,
+          reopened_at: row.reopened_at,
+          source_snapshot_sha256: row.source_snapshot_sha256
+        };
+        resposta = await ctx.clienteFiscal.from("monthly_conferences").insert(payload)
+          .select(FISCAL_DADOS_CONFERENCIAS_COLUNAS).single();
+      }
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Auth context changed during monthly conference save.", 503);
+      return respostaErroPonte("FISCAL_CONFERENCE_SAVE_INDETERMINATE", "Conference save is unconfirmed; reconcile before retrying.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Auth context changed during monthly conference save.", 503);
+    if (resposta && resposta.error) {
+      const codigo = resposta.error.code || resposta.error.codigo;
+      if (!args.id && (codigo === "23505" || Number(resposta.status) === 409)) {
+        const busca = await fiscalAuthDadosBuscarUm(ctx, "monthly_conferences", [
+          ["competence_month", row.competence_month]
+        ], FISCAL_DADOS_CONFERENCIAS_COLUNAS);
+        if (busca.erro) return busca.erro;
+        if (!busca.row) {
+          return respostaErroPonte("FISCAL_CONFERENCE_CONFLICT", "Conferencia remota em conflito nao pode ser recuperada.", 409);
+        }
+        if (!fiscalAuthDadosConferenciaValida(busca.row, ctx.usuario.id)) {
+          return respostaErroPonte("FISCAL_CONFERENCE_INVALID", "Conferencia remota recuperada invalida.", 502);
+        }
+        if (!fiscalAuthDadosConferenciaIgualPayload(busca.row, row)) {
+          return respostaErroPonte("FISCAL_CONFERENCE_CONFLICT", "Conferencia remota existente diverge do conteudo local.", 409);
+        }
+        return { data: busca.row, error: null, idempotent: true };
+      }
+      return resposta;
+    }
+    if (!resposta || !resposta.data) return respostaErroPonte("FISCAL_CONFERENCE_CONFLICT", "Monthly conference changed in another session.", 409);
+    if (!fiscalAuthDadosConferenciaValida(resposta.data, ctx.usuario.id)) return respostaErroPonte("FISCAL_CONFERENCE_INVALID", "Invalid monthly conference returned by server.", 502);
+    if (args.id) {
+      if (resposta.data.id !== args.id ||
+          !fiscalAuthDadosConferenciaIgualPayload(resposta.data, {
+            competence_month: resposta.data.competence_month,
+            status: row.status,
+            occurred_at: row.occurred_at,
+            who: row.who,
+            note: row.note,
+            reopened_at: row.reopened_at,
+            source_snapshot_sha256: resposta.data.source_snapshot_sha256
+          })) {
+        return respostaErroPonte("FISCAL_CONFERENCE_INVALID", "Server response does not match requested conference update.", 502);
+      }
+    } else if (!fiscalAuthDadosConferenciaIgualPayload(resposta.data, {
+      competence_month: row.competence_month,
+      status: row.status,
+      occurred_at: row.occurred_at,
+      who: row.who,
+      note: row.note,
+      reopened_at: row.reopened_at,
+      source_snapshot_sha256: row.source_snapshot_sha256
+    })) {
+      return respostaErroPonte("FISCAL_CONFERENCE_INVALID", "Server response does not match inserted conference.", 502);
+    }
+    return { data: resposta.data, error: null };
+  }
   function fiscalAuthRiscoContexto(opcoes) {
     if (state.ready !== true || state.configured !== true || !state.client ||
         state.busy === true || state.validated !== true ||
@@ -626,6 +1137,83 @@
       return respostaErroPonte("RISCO_STATE_SAVE_UNCONFIRMED", "O banco nao confirmou uma unica revisao nova do estado do Risco.", 503);
     }
     return { data: rows[0], error: null };
+  }
+
+  const FISCAL_NOTAS_COMPLETAS_COLUNAS = "id,owner_id,mode,note_number,note_sheet,trade_date,status,source,version,supersedes_id,gross_value,total_costs,total_net,irrf,irrf_day_trade,total_conference,total_purchases,total_sales,account_label_snapshot,content,content_sha256,created_at,updated_at";
+  const FISCAL_TRADES_COMPLETOS_COLUNAS = "id,owner_id,note_id,line_number,client_line_id,side,direction,quantity,price,gross_value,fees,modality,tax_modality,market,operational_strategy,execution_time_status,created_at,updated_at";
+
+  async function fiscalAuthNotasListarNotasCompletas(opcoes) {
+    const ctx = fiscalAuthRiscoContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal
+        .from("notes")
+        .select(FISCAL_NOTAS_COMPLETAS_COLUNAS)
+        .eq("owner_id", ctx.usuario.id)
+        .order("trade_date", { ascending: true })
+        .limit(5000);
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura das notas completas; resultado indeterminado.", 503);
+      }
+      return respostaErroPonte("FISCAL_NOTAS_QUERY_FAILED", "Falha na consulta read-only das notas completas.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura das notas completas; resultado indeterminado.", 503);
+    }
+    if (resposta && resposta.error) return resposta;
+    if (!resposta || !Array.isArray(resposta.data) || resposta.data.length >= 5000) {
+      return respostaErroPonte("FISCAL_NOTAS_INDETERMINATE", "A consulta de notas completas excedeu o limite seguro ou retornou dados ambiguos.", 503);
+    }
+    const ids = new Set();
+    for (const row of resposta.data) {
+      if (!ehObjetoSimples(row) || row.owner_id !== ctx.usuario.id ||
+          typeof row.id !== "string" || !UUID_RE.test(row.id) ||
+          !ehObjetoSimples(row.content) || ids.has(row.id)) {
+        return respostaErroPonte("FISCAL_NOTAS_INVALID", "Registros remotos de notas contem owner, formato ou identidade invalidos.", 502);
+      }
+      ids.add(row.id);
+    }
+    return { data: resposta.data, error: null };
+  }
+
+  async function fiscalAuthNotasListarTradesCompletos(opcoes) {
+    const ctx = fiscalAuthRiscoContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal
+        .from("trades")
+        .select(FISCAL_TRADES_COMPLETOS_COLUNAS)
+        .eq("owner_id", ctx.usuario.id)
+        .order("trade_date", { ascending: true })
+        .limit(5000);
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura completa das operacoes; resultado indeterminado.", 503);
+      }
+      return respostaErroPonte("FISCAL_TRADES_QUERY_FAILED", "Falha na consulta read-only das operacoes completas.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura completa das operacoes; resultado indeterminado.", 503);
+    }
+    if (resposta && resposta.error) return resposta;
+    if (!resposta || !Array.isArray(resposta.data) || resposta.data.length >= 5000) {
+      return respostaErroPonte("FISCAL_TRADES_INDETERMINATE", "A consulta de operacoes completas excedeu o limite seguro ou retornou dados ambiguos.", 503);
+    }
+    const ids = new Set();
+    for (const row of resposta.data) {
+      if (!ehObjetoSimples(row) || row.owner_id !== ctx.usuario.id ||
+          typeof row.id !== "string" || !UUID_RE.test(row.id) ||
+          (row.note_id !== null && row.note_id !== undefined &&
+            (typeof row.note_id !== "string" || !UUID_RE.test(row.note_id))) ||
+          ids.has(row.id)) {
+        return respostaErroPonte("FISCAL_TRADES_INVALID", "Registros remotos de operacoes contem owner, formato ou identidade invalidos.", 502);
+      }
+      ids.add(row.id);
+    }
+    return { data: resposta.data, error: null };
   }
 
   /* Ponte restrita para a RPC fiscal.create_note. Nao e chamada pela
@@ -1977,11 +2565,23 @@
     registrarPdfDayTrade: fiscalAuthRegistrarPdfDayTrade
   });
 
+  window.FiscalAuthDados = Object.freeze({
+    carregar: fiscalAuthDadosCarregar,
+    inserirAbertura: fiscalAuthDadosInserirAbertura,
+    atualizarAbertura: fiscalAuthDadosAtualizarAbertura,
+    salvarConferencia: fiscalAuthDadosSalvarConferencia
+  });
+
   window.FiscalAuthRisco = Object.freeze({
     listarNotas: fiscalAuthRiscoListarNotas,
     listarTrades: fiscalAuthRiscoListarTrades,
     carregarEstado: fiscalAuthRiscoCarregarEstado,
     salvarEstado: fiscalAuthRiscoSalvarEstado
+  });
+
+  window.FiscalAuthNotas = Object.freeze({
+    listarNotasCompletas: fiscalAuthNotasListarNotasCompletas,
+    listarTradesCompletos: fiscalAuthNotasListarTradesCompletos
   });
 
   document.addEventListener("DOMContentLoaded", init);

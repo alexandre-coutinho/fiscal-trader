@@ -196,12 +196,17 @@ function criarSdk(opcoes) {
     };
     const query = {
       select: function (colunas) {
-        if (info.operacao !== "insert") info.operacao = "select";
+        if (info.operacao !== "insert" && info.operacao !== "update") info.operacao = "select";
         info.colunas = colunas;
         return query;
       },
       insert: function (payload) {
         info.operacao = "insert";
+        info.payload = payload;
+        return query;
+      },
+      update: function (payload) {
+        info.operacao = "update";
         info.payload = payload;
         return query;
       },
@@ -404,6 +409,7 @@ function criarHarness(opcoes) {
     FiscalAuth: contexto.FiscalAuth,
     FiscalAuthDayTrade: contexto.FiscalAuthDayTrade,
     FiscalAuthRisco: contexto.FiscalAuthRisco,
+    FiscalAuthDados: contexto.FiscalAuthDados,
     sessionStorage: sessionStorageFake,
     localStorage: localStorageFake,
     elemento: function (id) { return documento.getElementById(id); },
@@ -1313,4 +1319,306 @@ test("metodos publicos anteriores continuam funcionando", async function () {
 
 test("nenhuma chamada a fetch foi realizada", function () {
   assert.equal(fetchCalls, 0);
+});
+
+
+test("FiscalAuthDados carrega abertura e conferencias somente do owner autenticado", async function () {
+  const abertura = {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    owner_id: USER_A,
+    modality: "day_trade",
+    amount: "31589.37",
+    base_date: "2025-12-31",
+    origin_year: 2025,
+    tax_exercise: 2026,
+    first_usable_month: "2026-01-01",
+    status: "homologado",
+    source_kind: "declaracao_irpf",
+    source_reference: "IRPF",
+    evidence_reference: "Declaracoes",
+    evidence_items: ["homologacao: Declaracoes"],
+    observation: "Manter para retificacao.",
+    responsible: "operador",
+    homologation: { who: "operador", at: "2026-12-16T19:26:46.932Z", confirmacao_independencia: true },
+    legacy_record_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    source_snapshot_sha256: "a".repeat(64),
+    created_at: "2026-12-16T19:24:03.974Z",
+    updated_at: "2026-12-16T19:26:46.932Z"
+  };
+  const conferencia = {
+    id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    owner_id: USER_A,
+    competence_month: "2026-01-01",
+    status: "sem_operacoes",
+    occurred_at: "2026-12-16T19:29:11.379Z",
+    who: "Alexandre",
+    note: "Confirmado: sem operacoes.",
+    reopened_at: null,
+    source_snapshot_sha256: "a".repeat(64),
+    created_at: "2026-12-16T19:29:11.379Z",
+    updated_at: "2026-12-16T19:29:11.379Z"
+  };
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao, _payload, meta) {
+      assert.equal(meta.schema, "fiscal");
+      assert.equal(operacao, "select");
+      assert.ok(meta.filtros.some(x => x[0] === "owner_id" && x[1] === USER_A));
+      return { data: tabela === "opening_balances" ? [abertura] : [conferencia], error: null, status: 200 };
+    }
+  });
+  const resposta = await harness.FiscalAuthDados.carregar({ expectedUserId: USER_A });
+  assert.equal(resposta.error, null);
+  assert.equal(resposta.data.opening_balances[0].status, "homologado");
+  assert.equal(resposta.data.opening_balances[0].amount, "31589.37");
+  assert.equal(resposta.data.monthly_conferences[0].status, "sem_operacoes");
+  assert.equal(harness.estado.catalogCalls.length, 2);
+});
+
+test("FiscalAuthDados rejeita owner divergente e resposta remota incompleta", async function () {
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela) {
+      if (tabela === "opening_balances") return { data: [], error: null };
+      return { data: [{
+        id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        owner_id: USER_B,
+        competence_month: "2026-01-01",
+        status: "sem_operacoes",
+        occurred_at: "2026-12-16T19:29:11.379Z",
+        who: "Outro usuario",
+        note: "x",
+        reopened_at: null,
+        source_snapshot_sha256: null,
+        created_at: "2026-12-16T19:29:11.379Z",
+        updated_at: "2026-12-16T19:29:11.379Z"
+      }], error: null };
+    }
+  });
+  const resposta = await harness.FiscalAuthDados.carregar({ expectedUserId: USER_A });
+  assert.equal(resposta.error.code, "FISCAL_DATA_INVALID");
+});
+
+test("FiscalAuthDados nao transforma erro de rede em colecao vazia", async function () {
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela) {
+      return tabela === "opening_balances"
+        ? { data: null, error: { code: "NETWORK", message: "offline" }, status: 503 }
+        : { data: [], error: null, status: 200 };
+    }
+  });
+  const resposta = await harness.FiscalAuthDados.carregar({ expectedUserId: USER_A });
+  assert.ok(resposta.error);
+  assert.notEqual(resposta.error.code, undefined);
+});
+
+test("FiscalAuthDados descarta leitura se a sessao muda durante a consulta", async function () {
+  let resolver;
+  const pendente = new Promise(function (resolve) { resolver = resolve; });
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela) {
+      if (tabela === "opening_balances") return pendente;
+      return { data: [], error: null, status: 200 };
+    }
+  });
+  const chamada = harness.FiscalAuthDados.carregar({ expectedUserId: USER_A });
+  await Promise.resolve();
+  await harness.sair();
+  resolver({ data: [], error: null, status: 200 });
+  const resposta = await chamada;
+  assert.equal(resposta.error.code, "AUTH_CONTEXT_CHANGED");
+});
+
+
+
+test("FiscalAuthDados atualiza abertura com owner e updated_at como controle de concorrencia", async function () {
+  const atualizado = {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    owner_id: USER_A,
+    modality: "day_trade",
+    amount: "31589.37",
+    base_date: "2025-12-31",
+    origin_year: 2025,
+    tax_exercise: 2026,
+    first_usable_month: "2026-01-01",
+    status: "homologado",
+    source_kind: "declaracao_irpf",
+    source_reference: "IRPF",
+    evidence_reference: "Declaracao retificadora",
+    evidence_items: ["homologacao: Declaracao retificadora"],
+    observation: "preservada",
+    responsible: "operador",
+    homologation: { who: "operador", at: "2026-12-17T10:00:00Z", confirmacao_independencia: true },
+    legacy_record_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    source_snapshot_sha256: "a".repeat(64),
+    created_at: "2026-12-16T19:24:03.974Z",
+    updated_at: "2026-12-17T10:00:00Z"
+  };
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao, payload, meta) {
+      assert.equal(tabela, "opening_balances");
+      assert.equal(operacao, "update");
+      assert.deepEqual(payload, { status: "homologado" });
+      assert.ok(meta.filtros.some(x => x[0] === "owner_id" && x[1] === USER_A));
+      assert.ok(meta.filtros.some(x => x[0] === "id" && x[1] === atualizado.id));
+      assert.ok(meta.filtros.some(x => x[0] === "updated_at" && x[1] === "2026-12-16T19:26:46.932Z"));
+      return { data: atualizado, error: null };
+    }
+  });
+  const resposta = await harness.FiscalAuthDados.atualizarAbertura({
+    id: atualizado.id,
+    expectedUpdatedAt: "2026-12-16T19:26:46.932Z",
+    patch: { status: "homologado" }
+  }, { expectedUserId: USER_A });
+  assert.equal(resposta.error, null);
+  assert.equal(resposta.data.status, "homologado");
+});
+
+test("FiscalAuthDados retorna conflito e nunca finge sucesso se updated_at diverge", async function () {
+  const harness = await harnessAutenticado({
+    catalogHandler: function () { return { data: null, error: null }; }
+  });
+  const resposta = await harness.FiscalAuthDados.atualizarAbertura({
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    expectedUpdatedAt: "2026-12-16T19:26:46.932Z",
+    patch: { status: "homologado" }
+  }, { expectedUserId: USER_A });
+  assert.equal(resposta.error.code, "FISCAL_OPENING_CONFLICT");
+});
+
+test("FiscalAuthDados insere conferencia pendente sem sobrescrever ou excluir", async function () {
+  const row = {
+    id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    owner_id: USER_A,
+    competence_month: "2026-12-01",
+    status: "sem_operacoes",
+    occurred_at: "2026-12-17T10:00:00Z",
+    who: "Alexandre",
+    note: "Confirmado: sem operacoes de Day Trade.",
+    reopened_at: null,
+    source_snapshot_sha256: null,
+    created_at: "2026-12-17T10:00:00Z",
+    updated_at: "2026-12-17T10:00:00Z"
+  };
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao, payload, meta) {
+      assert.equal(tabela, "monthly_conferences");
+      assert.equal(operacao, "insert");
+      assert.equal(payload.competence_month, "2026-12-01");
+      assert.equal(payload.status, "sem_operacoes");
+      assert.ok(!Object.prototype.hasOwnProperty.call(payload, "owner_id"));
+      return { data: row, error: null };
+    }
+  });
+  const resposta = await harness.FiscalAuthDados.salvarConferencia({
+    row: {
+      competence_month: "2026-12-01",
+      status: "sem_operacoes",
+      occurred_at: row.occurred_at,
+      who: row.who,
+      note: row.note
+    }
+  }, { expectedUserId: USER_A });
+  assert.equal(resposta.error, null);
+  assert.equal(resposta.data.status, "sem_operacoes");
+});
+
+
+
+test("FiscalAuthDados insere saldo legado homologado sem rebaixar o status", async function () {
+  const payload = {
+    modality: "day_trade",
+    amount: "31589.37",
+    base_date: "2025-12-31",
+    origin_year: 2025,
+    tax_exercise: 2026,
+    first_usable_month: "2026-01-01",
+    status: "homologado",
+    source_kind: "declaracao_irpf",
+    source_reference: "Conciliação das declarações IRPF — saldo Day Trade.",
+    evidence_reference: "Declarações de Imposto de Renda",
+    evidence_items: ["homologação: Declarações de Imposto de Renda"],
+    observation: "Manter pendente de conciliação documental; retificação futura.",
+    responsible: "operador@example.test",
+    homologation: {
+      who: "operador@example.test",
+      at: "2026-12-16T19:26:46.932Z",
+      what: "Saldo de abertura confirmado com evidência independente",
+      evidence: "Declarações de Imposto de Renda",
+      confirmacao_independencia: true
+    },
+    legacy_record_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    source_snapshot_sha256: "a".repeat(64)
+  };
+  const row = Object.assign({}, payload, {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    owner_id: USER_A,
+    created_at: "2026-12-16T19:24:03.974Z",
+    updated_at: "2026-12-16T19:26:46.932Z"
+  });
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao, enviado, meta) {
+      assert.equal(tabela, "opening_balances");
+      assert.equal(operacao, "insert");
+      assert.equal(enviado.status, payload.status);
+      assert.equal(enviado.amount, payload.amount);
+      assert.equal(enviado.evidence_reference, payload.evidence_reference);
+      assert.equal(enviado.source_snapshot_sha256, payload.source_snapshot_sha256);
+      assert.equal(meta.schema, "fiscal");
+      return { data: row, error: null, status: 201 };
+    }
+  });
+  const resposta = await harness.FiscalAuthDados.inserirAbertura(payload, { expectedUserId: USER_A });
+  assert.equal(resposta.error, null);
+  assert.equal(resposta.data.status, "homologado");
+  assert.equal(resposta.data.amount, "31589.37");
+  assert.equal(resposta.data.observation, payload.observation);
+  assert.deepEqual(resposta.data.homologation, payload.homologation);
+});
+
+test("FiscalAuthDados permite replay idempotente somente quando o saldo remoto e identico", async function () {
+  const payload = {
+    modality: "comum",
+    amount: "706.46",
+    base_date: "2025-12-31",
+    origin_year: 2025,
+    tax_exercise: 2026,
+    first_usable_month: "2026-01-01",
+    status: "homologado",
+    source_kind: "declaracao_irpf",
+    source_reference: "IRPF exercício 2021 — prejuízo de operações comuns.",
+    evidence_reference: "Declarações de Imposto de Renda",
+    evidence_items: ["homologação: Declarações de Imposto de Renda"],
+    observation: "Saldo provisório; sujeito a retificação.",
+    responsible: "operador@example.test",
+    homologation: {
+      who: "operador@example.test",
+      at: "2026-12-16T19:26:26.838Z",
+      what: "Saldo comum confirmado com evidência independente",
+      evidence: "Declarações de Imposto de Renda",
+      confirmacao_independencia: true
+    },
+    legacy_record_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    source_snapshot_sha256: "b".repeat(64)
+  };
+  const row = Object.assign({}, payload, {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    owner_id: USER_A,
+    created_at: "2026-12-16T19:24:03.974Z",
+    updated_at: "2026-12-16T19:26:26.838Z"
+  });
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao, _payload, meta) {
+      assert.equal(tabela, "opening_balances");
+      if (operacao === "insert") {
+        return { data: null, error: { code: "23505", message: "duplicate" }, status: 409 };
+      }
+      assert.equal(operacao, "select");
+      assert.ok(meta.filtros.some(x => x[0] === "owner_id" && x[1] === USER_A));
+      assert.ok(meta.filtros.some(x => x[0] === "legacy_record_id" && x[1] === payload.legacy_record_id));
+      return { data: row, error: null, status: 200 };
+    }
+  });
+  const resposta = await harness.FiscalAuthDados.inserirAbertura(payload, { expectedUserId: USER_A });
+  assert.equal(resposta.error, null);
+  assert.equal(resposta.idempotent, true);
+  assert.equal(resposta.data.status, "homologado");
 });
