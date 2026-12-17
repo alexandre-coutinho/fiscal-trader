@@ -37,10 +37,11 @@ def _node_tem_test_runner() -> bool:
 def test_todos_os_modulos_usam_a_mesma_largura_no_fiscal_e_no_risco() -> None:
     risco = _texto(SITE / "risco.html")
     for html in (_texto(INDEX), risco):
-        assert "width:100%;max-width:1600px;margin:0 auto;padding:8px 15px 60px" in html
+        assert "width:100%;max-width:1150px;margin:0 auto;padding:8px 15px 60px" in html
         assert "main > section,main > .card{width:100%;max-width:none;margin-left:0;margin-right:0}" in html
-        assert "width:100%;max-width:1600px;margin:24px auto 0" in html
-        assert "header .header-inner,header .risk-header-inner{width:100%;max-width:1600px" in html
+        assert "width:100%;max-width:1150px;margin:24px auto 0" in html
+        assert "header .header-inner,header .risk-header-inner{width:100%;max-width:none" in html
+        assert "header #authSection{width:100%;max-width:1120px" in html
         assert "<main>" in html and "</main>" in html
 
 
