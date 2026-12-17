@@ -9,22 +9,23 @@
 :root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
 *{box-sizing:border-box}.badge{padding:.2rem .6rem;border-radius:999px;font-size:.75rem;background:#334155;color:#e2e8f0}.badge.conectado{background:#22c55e;color:#0f172a}.badge.local{background:#334155;color:#e2e8f0}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
-header{position:sticky;top:0;z-index:1000;background:var(--bg);padding:.55rem 1rem .65rem;border-bottom:1px solid var(--border);width:100%;margin:0;box-shadow:0 3px 12px rgba(0,0,0,.22)}
-.risk-header-inner{max-width:1200px;margin:0 auto}
-header #authSection{margin:8px 0 0;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--card)}
+header{position:sticky;top:0;z-index:1000;background:var(--bg);padding:0;width:100%;margin:0}
+.risk-header-inner{max-width:1600px;margin:0 auto;padding:18px 3% 8px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr) auto;align-items:center;gap:12px}
+.risk-brand{min-width:0;transform:translateY(3px)}
+.risk-brand h1{margin:0;font-size:1.4rem}
+header .risk-header-inner > .nav{display:flex;gap:1rem;margin:0;align-self:start;padding-top:8px}
+header #authSection{width:100%;max-width:950px;min-width:0;justify-self:center;margin:0;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);min-height:84px;display:flex;flex-direction:column;justify-content:center}
+header #authSection #authHint[hidden]{display:none}
 header #authSection #loginForm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:.75rem;margin:0}
 header #authSection #loginForm label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted);min-width:0}
 header #authSection #loginForm input{width:100%;min-width:0}
-header #authSection #authHint{margin:0 0 6px}
 header #authSection #authUser{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header #authSection #authUser p{margin:.2rem 0}
 header #authSection #authMsg{margin:.35rem 0 0}
+header #authSection #authMsg:empty{display:none}
 header #authSection p{margin:.5rem 0}
-@media(max-width:700px){header #authSection{padding:8px}header #authSection #loginForm{grid-template-columns:minmax(0,1fr)}header #authSection .authactions button{width:100%}}
-.risk-header-main{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
-header .authline{display:flex;align-items:center;gap:8px;margin:.35rem 0 0}
-header #authMsg{margin:.35rem 0 0}
-@media(max-width:700px){header{padding:.5rem .65rem}header .risk-header-main{align-items:flex-start}header .nav{gap:.75rem}}
+@media(max-width:900px){.risk-header-inner{grid-template-columns:minmax(0,1fr) auto;padding:10px 16px;gap:8px}header #authSection{grid-column:1/-1;justify-self:center;width:100%;max-width:950px}header .risk-header-inner > .nav{grid-column:2;grid-row:1}}
+@media(max-width:700px){.risk-header-inner{padding:8px 12px}header #authSection{padding:8px;min-height:0}header #authSection #loginForm{grid-template-columns:minmax(0,1fr)}header #authSection .authactions button{width:100%}header .risk-header-inner > .nav{gap:.75rem}}
 h1{margin:0;font-size:1.4rem}
 main{max-width:1200px;margin:0 auto;padding:1.5rem}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1rem;margin-bottom:1rem}
@@ -70,16 +71,12 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
 <body>
 <header>
   <div class="risk-header-inner">
-    <div class="risk-header-main">
-      <h1 style="margin:0">Fiscal Trader — Gerenciamento de Risco</h1>
-      <div class="nav">
-      <a href="index.html">Fiscal</a>
-      <a href="risco.html">Risco</a>
+    <div class="risk-brand">
+      <h1 style="margin:0">Fiscal Trader &mdash; Gerenciamento de Risco</h1>
+      <div class="authline"><span id="authBadge" class="badge local">Sem sess&atilde;o</span></div>
     </div>
-    </div>
-    <div class="authline"><span id="authBadge" class="badge local">Sem sessão</span></div>
     <section id="authSection">
-      <p id="authHint" class="muted">Entre com sua conta para acessar o Fiscal Trader.</p>
+      <p id="authHint" class="muted" hidden></p>
       <form id="loginForm" class="grid authform" novalidate>
         <label>E-mail
           <input id="authEmail" type="email" autocomplete="username" spellcheck="false" placeholder="conta dedicada" required disabled>
@@ -87,17 +84,18 @@ footer{padding:1rem 1.5rem;border-top:1px solid var(--border);color:var(--muted)
         <label>Senha
           <input id="authPassword" type="password" autocomplete="current-password" required disabled>
         </label>
-        <div class="authactions"><button id="btnLogin" type="submit" disabled>Entrar</button></div>
+        <div class="authactions"><button id="btnLogin" class="primary" type="submit" disabled>Entrar</button></div>
       </form>
       <div id="authUser" hidden>
         <p>Conectado como <b id="authEmailShow"></b></p>
-        <p class="muted">O Risco e as notas fiscais s?o carregados do Supabase para esta conta.</p>
+        <p class="muted">O Risco e as notas fiscais s&atilde;o carregados do Supabase para esta conta.</p>
       </div>
       <ul id="authMsg" class="alertas" aria-live="polite"></ul>
       <noscript><p class="err">Ative o JavaScript para usar o login do Fiscal Trader.</p></noscript>
       <p><button id="btnRetry" class="ghost" type="button" hidden>Recarregar</button></p>
       <p id="authLogout" class="separador" hidden><button id="btnLogout" class="ghost" type="button">Sair da conta</button></p>
     </section>
+    <div class="nav"><a href="index.html">Fiscal</a> <a href="risco.html">Risco</a></div>
   </div>
 </header>
 

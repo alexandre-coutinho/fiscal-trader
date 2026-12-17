@@ -34,33 +34,40 @@ def _node_tem_test_runner() -> bool:
     return bool(achado and int(achado.group(1)) >= 18)
 
 
-def test_cabecalho_tem_a_mesma_largura_do_conteudo_principal() -> None:
+def test_cabecalho_tem_login_centralizado_entre_marca_e_navegacao() -> None:
     html = _texto(INDEX)
-    assert 'header .header-inner{max-width:1080px;margin:0 auto' in html
-    assert "header .header-inner" in html
-    assert re.search(r"main\{padding:[^}]*max-width:1080px;margin:0 auto", html)
-    inicio_header = html.index("<header>")
-    inicio = html.index('<div class="header-inner">')
-    inicio_acesso = html.index('<section id="authSection">')
-    fim = html.index("</header>")
-    assert inicio_header < inicio < inicio_acesso < fim
-    assert "position:sticky;top:0;z-index:1000" in html
-    assert "0. Acesso" not in html
-    assert html.index("<main>") > fim
+    header = html[html.index("<header>"):html.index("</header>")]
+    assert 'header .header-inner{max-width:1600px' in html
+    assert 'grid-template-columns:150px minmax(0,950px) auto' in html
+    assert "main{padding:8px 24px 60px;max-width:1080px;margin:0 auto}" in html
+    assert 'position:sticky;top:0;z-index:1000' in html
+    header_css = html[html.index('header{'):html.index('}', html.index('header{'))]
+    assert 'border-bottom' not in header_css
+    assert 'box-shadow' not in header_css
+    assert header.index('<div class="header-brand">') < header.index('<section id="authSection">') < header.index('<div class="nav">')
+    assert html.index("<main>") > html.index("</header>")
 
 
-def test_login_visivel_no_header_do_fiscal_e_do_risco() -> None:
+def test_login_visivel_e_horizontal_no_header_do_fiscal_e_do_risco() -> None:
     risco = _texto(SITE / "risco.html")
     for html in (_texto(INDEX), risco):
-        assert '<section id="authSection">' in html
-        assert '<form id="loginForm"' in html
-        assert 'id="authEmail"' in html
-        assert 'id="authPassword"' in html
-        assert 'id="btnLogin"' in html
-        assert 'id="authBadge"' in html
-        assert 'id="authLogout"' in html
-        assert 'src="auth.js"' in html
+        header = html[html.index("<header>"):html.index("</header>")]
+        assert '<section id="authSection">' in header
+        assert '<form id="loginForm"' in header
+        assert 'id="authEmail"' in header
+        assert 'id="authPassword"' in header
+        assert 'id="btnLogin"' in header
+        assert 'id="authBadge"' in header
+        assert 'id="authLogout"' in header
+        assert '<p id="authHint" class="muted" hidden></p>' in header
+        assert 'Entre com sua conta para acessar o Fiscal Trader.' not in header
+        assert '<label>E-mail' in header and '<label>Senha' in header
+        assert 'grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto' in html
+        assert 'max-width:950px' in html
         assert "0. Acesso" not in html
+        marca = 'class="header-brand"' if 'class="header-brand"' in header else 'class="risk-brand"'
+        assert header.index(marca) < header.index('<section id="authSection">') < header.index('<div class="nav">')
+        assert 'src="auth.js"' in html
 
 def test_rotulo_total_liquido_nao_quebra_e_nao_tem_rolagem() -> None:
     html = _texto(INDEX)
@@ -79,7 +86,7 @@ def test_secao_acesso_remove_mensagem_duplicada_e_logout_fica_por_ultimo() -> No
     assert "Acesso autorizado." not in html
     assert "Acesso autorizado." not in auth
     assert "Conectado como" in html
-    assert "saldos de abertura e conferências mensais são lidos e gravados no Supabase" in html
+    assert "saldos de abertura e confer&ecirc;ncias mensais s&atilde;o lidos e gravados no Supabase" in html
 
     secao = html[html.index('<section id="authSection">'):html.index("</section>")]
     pos_logout = secao.index('id="authLogout"')

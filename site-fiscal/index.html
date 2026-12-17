@@ -13,18 +13,23 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);
   font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{position:sticky;top:0;z-index:1000;background:var(--bg);border-bottom:1px solid var(--border);width:100%;margin:0;padding:.35rem 1rem .6rem;box-shadow:0 3px 12px rgba(0,0,0,.22)}
-header .header-inner{max-width:1080px;margin:0 auto;padding:20px 24px 8px}
-header #authSection{max-width:1080px;margin:2px auto 0;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
-header #authSection #loginForm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:10px;margin:0}
+header{position:sticky;top:0;z-index:1000;background:var(--bg);width:100%;margin:0;padding:0}
+header .header-inner{max-width:1600px;margin:0 auto;padding:18px 4.5% 8px;display:grid;grid-template-columns:150px minmax(0,950px) auto;justify-content:space-between;align-items:center;gap:12px}
+header .header-brand{min-width:0;transform:translateY(3px)}
+header .header-brand h1{margin:0 0 6px;font-size:22px}
+header .header-inner > .nav{display:flex;gap:1rem;margin:0;align-self:start;padding-top:12px}
+header #authSection{width:100%;max-width:950px;min-width:0;justify-self:center;margin:0;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);min-height:84px;display:flex;flex-direction:column;justify-content:center}
+header #authSection #authHint[hidden]{display:none}
+header #authSection #loginForm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:8px;margin:0}
 header #authSection #loginForm label{min-width:0}
 header #authSection #loginForm input{width:100%;min-width:0}
-header #authSection #authHint{margin:0 0 6px}
 header #authSection #authUser{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header #authSection #authUser p{margin:4px 0}
 header #authSection #authMsg{margin:6px 0}
+header #authSection #authMsg:empty{display:none}
 header #authSection p{margin:8px 0}
-@media(max-width:640px){header{padding:.35rem .65rem .55rem}header .header-inner{padding:8px 8px 4px}header #authSection{padding:8px}header #authSection #loginForm{grid-template-columns:minmax(0,1fr)}header #authSection .authactions button{width:100%}}
+@media(max-width:900px){header .header-inner{grid-template-columns:minmax(0,1fr) auto;padding:10px 16px;gap:8px}header #authSection{grid-column:1/-1;justify-self:center;width:100%;max-width:950px}header .header-inner > .nav{grid-column:2;grid-row:1}}
+@media(max-width:640px){header .header-inner{padding:8px 12px;grid-template-columns:minmax(0,1fr) auto}header #authSection{padding:8px;min-height:0}header #authSection #loginForm{grid-template-columns:minmax(0,1fr)}header #authSection .authactions button{width:100%}}
 h1{margin:0 0 6px;font-size:22px}
 h2{font-size:17px;margin:26px 0 10px}
 h3{font-size:15px;margin:18px 0 8px;color:var(--muted)}
@@ -135,40 +140,32 @@ footer a{color:var(--accent)}
 <body>
 <header>
   <div class="header-inner">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+    <div class="header-brand">
       <h1 style="margin:0">Fiscal Trader</h1>
-      <div class="nav"><a href="index.html">Fiscal</a> <a href="risco.html">Risco</a></div>
+      <div class="authline"><span id="authBadge" class="badge local">Sem sess&atilde;o</span></div>
     </div>
-    <div class="authline"><span id="authBadge" class="badge local">Sem sessão</span>
-      <span class="muted"></span></div>
+    <section id="authSection">
+      <p id="authHint" class="muted" hidden></p>
+      <form id="loginForm" class="grid authform" novalidate>
+        <label>E-mail
+          <input id="authEmail" type="email" autocomplete="username" spellcheck="false" placeholder="conta dedicada" required disabled>
+        </label>
+        <label>Senha
+          <input id="authPassword" type="password" autocomplete="current-password" required disabled>
+        </label>
+        <div class="authactions"><button id="btnLogin" class="primary" type="submit" disabled>Entrar</button></div>
+      </form>
+      <div id="authUser" hidden>
+        <p>Conectado como <b id="authEmailShow"></b></p>
+        <p class="muted">Notas, lotes e auditoria do Fiscal continuam neste dispositivo; saldos de abertura e confer&ecirc;ncias mensais s&atilde;o lidos e gravados no Supabase. Exporte backups regularmente.</p>
+      </div>
+      <ul id="authMsg" class="alertas" aria-live="polite"></ul>
+      <noscript><p class="err">Ative o JavaScript para usar o login do Fiscal Trader.</p></noscript>
+      <p><button id="btnRetry" class="ghost" type="button" hidden>Recarregar</button></p>
+      <p id="authLogout" class="separador" hidden><button id="btnLogout" class="ghost" type="button">Sair da conta</button></p>
+    </section>
+    <div class="nav"><a href="index.html">Fiscal</a> <a href="risco.html">Risco</a></div>
   </div>
-<!-- ================= CONTA ================= -->
-<section id="authSection">
-  <p id="authHint" class="muted">Entre com sua conta para acessar o Fiscal Trader.</p>
-
-  <form id="loginForm" class="grid authform" novalidate>
-    <label>E-mail
-      <input id="authEmail" type="email" autocomplete="username" spellcheck="false"
-             placeholder="conta dedicada" required disabled>
-    </label>
-    <label>Senha
-      <input id="authPassword" type="password" autocomplete="current-password" required disabled>
-    </label>
-    <div class="authactions">
-      <button id="btnLogin" class="primary" type="submit" disabled>Entrar</button>
-    </div>
-  </form>
-
-  <div id="authUser" hidden>
-    <p>Conectado como <b id="authEmailShow"></b></p>
-    <p class="muted">Notas, lotes e auditoria do Fiscal continuam neste dispositivo; saldos de abertura e conferências mensais são lidos e gravados no Supabase. Exporte backups regularmente.</p>
-  </div>
-
-  <ul id="authMsg" class="alertas" aria-live="polite"></ul>
-  <noscript><p class="err">Ative o JavaScript para usar o login do Fiscal Trader.</p></noscript>
-  <p><button id="btnRetry" class="ghost" type="button" hidden>Recarregar</button></p>
-  <p id="authLogout" class="separador" hidden><button id="btnLogout" class="ghost" type="button">Sair da conta</button></p>
-</section>
 </header>
 <main>
 
