@@ -45,9 +45,22 @@ def test_cabecalho_tem_a_mesma_largura_do_conteudo_principal() -> None:
     fim = html.index("</header>")
     assert inicio_header < inicio < inicio_acesso < fim
     assert "position:sticky;top:0;z-index:1000" in html
-    assert '<summary>0. Acesso</summary>' in html
+    assert "0. Acesso" not in html
     assert html.index("<main>") > fim
 
+
+def test_login_visivel_no_header_do_fiscal_e_do_risco() -> None:
+    risco = _texto(SITE / "risco.html")
+    for html in (_texto(INDEX), risco):
+        assert '<section id="authSection">' in html
+        assert '<form id="loginForm"' in html
+        assert 'id="authEmail"' in html
+        assert 'id="authPassword"' in html
+        assert 'id="btnLogin"' in html
+        assert 'id="authBadge"' in html
+        assert 'id="authLogout"' in html
+        assert 'src="auth.js"' in html
+        assert "0. Acesso" not in html
 
 def test_rotulo_total_liquido_nao_quebra_e_nao_tem_rolagem() -> None:
     html = _texto(INDEX)
@@ -71,7 +84,7 @@ def test_secao_acesso_remove_mensagem_duplicada_e_logout_fica_por_ultimo() -> No
     secao = html[html.index('<section id="authSection">'):html.index("</section>")]
     pos_logout = secao.index('id="authLogout"')
     assert re.search(
-        r'<p id="authLogout"[^>]*>\s*<button[^>]*>Sair da conta</button>\s*</p>\s*</details>\s*$',
+        r'<p id="authLogout"[^>]*>\s*<button[^>]*>Sair da conta</button>\s*</p>\s*$',
         secao,
     )
 
@@ -426,9 +439,12 @@ def test_persistencia_risco_expoe_aviso_e_retry() -> None:
     assert "riscoAplicarEstadoRemoto(null)" in html
     assert "riscoDefinirNotasFiscaisBanco(null)" in html
     assert "riscoGeracaoBoot++;" in html
-    assert "globalSemVinculo" in html
-    assert "fiscal-risco-copias-legadas-v1" in html
-    assert "baixarBackupLegadoRisco" in html
+    assert "globalSemVinculo" not in html
+    assert "fiscal-risco-copias-legadas-v1" not in html
+    assert "baixarBackupLegadoRisco" not in html
+    assert "C?pias locais antigas detectadas" not in html
+    assert "btnBaixarLegadoRisco" not in html
+    assert "localStorage.removeItem" not in html
     # Seções e botões removidos da interface não podem voltar nem ser recriados.
     for removido in [
         'tPosicoes', 'alertasRisco', 'btnSaldo', 'btnPosicao', 'btnCompra',

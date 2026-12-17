@@ -15,15 +15,16 @@ body{margin:0;background:var(--bg);color:var(--text);
   font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{position:sticky;top:0;z-index:1000;background:var(--bg);border-bottom:1px solid var(--border);width:100%;margin:0;padding:.35rem 1rem .6rem;box-shadow:0 3px 12px rgba(0,0,0,.22)}
 header .header-inner{max-width:1080px;margin:0 auto;padding:20px 24px 8px}
-header #authSection{max-width:1080px;margin:0 auto;padding:0 24px}
-header #authSection .section-details{margin:4px 0 0;padding:0}
-header #authSection .section-details > summary{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border:1px solid var(--border);border-radius:7px;background:var(--panel);font-size:13px}
-header #authSection .section-details[open]{margin-top:6px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
-header #authSection .section-details[open] > summary{border:0;background:transparent;padding:0}
-header #authSection .authform{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+header #authSection{max-width:1080px;margin:2px auto 0;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
+header #authSection #loginForm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:10px;margin:0}
+header #authSection #loginForm label{min-width:0}
+header #authSection #loginForm input{width:100%;min-width:0}
+header #authSection #authHint{margin:0 0 6px}
+header #authSection #authUser{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header #authSection #authUser p{margin:4px 0}
 header #authSection #authMsg{margin:6px 0}
 header #authSection p{margin:8px 0}
-@media(max-width:640px){header{padding:.35rem .65rem .55rem}header .header-inner{padding:8px 8px 4px}header #authSection{padding:0 8px}header #authSection .section-details[open]{padding:8px}}
+@media(max-width:640px){header{padding:.35rem .65rem .55rem}header .header-inner{padding:8px 8px 4px}header #authSection{padding:8px}header #authSection #loginForm{grid-template-columns:minmax(0,1fr)}header #authSection .authactions button{width:100%}}
 h1{margin:0 0 6px;font-size:22px}
 h2{font-size:17px;margin:26px 0 10px}
 h3{font-size:15px;margin:18px 0 8px;color:var(--muted)}
@@ -143,8 +144,6 @@ footer a{color:var(--accent)}
   </div>
 <!-- ================= CONTA ================= -->
 <section id="authSection">
-  <details class="section-details">
-    <summary>0. Acesso</summary>
   <p id="authHint" class="muted">Entre com sua conta para acessar o Fiscal Trader.</p>
 
   <form id="loginForm" class="grid authform" novalidate>
@@ -169,7 +168,6 @@ footer a{color:var(--accent)}
   <noscript><p class="err">Ative o JavaScript para usar o login do Fiscal Trader.</p></noscript>
   <p><button id="btnRetry" class="ghost" type="button" hidden>Recarregar</button></p>
   <p id="authLogout" class="separador" hidden><button id="btnLogout" class="ghost" type="button">Sair da conta</button></p>
-  </details>
 </section>
 </header>
 <main>
