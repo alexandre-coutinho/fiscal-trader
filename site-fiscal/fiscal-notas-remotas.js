@@ -863,10 +863,33 @@
     };
   }
 
+  function reconciliarNotasComoFonteOficial(locais, remotas) {
+    const base = reconciliarNotasLocais(locais, remotas);
+    const locaisCorrespondidos = new Set(
+      base.correspondencias.map(function (item) { return item.local; })
+    );
+    const pendentes = locais.filter(function (_local, indice) {
+      return !locaisCorrespondidos.has(indice);
+    });
+    const oficiais = remotas.slice();
+    const pendentesOrdenadas = pendentes.slice().sort(function (a, b) {
+      return String(a.data_pregao || "").localeCompare(String(b.data_pregao || "")) ||
+        String(a.nr_nota || "").localeCompare(String(b.nr_nota || "")) ||
+        String(a.id || "").localeCompare(String(b.id || ""));
+    });
+    return {
+      notas: oficiais.concat(pendentesOrdenadas),
+      oficiais: oficiais,
+      pendentes: pendentesOrdenadas,
+      correspondencias: base.correspondencias
+    };
+  }
+
   return Object.freeze({
     mapearNotasRemotasParaLocais: mapearNotasRemotasParaLocais,
     mapearRespostaNotas: mapearRespostaNotas,
     reconciliarNotasLocais: reconciliarNotasLocais,
+    reconciliarNotasComoFonteOficial: reconciliarNotasComoFonteOficial,
     chaveNegocioNota: chaveNegocioNota,
     corretoraCompativel: corretoraCompativel
   });

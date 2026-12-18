@@ -410,6 +410,7 @@ function criarHarness(opcoes) {
     FiscalAuthDayTrade: contexto.FiscalAuthDayTrade,
     FiscalAuthRisco: contexto.FiscalAuthRisco,
     FiscalAuthDados: contexto.FiscalAuthDados,
+    FiscalAuthCredito: contexto.FiscalAuthCredito,
     sessionStorage: sessionStorageFake,
     localStorage: localStorageFake,
     elemento: function (id) { return documento.getElementById(id); },
@@ -1620,5 +1621,179 @@ test("FiscalAuthDados permite replay idempotente somente quando o saldo remoto e
   const resposta = await harness.FiscalAuthDados.inserirAbertura(payload, { expectedUserId: USER_A });
   assert.equal(resposta.error, null);
   assert.equal(resposta.idempotent, true);
+  assert.equal(resposta.data.status, "homologado");
+});
+
+function argumentosCreditoValidos() {
+  return {
+    clientId: CLIENT_ID,
+    kind: "prejuizo",
+    modality: "day_trade",
+    assetCategory: "futuro_indice",
+    market: "futuro",
+    originYear: 2025,
+    originMonth: null,
+    originalAmountCents: 100000,
+    alreadyCompensatedCents: 0,
+    sourceKind: "relato_operador",
+    sourceReference: "Relato do operador para conciliação documental",
+    reason: "Sem compensação histórica declarada",
+    occurredOn: "2026-12-18"
+  };
+}
+
+test("FiscalAuthCredito bloqueia leitura sem sessão validada e sem owner esperado", async function () {
+  const semSessao = criarHarness({ session: null, user: null });
+  await semSessao.iniciar();
+  const bloqueado = await semSessao.FiscalAuthCredito.carregar({ expectedUserId: USER_A });
+  assert.equal(bloqueado.data, null);
+  assert.equal(bloqueado.error.code, "PGRST301");
+  assert.equal(semSessao.estado.catalogCalls.length, 0);
+
+  const autenticado = await harnessAutenticado();
+  const ownerDivergente = await autenticado.FiscalAuthCredito.carregar({ expectedUserId: USER_B });
+  assert.equal(ownerDivergente.data, null);
+  assert.equal(ownerDivergente.error.code, "42501");
+  assert.equal(autenticado.estado.catalogCalls.length, 0);
+});
+
+test("FiscalAuthCredito lê as três fontes por owner e fail-closed diante de linha de outro usuário", async function () {
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao, _payload, meta) {
+      assert.equal(operacao, "select");
+      assert.equal(meta.schema, "fiscal");
+      assert.ok(meta.filtros.some(function (f) { return f[0] === "owner_id" && f[1] === USER_A; }));
+      if (tabela === "credit_lots") return {
+        data: [{ id: REMOTE_ID, owner_id: USER_A }], error: null, status: 200
+      };
+      return { data: [], error: null, status: 200 };
+    }
+  });
+  const resposta = await harness.FiscalAuthCredito.carregar({ expectedUserId: USER_A });
+  assert.equal(resposta.error, null);
+  assert.equal(resposta.data.owner, USER_A);
+  assert.equal(resposta.data.lots.length, 1);
+  assert.equal(harness.estado.catalogCalls.length, 3);
+  assert.deepEqual(
+    harness.estado.catalogCalls.map(function (q) { return q.tabela; }).sort(),
+    ["credit_balances", "credit_lots", "credit_movements"]
+  );
+
+  const divergente = await harnessAutenticado({
+    catalogHandler: function (tabela) {
+      if (tabela === "credit_lots") return {
+        data: [{ id: REMOTE_ID, owner_id: USER_B }], error: null, status: 200
+      };
+      return { data: [], error: null, status: 200 };
+    }
+  });
+  const recusado = await divergente.FiscalAuthCredito.carregar({ expectedUserId: USER_A });
+  assert.equal(recusado.data, null);
+  assert.equal(recusado.error.code, "CREDIT_READ_INVALID");
+});
+
+test("FiscalAuthCredito cria lote por RPC transacional e valida o proprietário retornado", async function () {
+  const retorno = {
+    credit_id: REMOTE_ID,
+    owner_id: USER_A,
+    client_id: CLIENT_ID,
+    idempotent: false
+  };
+  const harness = await harnessAutenticado({
+    rpcHandler: function (funcao, args, estado) {
+      assert.equal(funcao, "create_credit_lot_v1");
+      assert.equal(estado.schemaCalls.at(-1), "fiscal");
+      assert.equal(args.p_client_id, CLIENT_ID);
+      assert.equal(args.p_original_amount, "1000.00");
+      assert.equal(args.p_initial_compensated, "0.00");
+      assert.equal(args.p_kind, "prejuizo");
+      assert.equal(args.p_modality, "day_trade");
+      assert.equal(args.p_source_kind, "relato_operador");
+      return Promise.resolve({ data: retorno, error: null, status: 200 });
+    }
+  });
+  const resposta = await harness.FiscalAuthCredito.criarLote(argumentosCreditoValidos(), { expectedUserId: USER_A });
+  assert.equal(resposta.error, null);
+  assert.equal(resposta.data.credit_id, REMOTE_ID);
+  assert.equal(harness.estado.rpcCalls.length, 1);
+
+  const divergente = await harnessAutenticado({
+    rpcHandler: function () {
+      return Promise.resolve({ data: Object.assign({}, retorno, { owner_id: USER_B }), error: null });
+    }
+  });
+  const recusado = await divergente.FiscalAuthCredito.criarLote(argumentosCreditoValidos(), { expectedUserId: USER_A });
+  assert.equal(recusado.data, null);
+  assert.equal(recusado.error.code, "CREDIT_CREATE_UNCONFIRMED");
+});
+
+test("FiscalAuthCredito recusa criação com valores fracionários ou payload inesperado antes da RPC", async function () {
+  const harness = await harnessAutenticado();
+  const fracionario = argumentosCreditoValidos();
+  fracionario.originalAmountCents = 100000.5;
+  const r1 = await harness.FiscalAuthCredito.criarLote(fracionario, { expectedUserId: USER_A });
+  assert.equal(r1.data, null);
+  assert.equal(r1.error.code, "22023");
+  const extra = Object.assign(argumentosCreditoValidos(), { owner_id: USER_B });
+  const r2 = await harness.FiscalAuthCredito.criarLote(extra, { expectedUserId: USER_A });
+  assert.equal(r2.data, null);
+  assert.equal(r2.error.code, "22023");
+  assert.equal(harness.estado.rpcCalls.length, 0);
+});
+
+test("FiscalAuthCredito recusa ano de origem nulo antes da RPC", async function () {
+  const harness = await harnessAutenticado();
+  const args = argumentosCreditoValidos();
+  args.originYear = null;
+
+  const resultado = await harness.FiscalAuthCredito.criarLote(args, { expectedUserId: USER_A });
+
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "22023");
+  assert.equal(harness.estado.rpcCalls.length, 0);
+});
+
+test("FiscalAuthCredito atualiza apenas com CAS por owner, id e updated_at", async function () {
+  const patch = {
+    status: "homologado",
+    requires_analysis: false,
+    evidence_reference: "Declaração IRPF verificada em documento independente"
+  };
+  const updated = Object.assign({
+    id: REMOTE_ID,
+    owner_id: USER_A,
+    updated_at: "2026-12-18T13:00:00.000Z",
+    kind: "prejuizo",
+    modality: "day_trade",
+    asset_category: "futuro_indice",
+    market: "futuro",
+    origin_year: 2025,
+    origin_month: null,
+    original_amount: "1000.00",
+    source_kind: "relato_operador",
+    source_reference: "Relato do operador para conciliação documental",
+    status: "homologado",
+    requires_analysis: false,
+    evidence_reference: patch.evidence_reference
+  });
+  const harness = await harnessAutenticado({
+    catalogHandler: function (tabela, operacao, enviado, meta) {
+      assert.equal(tabela, "credit_lots");
+      assert.equal(operacao, "update");
+      assert.equal(enviado.status, patch.status);
+      assert.equal(enviado.requires_analysis, patch.requires_analysis);
+      assert.equal(enviado.evidence_reference, patch.evidence_reference);
+      assert.ok(meta.filtros.some(function (f) { return f[0] === "id" && f[1] === REMOTE_ID; }));
+      assert.ok(meta.filtros.some(function (f) { return f[0] === "owner_id" && f[1] === USER_A; }));
+      assert.ok(meta.filtros.some(function (f) { return f[0] === "updated_at" && f[1] === "2026-12-18T12:00:00.000Z"; }));
+      return { data: updated, error: null, status: 200 };
+    }
+  });
+  const resposta = await harness.FiscalAuthCredito.atualizarLote({
+    id: REMOTE_ID,
+    expectedUpdatedAt: "2026-12-18T12:00:00.000Z",
+    patch: patch
+  }, { expectedUserId: USER_A });
+  assert.equal(resposta.error, null);
   assert.equal(resposta.data.status, "homologado");
 });

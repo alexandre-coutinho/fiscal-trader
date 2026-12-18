@@ -511,7 +511,11 @@ def test_saldos_e_conferencias_usa_supabase_com_fallback_fail_closed() -> None:
     assert "state.abertura = null;" in html
     assert "state.abertura_comum = null;" in html
     assert "state.conferencias = {};" in html
-    assert "Apuracao bloqueada" in html
+    assert "Apuração bloqueada" in html
+    assert "Aguardando confirmação no Supabase" in html
+    assert "remotoValidado" in html
+    assert "creditoHomologadoSemMovimentosRemotos" in html
+    assert "utilização/estorno ainda não está integrada ao ledger remoto" in html
     assert "novoEstado.abertura = estadoAnterior.abertura;" in html
     assert "novoEstado.conferencias = estadoAnterior.conferencias;" in html
     assert "novo.abertura = state.abertura;" in html

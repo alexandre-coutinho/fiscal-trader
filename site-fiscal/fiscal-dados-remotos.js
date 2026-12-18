@@ -730,15 +730,15 @@
   });
 });
 
-/* Hook de notas e operacoes remotas (notes/trades).
+/* Integração do cadastro fiscal remoto (notes/trades/credits).
  *
- * O index.html nao pode ser alterado nesta etapa: o hook e instalado antes
- * do listener DOMContentLoaded inline e envolve a funcao global
- * fiscalCarregarDadosRemotos. Depois que saldos e conferencias sao lidos
- * com sucesso, le notes/trades completos pela ponte restrita
- * FiscalAuthNotas, reconcilia por dados de negocio e mescla sem apagar nem
- * sobrescrever notas locais. Falha de leitura/validacao bloqueia a apuracao
- * e preserva integralmente o estado local. */
+ * O hook é instalado antes do listener inline DOMContentLoaded e envolve
+ * fiscalCarregarDadosRemotos. Depois da leitura confirmada de saldos e
+ * conferências, lê notas, negociações, lotes e movimentos pelas pontes
+ * autenticadas. O Supabase é a fonte oficial: cópias locais correspondentes
+ * são substituídas pelas versões remotas; itens sem par ficam apenas como
+ * pendências em memória e bloqueiam a apuração. Falhas remotas também
+ * bloqueiam o cálculo, sem gravar nem apagar o arquivo local legado. */
 (function (root) {
   "use strict";
   if (!root || typeof document === "undefined" || !document ||
@@ -763,6 +763,12 @@
         " set pendentes(v){fiscalDadosRemotosPendentes=v;}," +
         " get localValido(){return !dadosLocaisInvalidos;}," +
         " get modoAtivo(){return fiscalDadosRemotosModoAtivo();}," +
+        " get pendentesNotas(){return fiscalNotasPendentesRemotas;}," +
+        " set pendentesNotas(v){fiscalNotasPendentesRemotas=Array.isArray(v)?v:[];}," +
+        " get pendentesCreditos(){return fiscalCreditosPendentesRemotas;}," +
+        " set pendentesCreditos(v){fiscalCreditosPendentesRemotas=Array.isArray(v)?v:[];}," +
+        " get statusCreditos(){return fiscalCreditosRemotosStatus;}," +
+        " set statusCreditos(v){fiscalCreditosRemotosStatus=v;}," +
         " save: save," +
         " validarNota: validarNota," +
         " renderNotas: renderNotas," +
@@ -808,17 +814,26 @@
         try {
           const api = root.FiscalAuthNotas;
           const mapper = root.FiscalNotasRemotas;
+          const creditApi = root.FiscalAuthCredito;
+          const creditMapper = root.FiscalCreditosRemotos;
           if (!api || typeof api.listarNotasCompletas !== "function" ||
               typeof api.listarTradesCompletos !== "function") {
-            throw new Error("Ponte FiscalAuthNotas indisponivel; apuracao bloqueada e dados locais preservados.");
+            throw new Error("Ponte FiscalAuthNotas indisponível; apuração bloqueada.");
           }
           if (!mapper || typeof mapper.mapearRespostaNotas !== "function" ||
-              typeof mapper.reconciliarNotasLocais !== "function") {
-            throw new Error("Modulo FiscalNotasRemotas indisponivel; apuracao bloqueada e dados locais preservados.");
+              typeof mapper.reconciliarNotasComoFonteOficial !== "function") {
+            throw new Error("Módulo de notas remotas indisponível; apuração bloqueada.");
           }
+          if (!creditApi || typeof creditApi.carregar !== "function" ||
+              !creditMapper || typeof creditMapper.mapRemote !== "function" ||
+              typeof creditMapper.reconcileLocalCandidates !== "function") {
+            throw new Error("Ponte ou mapeador de créditos remotos indisponível; apuração bloqueada.");
+          }
+          ctx.statusCreditos = "loading";
           const respostas = await Promise.all([
             api.listarNotasCompletas({ expectedUserId: owner }),
-            api.listarTradesCompletos({ expectedUserId: owner })
+            api.listarTradesCompletos({ expectedUserId: owner }),
+            creditApi.carregar({ expectedUserId: owner })
           ]);
           if (token !== tokenAtual) return retorno;
           if (ctx.owner !== owner || ctx.geracao !== geracao ||
@@ -848,17 +863,42 @@
           if (ctx.owner !== owner || ctx.geracao !== geracao ||
               ctx.remoteOwner !== owner || ctx.remoteGeracao !== geracao ||
               ctx.status !== "ready") return retorno;
+          const creditResp = respostas[2];
+          if (!creditResp || creditResp.error || !creditResp.data) {
+            const msg = creditResp && creditResp.error && creditResp.error.message
+              ? creditResp.error.message : "Falha ao ler lotes e movimentos de crédito no Supabase.";
+            throw new Error(msg);
+          }
           const estadoAtual = ctx.state;
-          if (!estadoAtual || !Array.isArray(estadoAtual.notas)) {
-            throw new Error("Estado local de notas invalido; nenhuma alteracao foi aplicada.");
+          if (!estadoAtual || !Array.isArray(estadoAtual.notas) ||
+              !Array.isArray(estadoAtual.lotes)) {
+            throw new Error("Estado fiscal local inválido; nenhuma alteração foi aplicada.");
           }
-          const reconciliacao = mapper.reconciliarNotasLocais(estadoAtual.notas, notasRemotas);
-          if (!reconciliacao || !Array.isArray(reconciliacao.notas) ||
-              reconciliacao.notas.length < estadoAtual.notas.length) {
-            throw new Error("Reconciliacao de notas recusou remover dados locais.");
+
+          // O Supabase é a fonte oficial. Cópias correspondentes do navegador
+          // são substituídas pelo conteúdo remoto; apenas itens sem par ficam
+          // em memória como pendências, nunca como registros fiscais oficiais.
+          const reconciliacaoNotas = mapper.reconciliarNotasComoFonteOficial(
+            estadoAtual.notas, notasRemotas
+          );
+          if (!reconciliacaoNotas || !Array.isArray(reconciliacaoNotas.notas) ||
+              !Array.isArray(reconciliacaoNotas.pendentes)) {
+            throw new Error("Reconciliação de notas remotas inválida.");
           }
-          estadoAtual.notas = reconciliacao.notas;
-          if (ctx.localValido) ctx.save();
+          const lotesMapeados = creditMapper.mapRemote(creditResp.data, owner);
+          const reconciliacaoCreditos = creditMapper.reconcileLocalCandidates(
+            estadoAtual.lotes, lotesMapeados.lots
+          );
+          if (!reconciliacaoCreditos || !Array.isArray(reconciliacaoCreditos.lots) ||
+              !Array.isArray(reconciliacaoCreditos.pending)) {
+            throw new Error("Reconciliação de créditos remotos inválida.");
+          }
+
+          estadoAtual.notas = reconciliacaoNotas.notas;
+          estadoAtual.lotes = reconciliacaoCreditos.lots;
+          ctx.pendentesNotas = reconciliacaoNotas.pendentes;
+          ctx.pendentesCreditos = reconciliacaoCreditos.pending;
+          ctx.statusCreditos = "ready";
           liberarPendente();
           ctx.renderNotas();
           ctx.renderAudit();
@@ -868,9 +908,12 @@
           if (ctx.owner !== owner || ctx.geracao !== geracao ||
               ctx.remoteOwner !== owner || ctx.remoteGeracao !== geracao) return retorno;
           ctx.status = "error";
+          ctx.statusCreditos = "error";
+          ctx.pendentesNotas = [];
+          ctx.pendentesCreditos = [];
           ctx.erro = erro && erro.message
             ? erro.message
-            : "Falha ao carregar notas e operacoes remotas; os dados locais foram preservados.";
+            : "Falha ao validar o cadastro fiscal remoto; a apuração foi bloqueada.";
           liberarPendente();
           ctx.renderNotas();
           ctx.renderAudit();
