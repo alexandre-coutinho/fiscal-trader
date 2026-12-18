@@ -2540,7 +2540,7 @@
   const FISCAL_CREDITO_LOTE_COLUNAS = [
     "id", "owner_id", "client_id", "kind", "modality", "asset_category", "market",
     "origin_year", "origin_month", "original_amount", "source_kind",
-    "source_reference", "source_document_id", "status", "requires_analysis",
+    "source_reference", "source_document_id", "creation_reason", "status", "requires_analysis",
     "divergence", "notes", "evidence_reference", "created_at", "updated_at"
   ].join(",");
   const FISCAL_CREDITO_MOVIMENTO_COLUNAS = [
@@ -2653,7 +2653,7 @@
         !fiscalAuthCreditoCentavos(args.originalAmountCents, false) ||
         !fiscalAuthCreditoCentavos(args.alreadyCompensatedCents, true) ||
         args.alreadyCompensatedCents > args.originalAmountCents ||
-        (args.originYear !== null && (!Number.isSafeInteger(args.originYear) || args.originYear < 1990 || args.originYear > 2100)) ||
+        (!Number.isSafeInteger(args.originYear) || args.originYear < 1990 || args.originYear > 2100) ||
         (args.originMonth !== null && (!Number.isSafeInteger(args.originMonth) || args.originMonth < 1 || args.originMonth > 12)) ||
         (args.originMonth !== null && args.originYear === null) ||
         typeof args.sourceReference !== "string" || !args.sourceReference.trim() || args.sourceReference.length > 1000 ||

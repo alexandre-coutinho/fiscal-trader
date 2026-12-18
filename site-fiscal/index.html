@@ -880,12 +880,15 @@ function validarLote(l) {
   const permitidas = new Set([
     "id", "client_id", "origin_year", "origin_month", "valor_original", "valor_ja_compensado",
     "evidencias", "status", "homologacao", "movimentos", "kind", "modality", "source_kind",
-    "source_reference", "source_document_id", "evidence_reference", "divergence", "notes",
+    "source_reference", "source_document_id", "creation_reason", "evidence_reference", "divergence", "notes",
     "created_at", "remote_updated_at", "asset_category", "market", "requires_analysis", "saldo_remoto"
   ]);
   if (chavesDesconhecidas(l, permitidas)) throw new Error("lote contém campos não permitidos");
   const id = validarIdSeguro(l.id, true);
-  const originYear = validarInteiroSeguro(l.origin_year, 1900, 2100, true);
+  const originYear = validarInteiroSeguro(l.origin_year, 1900, 2100, false);
+  if (l.origin_month !== undefined && l.origin_month !== null && originYear === null) {
+    throw new Error("mês de origem exige ano de origem");
+  }
   const valorOriginal = validarInteiroSeguro(l.valor_original, 0, 1000000000000, true);
   const valorCompensado = validarInteiroSeguro(l.valor_ja_compensado || 0, 0, valorOriginal, true);
   const evidencias = validarArrayStrings(l.evidencias || [], MAX_EVIDENCIAS, 500);
@@ -913,8 +916,14 @@ function validarLote(l) {
     created_at: created
   };
   if (l.origin_month !== undefined && l.origin_month !== null) resultado.origin_month = validarInteiroSeguro(l.origin_month, 1, 12, true);
-  if (l.client_id !== undefined && l.client_id !== null) resultado.client_id = validarIdSeguro(l.client_id, true);
+  if (l.client_id !== undefined && l.client_id !== null) {
+    resultado.client_id = validarIdSeguro(l.client_id, true);
+    if (typeof l.creation_reason !== "string" || !l.creation_reason.trim()) {
+      throw new Error("lote com client_id exige justificativa inicial");
+    }
+  }
   if (l.source_reference !== undefined) resultado.source_reference = validarTextoSeguro(l.source_reference, 1000, false);
+  if (l.creation_reason !== undefined) resultado.creation_reason = validarTextoSeguro(l.creation_reason, 1000, false);
   if (l.source_document_id !== undefined && l.source_document_id !== null) resultado.source_document_id = validarIdSeguro(l.source_document_id, true);
   if (l.evidence_reference !== undefined) resultado.evidence_reference = validarTextoSeguro(l.evidence_reference, 1000, false);
   if (l.divergence !== undefined) resultado.divergence = validarTextoSeguro(l.divergence, 1000, false);
@@ -2667,6 +2676,7 @@ function creditosAnterioresHomologados(mes){
   }
   return state.lotes
     .filter(l => l.status === "homologado" &&
+      Number.isInteger(l.origin_year) &&
       l.origin_year < Number(mes.slice(0, 4)) &&
       (l.kind || "prejuizo") === "prejuizo" &&
       (l.modality || "day_trade") === "day_trade")
@@ -3226,11 +3236,12 @@ function renderLotesRemotos() {
       acoes.push("<button class='small ghost' data-rej-remoto=\"" + esc(l.id) + "\">rejeitar</button>");
     }
     const origem = l.source_reference || "—";
+    const justificativa = l.creation_reason || "—";
     const evidencia = l.evidence_reference || "—";
     return "<tr><td>" + (l.origin_year || "—") + "</td><td class='num'>" + fmt(l.valor_original) +
       "</td><td class='num'>" + fmt(l.valor_ja_compensado || 0) +
       "</td><td class='num'>" + fmt(saldo) +
-      "</td><td class='muted'><div>Origem: " + esc(origem) + "</div><div>Evidência: " + esc(evidencia) + "</div></td>" +
+      "</td><td class='muted'><div>Origem: " + esc(origem) + "</div><div>Justificativa inicial: " + esc(justificativa) + "</div><div>Evidência: " + esc(evidencia) + "</div></td>" +
       "<td><span class='badge " + stCls(l.status) + "'>" + stTxt(l.status) + "</span></td>" +
       "<td>" + acoes.join(" ") + "</td></tr>";
   }).join("");

@@ -15,7 +15,7 @@ MIGRATION = (
     RAIZ
     / "fiscal"
     / "supabase"
-    / "migrations"
+    / "proposed-migrations"
     / "20261217120000_fiscal_15_opening_balances_monthly_conferences.sql"
 )
 

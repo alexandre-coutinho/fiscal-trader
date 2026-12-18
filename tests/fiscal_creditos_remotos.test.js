@@ -28,6 +28,7 @@ function fixture(overrides) {
       original_amount: "100.00",
       source_kind: "relato_operador",
       source_reference: "Relato de origem do operador",
+      creation_reason: "Justificativa inicial da inclusão.",
       source_document_id: null,
       status: "pendente_conciliacao",
       requires_analysis: true,
@@ -94,6 +95,7 @@ test("mapeia lote remoto a partir da soma íntegra dos movimentos", () => {
   assert.equal(mapped.lots.length, 1);
   assert.equal(mapped.lots[0].id, LOT);
   assert.equal(mapped.lots[0].client_id, CLIENT);
+  assert.equal(mapped.lots[0].creation_reason, "Justificativa inicial da inclusão.");
   assert.equal(mapped.lots[0].valor_original, 10000);
   assert.equal(mapped.lots[0].valor_ja_compensado, 3000);
   assert.equal(mapped.lots[0].saldo_remoto, 7000);
@@ -111,6 +113,15 @@ test("aceita snapshot remoto vazio e autenticado", () => {
   assert.deepEqual(result, { lots: [], movements: 0, balances: 0 });
 });
 
+test("recusa ano de origem nulo no snapshot remoto porque o schema atual exige ano", () => {
+  const payload = fixture();
+  payload.lots[0].origin_year = null;
+  payload.balances[0].origin_year = null;
+  assert.throws(() => FiscalCreditosRemotos.mapRemote(payload, OWNER), {
+    code: "CREDIT_REMOTE_INVALID"
+  });
+});
+
 test("recusa snapshot de outro proprietário", () => {
   assert.throws(() => FiscalCreditosRemotos.mapRemote(fixture(), "99999999-9999-4999-8999-999999999999"), {
     code: "CREDIT_REMOTE_INVALID"
@@ -120,6 +131,14 @@ test("recusa snapshot de outro proprietário", () => {
 test("recusa lote pertencente a outro proprietário", () => {
   const payload = fixture();
   payload.lots[0].owner_id = "99999999-9999-4999-8999-999999999999";
+  assert.throws(() => FiscalCreditosRemotos.mapRemote(payload, OWNER), {
+    code: "CREDIT_REMOTE_INVALID"
+  });
+});
+
+test("recusa lote criado com client_id mas sem justificativa inicial", () => {
+  const payload = fixture();
+  delete payload.lots[0].creation_reason;
   assert.throws(() => FiscalCreditosRemotos.mapRemote(payload, OWNER), {
     code: "CREDIT_REMOTE_INVALID"
   });

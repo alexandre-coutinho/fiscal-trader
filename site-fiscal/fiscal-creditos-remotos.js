@@ -112,6 +112,15 @@
           typeof lot.evidence_reference !== "string") {
         throw fail("CREDIT_REMOTE_INVALID", "evidence_reference do lote remoto inválido.");
       }
+      if (lot.client_id !== null && lot.client_id !== undefined) {
+        if (typeof lot.creation_reason !== "string" || !lot.creation_reason.trim() ||
+            lot.creation_reason.length > 1000) {
+          throw fail("CREDIT_REMOTE_INVALID", "Lote com client_id sem justificativa inicial válida.");
+        }
+      } else if (lot.creation_reason !== null && lot.creation_reason !== undefined &&
+          (typeof lot.creation_reason !== "string" || lot.creation_reason.length > 1000)) {
+        throw fail("CREDIT_REMOTE_INVALID", "creation_reason do lote remoto inválida.");
+      }
       if (lot.notes !== null && lot.notes !== undefined && typeof lot.notes !== "string") {
         throw fail("CREDIT_REMOTE_INVALID", "notes do lote remoto inválido.");
       }
@@ -257,6 +266,7 @@
         }),
         source_kind: row.source_kind,
         source_reference: row.source_reference,
+        creation_reason: row.creation_reason || "",
         source_document_id: row.source_document_id || null,
         divergence: row.divergence || "",
         notes: row.notes || "",

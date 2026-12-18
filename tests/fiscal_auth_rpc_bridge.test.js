@@ -1741,6 +1741,18 @@ test("FiscalAuthCredito recusa criação com valores fracionários ou payload in
   assert.equal(harness.estado.rpcCalls.length, 0);
 });
 
+test("FiscalAuthCredito recusa ano de origem nulo antes da RPC", async function () {
+  const harness = await harnessAutenticado();
+  const args = argumentosCreditoValidos();
+  args.originYear = null;
+
+  const resultado = await harness.FiscalAuthCredito.criarLote(args, { expectedUserId: USER_A });
+
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "22023");
+  assert.equal(harness.estado.rpcCalls.length, 0);
+});
+
 test("FiscalAuthCredito atualiza apenas com CAS por owner, id e updated_at", async function () {
   const patch = {
     status: "homologado",

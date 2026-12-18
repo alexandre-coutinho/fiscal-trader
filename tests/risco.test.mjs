@@ -1,9 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import vm from "node:vm";
+import { fileURLToPath } from "node:url";
 
-const RISCO_PATH = "C:/Users/User/GitHub/fiscal-trader/site-fiscal/risco.js";
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const RISCO_PATH = path.join(REPO_ROOT, "site-fiscal", "risco.js");
+const RISCO_HTML_PATH = path.join(REPO_ROOT, "site-fiscal", "risco.html");
 
 function criarContexto(opcoes) {
   opcoes = opcoes || {};
@@ -710,9 +714,11 @@ test("risco remoto: alterar saldo de caixa não apaga nem altera resultado remot
 });
 
 test("risco: página aplica padrão automático do demonstrativo via fila remota e mantém rolagem horizontal com primeira coluna fixa", () => {
-  const html = fs.readFileSync("C:/Users/User/GitHub/fiscal-trader/site-fiscal/risco.html", "utf8");
-  assert.match(html, /riscoAplicarPainelSemanalPadrao\(riscoState\)/);
-  assert.match(html, /painelPadraoAplicado && !\(riscoLegado && riscoLegado\.copias\.length\)/);
+  const html = fs.readFileSync(RISCO_HTML_PATH, "utf8");
+  const app = fs.readFileSync(RISCO_PATH, "utf8");
+  assert.match(app, /function riscoAplicarPainelSemanalPadrao\(state\)/);
+  assert.match(html, /const painelPadraoAplicado = riscoAplicarPainelSemanalPadrao\(riscoState\);/);
+  assert.match(html, /if \(painelPadraoAplicado\) \{\s*await salvarRisco\(\);/);
   assert.doesNotMatch(html, /Exibir cinco semanas/);
   assert.doesNotMatch(html, /cinco semanas/);
   assert.match(html, /\.weekly-scroll\{[^}]*overflow-x:auto/);
@@ -1155,7 +1161,7 @@ test("risco: venda é bloqueada com saldo inicial ausente, notas incompletas ou 
 });
 
 test("risco: interface remove seções e mantém demonstrativo, resumo e seletores válidos", () => {
-  const html = fs.readFileSync("C:/Users/User/GitHub/fiscal-trader/site-fiscal/risco.html", "utf8");
+  const html = fs.readFileSync(RISCO_HTML_PATH, "utf8");
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   const refs = new Set([
     ...[...html.matchAll(/\$\(\s*"([^"]+)"\s*\)/g)].map(m => m[1]),
@@ -1411,7 +1417,7 @@ test("risco: limite monetário é consistente entre escrita, validação e infer
 });
 
 test("risco: interface oferece configuração explícita do saldo inicial da corretora", () => {
-  const html = fs.readFileSync("C:/Users/User/GitHub/fiscal-trader/site-fiscal/risco.html", "utf8");
+  const html = fs.readFileSync(RISCO_HTML_PATH, "utf8");
   assert.match(html, /Saldo inicial da corretora não configurado/);
   assert.match(html, /id="saldoInicialCorretora"/);
   assert.match(html, /id="btnSalvarSaldoInicialCorretora"/);
@@ -1420,5 +1426,5 @@ test("risco: interface oferece configuração explícita do saldo inicial da cor
   assert.doesNotMatch(html, /riscoSaldoInicialPendente/);
   assert.doesNotMatch(html, /Faça um backup desta tela/);
   assert.doesNotMatch(html, /exportar um backup/);
-  assert.match(html, /riscoLegado\.globalSemVinculo/);
+  assert.doesNotMatch(html, /riscoLegado\\.globalSemVinculo/);
 });

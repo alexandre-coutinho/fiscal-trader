@@ -445,6 +445,25 @@ test("lote do próprio ano não é tratado como prejuízo de ano anterior", () =
   assert.equal(Object.keys(sim.saldos).length, 0);
 });
 
+test("crédito homologado sem ano de origem conhecido não é compensado automaticamente", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    state.lotes = [
+      { id: "legacy-unknown-year", origin_year: null, valor_original: 500000,
+        valor_ja_compensado: 0, status: "homologado" }
+    ];
+    state.notas = [
+      { id: "n1", modo: "day_trade_futuros", data_pregao: "2026-01-10", total_liquido: 300000 }
+    ];
+  `);
+
+  const sim = valorContexto(contexto, 'simularCreditosAte("2026-01")');
+  assert.equal(sim.aplic["legacy-unknown-year"], undefined);
+  assert.equal(sim.saldos["legacy-unknown-year"], undefined);
+  assert.equal(sim.pool, 0);
+});
+
 test("prejuízo de operação comum não é usado para abater Day Trade", () => {
   const { contexto } = criarContexto();
 
@@ -878,6 +897,61 @@ test("backup preserva saldo de abertura comum e compatibiliza backup antigo", ()
   const normalizado = valorContexto(contexto, "validarBackup(JSON.parse(__ultimoExport))");
   assert.equal(normalizado.abertura_comum.valor, 70646);
   assert.equal(valorContexto(contexto, 'validarBackup({ schema: "fiscal-site-v1", notas: [], lotes: [], comp: { comum_acum: 0 }, audit: [] }).abertura_comum'), null);
+});
+
+test("backup preserva lote remoto com ano de origem desconhecido", () => {
+  const { contexto } = criarContexto();
+  const normalizado = valorContexto(contexto, `
+    validarBackup({
+      schema: "fiscal-site-v1",
+      notas: [],
+      lotes: [{
+        id: "legacy-unknown-year",
+        origin_year: null,
+        origin_month: null,
+        valor_original: 500000,
+        valor_ja_compensado: 0,
+        evidencias: [],
+        status: "pendente_conciliacao",
+        homologacao: null,
+        movimentos: [],
+        kind: "prejuizo",
+        modality: "day_trade",
+        source_kind: "relato_operador",
+        creation_reason: "Crédito legado declarado sem compensação inicial.",
+        created_at: "2026-12-18T12:00:00.000Z"
+      }],
+      comp: { comum_acum: 0 },
+      audit: []
+    })
+  `);
+  assert.equal(normalizado.lotes.length, 1);
+  assert.equal(normalizado.lotes[0].origin_year, null);
+  assert.equal(normalizado.lotes[0].creation_reason, "Crédito legado declarado sem compensação inicial.");
+  assert.throws(() => valorContexto(contexto, `
+    validarBackup({
+      schema: "fiscal-site-v1",
+      notas: [],
+      lotes: [{
+        id: "legacy-month-without-year",
+        origin_year: null,
+        origin_month: 7,
+        valor_original: 500000,
+        valor_ja_compensado: 0,
+        evidencias: [],
+        status: "pendente_conciliacao",
+        homologacao: null,
+        movimentos: [],
+        kind: "prejuizo",
+        modality: "day_trade",
+        source_kind: "relato_operador",
+        creation_reason: "Crédito legado declarado sem compensação inicial.",
+        created_at: "2026-12-18T12:00:00.000Z"
+      }],
+      comp: { comum_acum: 0 },
+      audit: []
+    })
+  `), /mês de origem exige ano de origem/);
 });
 
 test("painel-resumo exibe DARF e saldo acumulado", () => {
