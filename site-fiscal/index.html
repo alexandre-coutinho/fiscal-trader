@@ -504,7 +504,7 @@ footer a{color:var(--accent)}
   rejeitados nunca são utilizados automaticamente.</div>
   <div class="tabela-roll"><table id="tLotes">
     <thead><tr><th>Ano origem</th><th>Valor original</th><th>Já compensado</th>
-      <th>Saldo</th><th>Evidência</th><th>Status</th><th>Ações</th></tr></thead>
+      <th>Saldo</th><th>Origem / evidência</th><th>Status</th><th>Ações</th></tr></thead>
     <tbody><tr><td colspan="7" class="muted">nenhum lote cadastrado</td></tr></tbody>
   </table></div>
 
@@ -513,7 +513,24 @@ footer a{color:var(--accent)}
     <label>Ano de origem <input id="l_ano" type="number" min="1990" max="2100" placeholder="2018"></label>
     <label>Valor original (R$) <input id="l_orig" placeholder="0,00"></label>
     <label>Já compensado (R$) <input id="l_comp" placeholder="0,00"></label>
-    <label>Evidência (opcional) <input id="l_evid" placeholder="DIRPF/Demonstrativo (anexar depois)"></label>
+    <label>Categoria do ativo
+      <select id="l_categoria">
+        <option value="">Selecione</option>
+        <option value="acao">Ações</option><option value="bdr">BDRs</option>
+        <option value="etf">ETFs</option><option value="fii">Fundos imobiliários</option>
+        <option value="futuro_dolar">Futuros — dólar</option><option value="futuro_indice">Futuros — índice</option>
+        <option value="opcao">Opções</option><option value="outro">Outro / não informado</option>
+      </select>
+    </label>
+    <label>Mercado
+      <select id="l_mercado">
+        <option value="">Selecione</option>
+        <option value="a_vista">À vista</option><option value="fracionario">Fracionário</option>
+        <option value="futuro">Futuro</option><option value="opcoes">Opções</option>
+        <option value="termo">A termo</option><option value="outro">Outro / não informado</option>
+      </select>
+    </label>
+    <label>Referência do relato de origem (opcional) <input id="l_evid" placeholder="Descrição da origem declarada"></label>
   </div>
   <p><button id="btnAddLote" class="primary">Adicionar lote legado</button>
      <span class="muted" id="loteStatus"></span></p>
@@ -638,6 +655,7 @@ footer a{color:var(--accent)}
 <script src="vendor/supabase-js-2.120.0.js"></script>
 <script src="auth.js"></script>
 <script src="fiscal-catalogs.js"></script>
+<script src="fiscal-creditos-remotos.js"></script>
 <script src="fiscal-dados-remotos.js"></script>
 <script src="pdf-import.js"></script>
 <script src="pdf-import-avista.js"></script>
@@ -839,7 +857,7 @@ function validarHomologacao(v) {
 
 function validarMovimento(m) {
   if (!ehObjetoSimples(m) || temChavePerigosa(m)) throw new Error("movimento inválido");
-  const permitidas = new Set(["id", "kind", "delta", "occurred_on", "reason", "created_at", "competence_month", "reverses_movement_id", "actor"]);
+  const permitidas = new Set(["id", "kind", "delta", "occurred_on", "reason", "created_at", "competence_month", "reverses_movement_id", "actor", "document_id"]);
   if (chavesDesconhecidas(m, permitidas)) throw new Error("movimento contém campos não permitidos");
   const resultado = {
     id: validarIdSeguro(m.id, true),
@@ -853,12 +871,18 @@ function validarMovimento(m) {
   if (TIPOS_MOVIMENTO.indexOf(resultado.kind) === -1) throw new Error("tipo de movimento inválido");
   if (m.competence_month !== undefined && m.competence_month !== null) resultado.competence_month = validarMesCompetencia(m.competence_month);
   if (m.reverses_movement_id !== undefined && m.reverses_movement_id !== null) resultado.reverses_movement_id = validarIdSeguro(m.reverses_movement_id, true);
+  if (m.document_id !== undefined && m.document_id !== null) resultado.document_id = validarIdSeguro(m.document_id, true);
   return resultado;
 }
 
 function validarLote(l) {
   if (!ehObjetoSimples(l) || temChavePerigosa(l)) throw new Error("lote inválido");
-  const permitidas = new Set(["id", "origin_year", "valor_original", "valor_ja_compensado", "evidencias", "status", "homologacao", "movimentos", "kind", "modality", "source_kind", "created_at", "origin_month"]);
+  const permitidas = new Set([
+    "id", "client_id", "origin_year", "origin_month", "valor_original", "valor_ja_compensado",
+    "evidencias", "status", "homologacao", "movimentos", "kind", "modality", "source_kind",
+    "source_reference", "source_document_id", "evidence_reference", "divergence", "notes",
+    "created_at", "remote_updated_at", "asset_category", "market", "requires_analysis", "saldo_remoto"
+  ]);
   if (chavesDesconhecidas(l, permitidas)) throw new Error("lote contém campos não permitidos");
   const id = validarIdSeguro(l.id, true);
   const originYear = validarInteiroSeguro(l.origin_year, 1900, 2100, true);
@@ -889,6 +913,26 @@ function validarLote(l) {
     created_at: created
   };
   if (l.origin_month !== undefined && l.origin_month !== null) resultado.origin_month = validarInteiroSeguro(l.origin_month, 1, 12, true);
+  if (l.client_id !== undefined && l.client_id !== null) resultado.client_id = validarIdSeguro(l.client_id, true);
+  if (l.source_reference !== undefined) resultado.source_reference = validarTextoSeguro(l.source_reference, 1000, false);
+  if (l.source_document_id !== undefined && l.source_document_id !== null) resultado.source_document_id = validarIdSeguro(l.source_document_id, true);
+  if (l.evidence_reference !== undefined) resultado.evidence_reference = validarTextoSeguro(l.evidence_reference, 1000, false);
+  if (l.divergence !== undefined) resultado.divergence = validarTextoSeguro(l.divergence, 1000, false);
+  if (l.notes !== undefined) resultado.notes = validarTextoSeguro(l.notes, 20000, false);
+  if (l.remote_updated_at !== undefined) resultado.remote_updated_at = validarDataHoraIso(l.remote_updated_at);
+  if (l.asset_category !== undefined) {
+    resultado.asset_category = validarTextoSeguro(l.asset_category, 50, true);
+    if (["acao", "bdr", "etf", "fii", "futuro_dolar", "futuro_indice", "opcao", "outro"].indexOf(resultado.asset_category) < 0) throw new Error("categoria de ativo inválida");
+  }
+  if (l.market !== undefined) {
+    resultado.market = validarTextoSeguro(l.market, 50, true);
+    if (["a_vista", "fracionario", "futuro", "opcoes", "outro", "termo"].indexOf(resultado.market) < 0) throw new Error("mercado do crédito inválido");
+  }
+  if (l.requires_analysis !== undefined) {
+    if (typeof l.requires_analysis !== "boolean") throw new Error("requires_analysis inválido");
+    resultado.requires_analysis = l.requires_analysis;
+  }
+  if (l.saldo_remoto !== undefined) resultado.saldo_remoto = validarInteiroSeguro(l.saldo_remoto, 0, valorOriginal, true);
   return resultado;
 }
 
@@ -1207,6 +1251,9 @@ let persistenciaPendente = false;
 let persistenciaMensagem = "";
 let fiscalOwnerAtual = null;
 let fiscalGeracao = 0;
+let fiscalNotasPendentesRemotas = [];
+let fiscalCreditosPendentesRemotas = [];
+let fiscalCreditosRemotosStatus = "sem_sessao";
 let catalogoFiscal = null;
 let catalogoBrokerId = null;
 let catalogoAccountId = null;
@@ -1292,6 +1339,12 @@ function estadoLocalFiscalParaPersistir() {
 }
 
 function save(){
+  if (fiscalDadosRemotosModoAtivo() && fiscalOwnerConfirmado()) {
+    // O storage antigo permanece como arquivo de leitura/recuperação.
+    // No modo remoto, save() nunca regrava o cadastro fiscal no navegador.
+    limparPendenciaPersistencia();
+    return true;
+  }
   if (dadosLocaisInvalidos) {
     return marcarFalhaPersistencia("Os dados locais não foram carregados com segurança. Importe um backup válido ou limpe manualmente antes de gravar.");
   }
@@ -2009,7 +2062,14 @@ function salvarNota(){
   });
   FiscalNotaClassificacao.validarNota(nota);
   state.notas.push(nota);
-  reabrirCompetenciasAPartirDe(nota.data_pregao.slice(0,7));
+  if (fiscalDadosRemotosModoAtivo()) {
+    // Nota recém-lançada é rascunho em memória até a RPC confirmar o envio.
+    fiscalNotasPendentesRemotas = fiscalNotasPendentesRemotas.filter(function (item) {
+      return item.id !== nota.id;
+    }).concat([nota]);
+  } else {
+    reabrirCompetenciasAPartirDe(nota.data_pregao.slice(0,7));
+  }
   audit("Nota " + (nota.nr_nota || "(sem nr.)") + " de " + nota.data_pregao + " lançada — total líquido " + fmtSigned(nota.total_liquido));
   const salvo = save();
   renderNotas(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
@@ -2023,7 +2083,15 @@ function salvarNota(){
     return;
   }
 
-  status.innerHTML = '<span class="ok">Nota salva.</span>';
+  if (fiscalDadosRemotosModoAtivo()) {
+    status.innerHTML = '<span class="warn">Rascunho em memória — ainda não enviado ao Supabase.</span>';
+    const pendencia = document.createElement("li");
+    pendencia.className = "warn";
+    pendencia.textContent = "Esta nota ainda não é oficial e não entra na apuração. Envie-a pelo fluxo de prévia e confirmação; sair ou recarregar antes do envio descartará este rascunho.";
+    al.appendChild(pendencia);
+  } else {
+    status.innerHTML = '<span class="ok">Nota salva.</span>';
+  }
   if (alertas.length) {
     alertas.forEach(a => { const li = document.createElement("li"); li.className = "warn"; li.textContent = a; al.appendChild(li); });
   } else {
@@ -2041,20 +2109,45 @@ function renderNotas(){
     return;
   }
   const notas = [...state.notas].sort((a,b) => a.data_pregao.localeCompare(b.data_pregao));
-  tb.innerHTML = notas.map(n =>
-    "<tr><td>" + esc(n.data_pregao) + "</td><td>" + (n.modo === "day_trade_futuros" ? "Futuros" : "Ações à vista") +
-    "</td><td>" + esc(n.nr_nota || "—") + "</td><td class='num'>" + fmtSigned(n.total_liquido) +
-    "</td><td class='num'>" + (n.total_conferencia == null ? "—" : fmtSigned(n.total_conferencia)) +
-    "</td><td><button class='small ghost' data-del=\"" + esc(n.id) + "\">✕</button></td></tr>"
-  ).join("");
+  const remotoAtivo = fiscalDadosRemotosModoAtivo();
+  const remotoValidado = remotoAtivo &&
+    fiscalDadosRemotosStatus === "ready" &&
+    fiscalCreditosRemotosStatus === "ready";
+  const pendentesIds = new Set(fiscalNotasPendentesRemotas.map(function (n) { return n.id; }));
+  tb.innerHTML = notas.map(function (n) {
+    const pendente = remotoValidado && pendentesIds.has(n.id);
+    const origem = remotoAtivo
+      ? (!remotoValidado
+        ? "<div class='muted'>Aguardando confirmação no Supabase</div>"
+        : (pendente ? "<div class='muted'>Rascunho — não enviado</div>" : "<div class='muted'>Registro do Supabase</div>"))
+      : "";
+    const acao = !remotoAtivo || (remotoValidado && pendente)
+      ? "<button class='small ghost' data-del=\"" + esc(n.id) + "\">✕</button>"
+      : "<span class='muted'>" + (remotoValidado ? "oficial" : "não confirmado") + "</span>";
+    return "<tr><td>" + esc(n.data_pregao) + origem + "</td><td>" +
+      (n.modo === "day_trade_futuros" ? "Futuros" : "Ações à vista") +
+      "</td><td>" + esc(n.nr_nota || "—") + "</td><td class='num'>" + fmtSigned(n.total_liquido) +
+      "</td><td class='num'>" + (n.total_conferencia == null ? "—" : fmtSigned(n.total_conferencia)) +
+      "</td><td>" + acao + "</td></tr>";
+  }).join("");
   tb.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     const n = state.notas.find(x => x.id === b.dataset.del);
     if (!n) return;
-    if (!confirm("Remover a nota " + (n.nr_nota || n.data_pregao) + "?")) return;
+    if (remotoAtivo && !pendentesIds.has(n.id)) {
+      alert("Notas oficiais do Supabase não podem ser removidas por esta tela.");
+      return;
+    }
+    if (!confirm("Remover o rascunho " + (n.nr_nota || n.data_pregao) + "?")) return;
     state.notas = state.notas.filter(x => x.id !== n.id);
-    reabrirCompetenciasAPartirDe(n.data_pregao.slice(0,7));
+    if (remotoAtivo) {
+      fiscalNotasPendentesRemotas = fiscalNotasPendentesRemotas.filter(function (item) {
+        return item.id !== n.id;
+      });
+    } else {
+      reabrirCompetenciasAPartirDe(n.data_pregao.slice(0,7));
+    }
     audit("Nota " + (n.nr_nota || n.data_pregao) + " removida");
-    save(); renderNotas(); renderConferencias(); renderEvolucao();
+    save(); renderNotas(); renderConferencias(); renderEvolucao(); atualizarPainelApuracao();
   });
 }
 
@@ -2844,15 +2937,16 @@ function atualizarPainelApuracao(){
   const elPrejuizoAnterior = document.getElementById("painelPrejuizoAnterior");
   const elPrejuizoAnteriorInfo = document.getElementById("painelPrejuizoAnteriorInfo");
   const elAviso = document.getElementById("painelApuracaoAviso");
-  if (!fiscalDadosRemotosExigirPronto()) {
+  if (!fiscalApuracaoRemotaExigirPronto()) {
+    const motivo = fiscalApuracaoRemotaMensagem();
     if (elDarf) elDarf.textContent = "n/c";
-    if (elInfo) elInfo.textContent = "Aguardando leitura confirmada dos saldos e conferencias no Supabase.";
+    if (elInfo) elInfo.textContent = motivo;
     if (elSaldo) elSaldo.textContent = "n/c";
     if (elPrejuizoAnterior) elPrejuizoAnterior.textContent = "n/c";
-    if (elPrejuizoAnteriorInfo) elPrejuizoAnteriorInfo.textContent = "Dados remotos indisponiveis; apuracao bloqueada.";
+    if (elPrejuizoAnteriorInfo) elPrejuizoAnteriorInfo.textContent = "Dados fiscais remotos indisponíveis ou pendentes de conciliação.";
     if (elAviso) {
       elAviso.hidden = false;
-      elAviso.innerHTML = '<b>Apuracao bloqueada.</b> ' + esc(fiscalDadosRemotosErro || "Aguardando Supabase.");
+      elAviso.innerHTML = '<b>Apuração bloqueada.</b> ' + esc(motivo);
     }
     return;
   }
@@ -2904,8 +2998,8 @@ function atualizarPainelApuracao(){
 function apurar(){
   const mes = document.getElementById("f_mes").value;
   const box = document.getElementById("apuraRes");
-  if (!fiscalDadosRemotosExigirPronto()) {
-    box.innerHTML = '<p class="err">Apuracao bloqueada: os saldos e conferencias remotos ainda nao foram lidos e validados. ' + esc(fiscalDadosRemotosErro) + '</p>';
+  if (!fiscalApuracaoRemotaExigirPronto()) {
+    box.innerHTML = '<p class="err">Apuração bloqueada: ' + esc(fiscalApuracaoRemotaMensagem()) + '</p>';
     atualizarPainelApuracao();
     return;
   }
@@ -3022,6 +3116,10 @@ function detalheAplic(sim, mes){
 
 /* ---------- lotes de crédito ---------- */
 function renderLotes(){
+  if (fiscalDadosRemotosModoAtivo()) {
+    renderLotesRemotos();
+    return;
+  }
   const tb = document.querySelector("#tLotes tbody");
   if (!state.lotes.length) {
     tb.innerHTML = '<tr><td colspan="7" class="muted">nenhum lote cadastrado</td></tr>';
@@ -3093,23 +3191,318 @@ function renderLotes(){
   });
   renderAudit();
 }
+function renderLotesRemotos() {
+  const tb = document.querySelector("#tLotes tbody");
+  const status = document.getElementById("loteStatus");
+  if (fiscalCreditosRemotosStatus !== "ready") {
+    const mensagem = fiscalCreditosRemotosStatus === "error"
+      ? "Créditos do Supabase indisponíveis. A apuração está bloqueada."
+      : "Carregando créditos do Supabase...";
+    tb.innerHTML = '<tr><td colspan="7" class="muted">' + esc(mensagem) + '</td></tr>';
+    if (status) status.textContent = mensagem;
+    renderAudit();
+    return;
+  }
+  if (fiscalCreditosPendentesRemotas.length && status) {
+    status.innerHTML = '<span class="err">' + fiscalCreditosPendentesRemotas.length +
+      ' lote(s) antigos do navegador ainda não conciliados. Não entram na apuração.</span>';
+  } else if (status && /lote\(s\) antigos/.test(status.textContent || "")) {
+    status.textContent = "";
+  }
+  if (!state.lotes.length) {
+    tb.innerHTML = '<tr><td colspan="7" class="muted">nenhum lote remoto cadastrado</td></tr>';
+    renderAudit();
+    return;
+  }
+  const lotes = state.lotes.slice().sort((a, b) =>
+    (a.origin_year || 0) - (b.origin_year || 0) ||
+    String(a.created_at || "").localeCompare(String(b.created_at || ""))
+  );
+  tb.innerHTML = lotes.map(function (l) {
+    const saldo = saldoLote(l);
+    const acoes = [];
+    if (l.status === "pendente_conciliacao") {
+      acoes.push("<button class='small' data-hom-remoto=\"" + esc(l.id) + "\">homologar</button>");
+      acoes.push("<button class='small ghost' data-rej-remoto=\"" + esc(l.id) + "\">rejeitar</button>");
+    }
+    const origem = l.source_reference || "—";
+    const evidencia = l.evidence_reference || "—";
+    return "<tr><td>" + (l.origin_year || "—") + "</td><td class='num'>" + fmt(l.valor_original) +
+      "</td><td class='num'>" + fmt(l.valor_ja_compensado || 0) +
+      "</td><td class='num'>" + fmt(saldo) +
+      "</td><td class='muted'><div>Origem: " + esc(origem) + "</div><div>Evidência: " + esc(evidencia) + "</div></td>" +
+      "<td><span class='badge " + stCls(l.status) + "'>" + stTxt(l.status) + "</span></td>" +
+      "<td>" + acoes.join(" ") + "</td></tr>";
+  }).join("");
+
+  tb.querySelectorAll("[data-hom-remoto]").forEach(function (button) {
+    button.onclick = async function () {
+      const lote = state.lotes.find(function (item) { return item.id === button.dataset.homRemoto; });
+      if (!lote || lote.status !== "pendente_conciliacao") return;
+      const evidencia = prompt("Confirmação auditada: informe quem confirmou, quando e qual documento independente comprova o crédito (mínimo 10 caracteres):");
+      if (!evidencia || evidencia.trim().length < 10) {
+        alert("Homologação cancelada: informe uma evidência independente com pelo menos 10 caracteres.");
+        return;
+      }
+      if (evidencia.trim() === lote.source_reference) {
+        alert("A evidência de homologação precisa ser diferente da referência do relato de origem.");
+        return;
+      }
+      const confirmacao = "Homologação confirmada em " + agora() + ": " + evidencia.trim();
+      const patch = {
+        status: "homologado",
+        requires_analysis: false,
+        evidence_reference: evidencia.trim(),
+        notes: [lote.notes || "", confirmacao].filter(Boolean).join("\n")
+      };
+      const resultado = await fiscalCreditosAtualizarLoteRemoto(lote, patch);
+      if (!resultado.ok) alert("O Supabase não confirmou a homologação: " + resultado.error);
+      else {
+        audit("Lote " + (lote.origin_year || "sem ano") + " homologado com evidência independente no Supabase.");
+        renderAudit();
+      }
+    };
+  });
+  tb.querySelectorAll("[data-rej-remoto]").forEach(function (button) {
+    button.onclick = async function () {
+      const lote = state.lotes.find(function (item) { return item.id === button.dataset.rejRemoto; });
+      if (!lote || lote.status !== "pendente_conciliacao") return;
+      if (!confirm("Rejeitar o lote " + (lote.origin_year || "sem ano") + "? O registro será mantido no histórico e nunca será utilizado.")) return;
+      const patch = {
+        status: "rejeitado",
+        requires_analysis: false,
+        notes: [lote.notes || "", "Rejeitado pelo operador em " + agora()].filter(Boolean).join("\n")
+      };
+      const resultado = await fiscalCreditosAtualizarLoteRemoto(lote, patch);
+      if (!resultado.ok) alert("O Supabase não confirmou a rejeição: " + resultado.error);
+      else {
+        audit("Lote " + (lote.origin_year || "sem ano") + " rejeitado no Supabase.");
+        renderAudit();
+      }
+    };
+  });
+  renderAudit();
+}
+
+async function fiscalCreditosCarregarRemoto(owner, geracao) {
+  if (!fiscalDadosRemotosContextoValido() || owner !== fiscalOwnerAtual ||
+      geracao !== fiscalGeracao || !window.FiscalAuthCredito ||
+      typeof window.FiscalAuthCredito.carregar !== "function") {
+    return { ok: false, error: "Contexto remoto de créditos inválido." };
+  }
+  let resposta;
+  try {
+    resposta = await window.FiscalAuthCredito.carregar({ expectedUserId: owner });
+  } catch (_) {
+    resposta = { data: null, error: { message: "Falha inesperada ao recarregar créditos." } };
+  }
+  if (owner !== fiscalOwnerAtual || geracao !== fiscalGeracao) {
+    return { ok: false, error: "A sessão mudou durante a leitura dos créditos." };
+  }
+  if (!resposta || resposta.error || !resposta.data) {
+    fiscalCreditosRemotosStatus = "error";
+    return { ok: false, error: resposta && resposta.error && resposta.error.message
+      ? resposta.error.message : "Resposta remota de créditos incompleta." };
+  }
+  try {
+    const mapeado = window.FiscalCreditosRemotos.mapRemote(resposta.data, owner);
+    const conciliado = window.FiscalCreditosRemotos.reconcileLocalCandidates(state.lotes, mapeado.lots);
+    state.lotes = conciliado.lots;
+    fiscalCreditosPendentesRemotas = conciliado.pending;
+    fiscalCreditosRemotosStatus = "ready";
+    return { ok: true };
+  } catch (erro) {
+    fiscalCreditosRemotosStatus = "error";
+    return { ok: false, error: erro && erro.message ? erro.message : "Dados de crédito inválidos." };
+  }
+}
+
+async function fiscalCreditosAtualizarLoteRemoto(lote, patch) {
+  if (!lote || !lote.id || !lote.remote_updated_at ||
+      !fiscalDadosRemotosContextoValido()) {
+    return { ok: false, error: "Lote ou sessão remota inválidos." };
+  }
+  const owner = fiscalOwnerAtual;
+  const geracao = fiscalGeracao;
+  fiscalDadosRemotosPendentes += 1;
+  try {
+    let resposta;
+    try {
+      resposta = await window.FiscalAuthCredito.atualizarLote({
+        id: lote.id,
+        expectedUpdatedAt: lote.remote_updated_at,
+        patch: patch
+      }, { expectedUserId: owner });
+    } catch (_) {
+      resposta = { data: null, error: { message: "Falha inesperada ao atualizar o lote." } };
+    }
+    if (owner !== fiscalOwnerAtual || geracao !== fiscalGeracao) {
+      return { ok: false, error: "A sessão mudou durante a atualização." };
+    }
+    if (!resposta || resposta.error || !resposta.data) {
+      const erro = resposta && resposta.error && resposta.error.message
+        ? resposta.error.message : "O Supabase não confirmou a atualização.";
+      const reconciliado = await fiscalCreditosCarregarRemoto(owner, geracao);
+      if (!reconciliado.ok) fiscalDadosRemotosErro = reconciliado.error;
+      return { ok: false, error: erro };
+    }
+    const recarregado = await fiscalCreditosCarregarRemoto(owner, geracao);
+    if (!recarregado.ok) {
+      fiscalDadosRemotosErro = recarregado.error;
+      return { ok: false, error: "Alteração enviada, mas a leitura de confirmação falhou: " + recarregado.error };
+    }
+    return { ok: true };
+  } finally {
+    if (owner === fiscalOwnerAtual && geracao === fiscalGeracao) {
+      fiscalDadosRemotosPendentes = Math.max(0, fiscalDadosRemotosPendentes - 1);
+      renderLotes();
+      atualizarPainelApuracao();
+    }
+  }
+}
+
 function stCls(s){ return s === "homologado" ? "homologado" : s === "rejeitado" ? "rejeitado" : "pendente"; }
 function stTxt(s){ return s === "homologado" ? "homologado" : s === "rejeitado" ? "rejeitado" : "pendente"; }
 
-function addLote(){
+async function addLote(){
   const st = document.getElementById("loteStatus");
+  const botao = document.getElementById("btnAddLote");
   st.textContent = "";
   const ano = Number(document.getElementById("l_ano").value);
   const orig = parseBR(document.getElementById("l_orig").value);
   const comp = document.getElementById("l_comp").value.trim() === "" ? 0 : parseBR(document.getElementById("l_comp").value);
-  const evid = document.getElementById("l_evid").value.trim();
+  const referencia = document.getElementById("l_evid").value.trim();
   if (!Number.isInteger(ano) || ano < 1990 || ano > 2100) { st.innerHTML = '<span class="err">Ano inválido.</span>'; return; }
-  if (!isFinite(orig) || orig <= 0) { st.innerHTML = '<span class="err">Valor original inválido.</span>'; return; }
-  if (!isFinite(comp) || comp < 0 || comp > orig) { st.innerHTML = '<span class="err">Valor já compensado inválido (0 ≤ x ≤ original).</span>'; return; }
-  if (state.lotes.some(l => l.origin_year === ano)) { st.innerHTML = '<span class="err">Já existe lote para ' + ano + ' — não duplicamos; se for outro lote, ajuste a política com o contador.</span>'; return; }
+  if (!Number.isSafeInteger(orig) || orig <= 0) { st.innerHTML = '<span class="err">Valor original inválido.</span>'; return; }
+  if (!Number.isSafeInteger(comp) || comp < 0 || comp > orig) { st.innerHTML = '<span class="err">Valor já compensado inválido (0 ≤ x ≤ original).</span>'; return; }
+  if (state.lotes.some(l => l.origin_year === ano) ||
+      fiscalCreditosPendentesRemotas.some(l => Number(l.origin_year) === ano)) {
+    st.innerHTML = '<span class="err">Já existe um lote ou uma pendência para ' + ano + '. Concilie antes de cadastrar outro.</span>';
+    return;
+  }
+
+  if (fiscalDadosRemotosModoAtivo()) {
+    const owner = fiscalOwnerAtual;
+    const geracao = fiscalGeracao;
+    if (!fiscalDadosRemotosContextoValido() || fiscalCreditosRemotosStatus !== "ready") {
+      st.innerHTML = '<span class="err">Cadastro remoto indisponível. Atualize a sessão e confirme a leitura dos créditos antes de continuar.</span>';
+      return;
+    }
+    if (fiscalCreditosPendentesRemotas.length) {
+      st.innerHTML = '<span class="err">Há lotes locais não conciliados. Nenhum novo crédito será cadastrado até resolver essas pendências.</span>';
+      return;
+    }
+    const categoria = document.getElementById("l_categoria").value;
+    const mercado = document.getElementById("l_mercado").value;
+    if (!categoria || !mercado) {
+      st.innerHTML = '<span class="err">Informe a categoria do ativo e o mercado do crédito.</span>';
+      return;
+    }
+    const dataLocal = new Date();
+    const ocorridoEm = dataLocal.getFullYear() + "-" +
+      String(dataLocal.getMonth() + 1).padStart(2, "0") + "-" +
+      String(dataLocal.getDate()).padStart(2, "0");
+    const fonte = referencia || (
+      "Relato do operador — cadastro manual de lote legado em " + ocorridoEm +
+      "; depende de conciliação documental independente."
+    );
+    const motivoAjuste = comp > 0
+      ? "Ajuste de saldo inicial: valor já compensado declarado pelo operador, sem discriminação documental por competência; informado no cadastro em " + ocorridoEm + "."
+      : "Sem compensação histórica declarada na inclusão do lote.";
+    const payload = {
+      clientId: uid(),
+      kind: "prejuizo",
+      modality: "day_trade",
+      assetCategory: categoria,
+      market: mercado,
+      originYear: ano,
+      originMonth: null,
+      originalAmountCents: orig,
+      alreadyCompensatedCents: comp,
+      sourceKind: "relato_operador",
+      sourceReference: fonte,
+      reason: motivoAjuste,
+      occurredOn: ocorridoEm
+    };
+
+    botao.disabled = true;
+    botao.textContent = "Enviando ao Supabase...";
+    st.textContent = "Criando o lote pendente e seus movimentos iniciais em uma única transação...";
+    fiscalDadosRemotosPendentes += 1;
+    try {
+      let resposta;
+      try {
+        resposta = await window.FiscalAuthCredito.criarLote(payload, { expectedUserId: owner });
+      } catch (_) {
+        resposta = {
+          data: null,
+          error: {
+            code: "CREDIT_CREATE_INDETERMINATE",
+            message: "A resposta da criação não foi confirmada. Recarregue e reconcilie antes de repetir."
+          },
+          indeterminate: true
+        };
+      }
+      if (owner !== fiscalOwnerAtual || geracao !== fiscalGeracao) {
+        st.innerHTML = '<span class="warn">A sessão mudou durante o cadastro. Recarregue para verificar se o lote foi registrado; não repita automaticamente.</span>';
+        botao.disabled = true;
+        return;
+      }
+      if (!resposta || resposta.error || !resposta.data) {
+        const erro = resposta && resposta.error && resposta.error.message
+          ? resposta.error.message : "O Supabase não confirmou a criação.";
+        const indeterminado = !!(resposta && (resposta.indeterminate ||
+          (resposta.error && /INDETERMINATE|UNCONFIRMED/.test(resposta.error.code || ""))));
+        if (indeterminado) {
+          st.innerHTML = '<span class="warn">Resultado indeterminado: ' + esc(erro) +
+            ' Recarregue e confira o lote no Supabase antes de qualquer nova tentativa.</span>';
+          botao.disabled = true;
+        } else {
+          st.innerHTML = '<span class="err">Lote não criado: ' + esc(erro) + '</span>';
+          botao.disabled = false;
+        }
+        return;
+      }
+
+      const recarregado = await fiscalCreditosCarregarRemoto(owner, geracao);
+      if (!recarregado.ok) {
+        fiscalCreditosRemotosStatus = "error";
+        fiscalDadosRemotosErro = "O lote foi confirmado pela RPC, mas sua leitura de conferência falhou: " + recarregado.error;
+        st.innerHTML = '<span class="warn">A criação foi confirmada, mas a leitura de conferência falhou. Não repita; recarregue para reconciliar.</span>';
+        botao.disabled = true;
+        return;
+      }
+      audit("Lote legado de prejuízo " + ano + " criado no Supabase como pendente de conciliação.");
+      botao.disabled = false;
+      ["l_ano", "l_orig", "l_comp", "l_evid", "l_categoria", "l_mercado"].forEach(function (id) {
+        const campo = document.getElementById(id);
+        if (campo) campo.value = "";
+      });
+      st.innerHTML = '<span class="ok">Lote registrado no Supabase como pendente. A referência de origem não é prova de homologação; a apuração só o utilizará após evidência independente.</span>';
+      renderLotes();
+      atualizarPainelApuracao();
+      renderAudit();
+    } finally {
+      if (owner === fiscalOwnerAtual && geracao === fiscalGeracao) {
+        fiscalDadosRemotosPendentes = Math.max(0, fiscalDadosRemotosPendentes - 1);
+      }
+      if (!botao.disabled || fiscalDadosRemotosStatus !== "error") {
+        botao.textContent = "Adicionar lote legado";
+      }
+      if (!botao.disabled && fiscalCreditosRemotosStatus === "ready") renderLotes();
+      atualizarPainelApuracao();
+    }
+    return;
+  }
+
+  // Modo local legado: mantido apenas para compatibilidade de testes/harness.
+  if (state.lotes.some(l => l.origin_year === ano)) {
+    st.innerHTML = '<span class="err">Já existe lote para ' + ano + ' — não duplicamos; se for outro lote, ajuste a política com o contador.</span>';
+    return;
+  }
   state.lotes.push({
     id: uid(), origin_year: ano, valor_original: orig, valor_ja_compensado: comp,
-    evidencias: evid ? [evid] : [], status: "pendente_conciliacao",
+    evidencias: referencia ? [referencia] : [], status: "pendente_conciliacao",
     homologacao: null, movimentos: [],
     kind: "prejuizo", modality: "day_trade", source_kind: "relato_operador",
     created_at: agora()
@@ -3641,8 +4034,8 @@ function movimentosExport(){
   }
 }
 function exportar(){
-  if (!fiscalDadosRemotosExigirPronto()) { alert("Backup indisponivel: os saldos e conferencias remotos nao foram confirmados."); return; }
-  movimentosExport();
+  if (!fiscalApuracaoRemotaExigirPronto()) { alert("Backup indisponível: " + fiscalApuracaoRemotaMensagem()); return; }
+  if (!fiscalDadosRemotosModoAtivo()) movimentosExport();
   const payload = {
     schema: SCHEMA, exported_at: agora(),
     regra: { versao: VERSAO_REGRA, data_base: DATA_BASE },
@@ -3657,6 +4050,10 @@ function exportar(){
   save(); renderAudit();
 }
 function exportarCsv(){
+  if (!fiscalApuracaoRemotaExigirPronto()) {
+    alert("Exportação CSV indisponível: " + fiscalApuracaoRemotaMensagem());
+    return;
+  }
   // Mantem as 13 colunas legadas nas mesmas posicoes e acrescenta a classificacao canonica ao final.
   const head = ["data_pregao","modo","nr_nota","lado","mercadoria","vencimento","qtd","preco","tipo","modalidade","valor","dc","taxa","market","entry_model","tax_modality","operational_strategy"];
   const rows = [head.join(";")];
@@ -3679,6 +4076,10 @@ function exportarCsv(){
 }
 function importar(file){
   if (!file) return;
+  if (fiscalDadosRemotosModoAtivo()) {
+    alert("Importação JSON local bloqueada: o cadastro Fiscal é controlado pelo Supabase. Use um fluxo de restauração remoto após sua homologação; nenhum dado foi alterado.");
+    return;
+  }
   if (!fiscalDadosRemotosExigirPronto()) { alert("Importacao bloqueada: primeiro confirme os dados remotos do Supabase."); return; }
   if (file.size > MAX_BACKUP_BYTES) {
     alert("O backup excede o limite de 10 MB e não foi importado.");
@@ -3820,7 +4221,7 @@ function obterSidecarV2(owner) {
 }
 
 async function exportarIntegrado() {
-  if (!fiscalDadosRemotosExigirPronto()) { alert("Backup integrado indisponivel: os saldos e conferencias remotos nao foram confirmados."); return; }
+  if (!fiscalApuracaoRemotaExigirPronto()) { alert("Backup integrado indisponível: " + fiscalApuracaoRemotaMensagem()); return; }
   const owner = ownerPaginaAtual();
   if (!owner) { alert("Entre com sua conta para exportar o backup integrado."); return; }
   try {
@@ -3830,7 +4231,7 @@ async function exportarIntegrado() {
       return;
     }
     const risco = registroRisco.state;
-    movimentosExport();
+    if (!fiscalDadosRemotosModoAtivo()) movimentosExport();
     validarBackup(state);
     const sidecar = obterSidecarRemoto(owner);
     const remoto = await sidecar.exportar();
@@ -3920,6 +4321,10 @@ function portasRestauracaoIntegrada(owner) {
 
 function importarIntegrado(file) {
   if (!file) return;
+  if (fiscalDadosRemotosModoAtivo()) {
+    alert("Restauração integrada bloqueada nesta etapa: o cadastro Fiscal oficial está no Supabase e o importador legado ainda não grava notas, negociações e créditos remotamente. Nenhum dado foi alterado.");
+    return;
+  }
   if (!fiscalDadosRemotosExigirPronto()) { alert("Restauracao integrada bloqueada: primeiro confirme os dados remotos do Supabase."); return; }
   if (file.size > 25 * 1024 * 1024) {
     alert("O backup integrado excede 25 MB e não foi importado.");
@@ -4954,6 +5359,40 @@ function preparoAtualizarDisponibilidadeV2(nota, adaptadoPreviamente) {
   }
 }
 
+async function fiscalReconciliarNotaEnviada(nota, owner) {
+  if (!fiscalDadosRemotosModoAtivo()) return { ok: true };
+  const geracao = fiscalGeracao;
+  if (!nota || !owner || owner !== fiscalOwnerAtual ||
+      typeof fiscalCarregarDadosRemotos !== "function") {
+    return { ok: false, error: "Contexto da nota enviada inválido." };
+  }
+  try {
+    await fiscalCarregarDadosRemotos(owner, geracao);
+    if (owner !== fiscalOwnerAtual || geracao !== fiscalGeracao ||
+        !fiscalDadosRemotosContextoValido()) {
+      return { ok: false, error: "A sessão mudou durante a reconciliação remota." };
+    }
+    if (fiscalNotasPendentesRemotas.some(function (item) {
+      return item.id === nota.id;
+    })) {
+      return { ok: false, error: "A nota enviada ainda não encontrou correspondência no cadastro remoto." };
+    }
+    reabrirCompetenciasAPartirDe(nota.data_pregao.slice(0, 7));
+    renderNotas();
+    renderConferencias();
+    renderEvolucao();
+    atualizarPainelApuracao();
+    return { ok: true };
+  } catch (erro) {
+    fiscalDadosRemotosStatus = "error";
+    fiscalDadosRemotosErro = erro && erro.message
+      ? erro.message
+      : "Falha ao reconciliar a nota enviada no Supabase.";
+    fiscalDadosRemotosRenderizarEstado();
+    return { ok: false, error: fiscalDadosRemotosErro };
+  }
+}
+
 async function preparoEnviarDayTradeSupabaseUI(botao, status, nota) {
   let controlesTravados = [];
   try {
@@ -5124,6 +5563,16 @@ async function preparoEnviarDayTradeSupabaseUI(botao, status, nota) {
       status.className = "ok";
       status.textContent = "Enviado com sucesso!";
       preparoCarregarNotasEnviadas();
+      void fiscalReconciliarNotaEnviada(nota, owner).then(function (reconciliacao) {
+        if (!reconciliacao.ok) {
+          status.className = "muted warn";
+          status.textContent = "A nota foi enviada, mas a reconciliação fiscal não foi concluída: " +
+            reconciliacao.error + ". A apuração permanece bloqueada até nova leitura.";
+        } else {
+          status.className = "ok";
+          status.textContent = "Enviado e reconciliado com o Supabase.";
+        }
+      });
 
       const statusV2 = document.getElementById("prepV2Status");
       if (statusV2) {
@@ -5275,6 +5724,16 @@ async function preparoEnviarSupabaseUI() {
       status.className = "ok";
       status.textContent = "Enviado com sucesso!";
       preparoCarregarNotasEnviadas();
+      void fiscalReconciliarNotaEnviada(nota, owner).then(function (reconciliacao) {
+        if (!reconciliacao.ok) {
+          status.className = "muted warn";
+          status.textContent = "A nota foi enviada, mas a reconciliação fiscal não foi concluída: " +
+            reconciliacao.error + ". A apuração permanece bloqueada até nova leitura.";
+        } else {
+          status.className = "ok";
+          status.textContent = "Enviado e reconciliado com o Supabase.";
+        }
+      });
 
       const statusV2 = document.getElementById("prepV2Status");
       if (statusV2) {
@@ -5795,6 +6254,36 @@ function fiscalDadosRemotosExigirPronto() {
   return fiscalDadosRemotosContextoValido() && fiscalDadosRemotosPendentes === 0;
 }
 
+function fiscalApuracaoRemotaMensagem() {
+  if (!fiscalDadosRemotosExigirPronto()) {
+    return fiscalDadosRemotosErro || "Aguardando leitura confirmada dos dados fiscais no Supabase.";
+  }
+  if (!fiscalDadosRemotosModoAtivo()) return "";
+  if (fiscalCreditosRemotosStatus !== "ready") {
+    return fiscalCreditosRemotosStatus === "error"
+      ? "Os créditos remotos não foram validados. " + (fiscalDadosRemotosErro || "")
+      : "Aguardando leitura dos créditos no Supabase.";
+  }
+  if (fiscalNotasPendentesRemotas.length) {
+    return fiscalNotasPendentesRemotas.length + " nota(s) local(is) sem correspondência no Supabase. Envie ou concilie essas notas antes de apurar.";
+  }
+  if (fiscalCreditosPendentesRemotas.length) {
+    return fiscalCreditosPendentesRemotas.length + " lote(s) local(is) sem correspondência no Supabase. Concilie os créditos antes de apurar.";
+  }
+  const creditoHomologadoSemMovimentosRemotos = state.lotes.some(function (lote) {
+    return lote && lote.status === "homologado" &&
+      Number(saldoBaseLote(lote)) > 0;
+  });
+  if (creditoHomologadoSemMovimentosRemotos) {
+    return "Há crédito homologado com saldo positivo, mas a utilização/estorno ainda não está integrada ao ledger remoto. A apuração fica bloqueada para evitar divergência do saldo fiscal.";
+  }
+  return "";
+}
+
+function fiscalApuracaoRemotaExigirPronto() {
+  return fiscalApuracaoRemotaMensagem() === "";
+}
+
 async function fiscalSalvarConferenciaRemota(mes, valores) {
   if (!fiscalDadosRemotosContextoValido()) return { ok: false, error: "Dados remotos ainda nao estao prontos." };
   const owner = fiscalOwnerAtual;
@@ -5850,7 +6339,10 @@ function fiscalAplicarMudancaAuth() {
   fiscalGeracao++;
   fiscalDadosRemotosPendentes = 0;
   fiscalOwnerAtual = novoOwner;
-  state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
+  fiscalNotasPendentesRemotas = [];
+  fiscalCreditosPendentesRemotas = [];
+  fiscalCreditosRemotosStatus = novoOwner && fiscalDadosRemotosModoAtivo() ? "loading" : "sem_sessao";
+  state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, abertura_comum: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
   dadosLocaisInvalidos = false;
   limparPendenciaPersistencia();
   preparoLimparResultado(true);

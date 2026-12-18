@@ -2537,6 +2537,242 @@
     if(!contextoAutenticacaoValido(usuario.id,geracao))return respostaErroPonte("AUTH_CONTEXT_CHANGED","Registro pode ter sido concluido, mas a sessao mudou; reconcilie antes de repetir.",503);
     return {data:{document_id:documentId,import_id:importId,storage_path:storagePath,sha256:hash,byte_size:args.file.size,registration:resposta.data},error:null};
   }
+  const FISCAL_CREDITO_LOTE_COLUNAS = [
+    "id", "owner_id", "client_id", "kind", "modality", "asset_category", "market",
+    "origin_year", "origin_month", "original_amount", "source_kind",
+    "source_reference", "source_document_id", "status", "requires_analysis",
+    "divergence", "notes", "evidence_reference", "created_at", "updated_at"
+  ].join(",");
+  const FISCAL_CREDITO_MOVIMENTO_COLUNAS = [
+    "id", "owner_id", "credit_id", "kind", "delta", "occurred_on",
+    "competence_month", "reason", "document_id", "reverses_movement_id",
+    "created_by", "created_at"
+  ].join(",");
+  const FISCAL_CREDITO_SALDO_COLUNAS = [
+    "credit_id", "owner_id", "kind", "modality", "asset_category", "market",
+    "origin_year", "origin_month", "original_amount", "balance",
+    "movement_count", "has_original_entry", "status", "requires_analysis", "divergence"
+  ].join(",");
+
+  function fiscalAuthCreditoCentavos(valor, permitirZero) {
+    return Number.isSafeInteger(valor) && (permitirZero ? valor >= 0 : valor > 0);
+  }
+
+  function fiscalAuthCreditoDecimal(centavos) {
+    return Math.floor(centavos / 100).toString() + "." +
+      String(centavos % 100).padStart(2, "0");
+  }
+
+  function fiscalAuthCreditoCarregar(opcoes) {
+    return fiscalAuthCreditoCarregarInterno(opcoes);
+  }
+
+  async function fiscalAuthCreditoCarregarInterno(opcoes) {
+    const ctx = fiscalAuthRiscoContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    let respostas;
+    try {
+      respostas = await Promise.all([
+        ctx.clienteFiscal.from("credit_lots")
+          .select(FISCAL_CREDITO_LOTE_COLUNAS)
+          .eq("owner_id", ctx.usuario.id)
+          .order("created_at", { ascending: true })
+          .limit(5000),
+        ctx.clienteFiscal.from("credit_movements")
+          .select(FISCAL_CREDITO_MOVIMENTO_COLUNAS)
+          .eq("owner_id", ctx.usuario.id)
+          .order("created_at", { ascending: true })
+          .limit(10000),
+        ctx.clienteFiscal.from("credit_balances")
+          .select(FISCAL_CREDITO_SALDO_COLUNAS)
+          .eq("owner_id", ctx.usuario.id)
+          .limit(5000)
+      ]);
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessão alterada durante a leitura dos créditos.", 503);
+      }
+      return respostaErroPonte("CREDIT_READ_FAILED", "Falha ao ler lotes, movimentos e saldos de crédito no Supabase.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessão alterada durante a leitura dos créditos.", 503);
+    }
+    for (let i = 0; i < respostas.length; i++) {
+      if (respostas[i] && respostas[i].error) return respostas[i];
+      if (!respostas[i] || !Array.isArray(respostas[i].data)) {
+        return respostaErroPonte("CREDIT_READ_INDETERMINATE", "Resposta incompleta ao ler créditos no Supabase.", 503);
+      }
+    }
+    const lotes = respostas[0].data;
+    const movimentos = respostas[1].data;
+    const saldos = respostas[2].data;
+    if (lotes.length >= 5000 || movimentos.length >= 10000 || saldos.length >= 5000) {
+      return respostaErroPonte("CREDIT_READ_LIMIT", "Leitura de créditos atingiu o limite seguro; nenhum cálculo parcial foi liberado.", 503);
+    }
+    const ids = new Set();
+    for (const row of lotes) {
+      if (!ehObjetoSimples(row) || row.owner_id !== ctx.usuario.id ||
+          typeof row.id !== "string" || !UUID_RE.test(row.id) || ids.has(row.id)) {
+        return respostaErroPonte("CREDIT_READ_INVALID", "Lote remoto inválido, duplicado ou de outro proprietário.", 502);
+      }
+      ids.add(row.id);
+    }
+    for (const row of movimentos) {
+      if (!ehObjetoSimples(row) || row.owner_id !== ctx.usuario.id ||
+          typeof row.id !== "string" || !UUID_RE.test(row.id) ||
+          typeof row.credit_id !== "string" || !ids.has(row.credit_id)) {
+        return respostaErroPonte("CREDIT_READ_INVALID", "Movimento remoto inválido ou sem lote do proprietário.", 502);
+      }
+    }
+    for (const row of saldos) {
+      if (!ehObjetoSimples(row) || row.owner_id !== ctx.usuario.id ||
+          typeof row.credit_id !== "string" || !ids.has(row.credit_id)) {
+        return respostaErroPonte("CREDIT_READ_INVALID", "Saldo remoto inválido ou sem lote do proprietário.", 502);
+      }
+    }
+    return {
+      data: { owner: ctx.usuario.id, lots: lotes, movements: movimentos, balances: saldos },
+      error: null
+    };
+  }
+
+  async function fiscalAuthCreditoCriarLote(args, opcoes) {
+    const ctx = fiscalAuthRiscoContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    const chaves = [
+      "alreadyCompensatedCents", "assetCategory", "clientId", "kind", "market",
+      "modality", "occurredOn", "originMonth", "originYear", "originalAmountCents",
+      "reason", "sourceKind", "sourceReference"
+    ].sort().join("|");
+    if (!ehObjetoSimples(args) || Object.keys(args).sort().join("|") !== chaves ||
+        typeof args.clientId !== "string" || !UUID_RE.test(args.clientId) ||
+        ["prejuizo", "irrf"].indexOf(args.kind) < 0 ||
+        ["comum", "day_trade"].indexOf(args.modality) < 0 ||
+        !["acao", "bdr", "etf", "fii", "futuro_dolar", "futuro_indice", "opcao", "outro"].includes(args.assetCategory) ||
+        !["a_vista", "fracionario", "futuro", "opcoes", "outro", "termo"].includes(args.market) ||
+        !fiscalAuthCreditoCentavos(args.originalAmountCents, false) ||
+        !fiscalAuthCreditoCentavos(args.alreadyCompensatedCents, true) ||
+        args.alreadyCompensatedCents > args.originalAmountCents ||
+        (args.originYear !== null && (!Number.isSafeInteger(args.originYear) || args.originYear < 1990 || args.originYear > 2100)) ||
+        (args.originMonth !== null && (!Number.isSafeInteger(args.originMonth) || args.originMonth < 1 || args.originMonth > 12)) ||
+        (args.originMonth !== null && args.originYear === null) ||
+        typeof args.sourceReference !== "string" || !args.sourceReference.trim() || args.sourceReference.length > 1000 ||
+        args.sourceKind !== "relato_operador" ||
+        typeof args.reason !== "string" || !args.reason.trim() || args.reason.length > 1000 ||
+        typeof args.occurredOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(args.occurredOn) ||
+        Number.isNaN(Date.parse(args.occurredOn + "T00:00:00Z")) ||
+        new Date(args.occurredOn + "T00:00:00Z").toISOString().slice(0, 10) !== args.occurredOn) {
+      return respostaErroPonte("22023", "Dados do lote de crédito inválidos.", 400);
+    }
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal.rpc("create_credit_lot_v1", {
+        p_client_id: args.clientId,
+        p_kind: args.kind,
+        p_modality: args.modality,
+        p_asset_category: args.assetCategory,
+        p_market: args.market,
+        p_origin_year: args.originYear,
+        p_origin_month: args.originMonth,
+        p_original_amount: fiscalAuthCreditoDecimal(args.originalAmountCents),
+        p_initial_compensated: fiscalAuthCreditoDecimal(args.alreadyCompensatedCents),
+        p_source_kind: args.sourceKind,
+        p_source_reference: args.sourceReference.trim(),
+        p_reason: args.reason.trim(),
+        p_occurred_on: args.occurredOn
+      });
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "A sessão mudou durante a criação do crédito.", 503);
+      }
+      return respostaErroPonte("CREDIT_CREATE_INDETERMINATE", "O Supabase não confirmou a criação. Recarregue e reconcilie o lote antes de tentar novamente.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "A sessão mudou durante a criação do crédito; reconcilie antes de repetir.", 503);
+    }
+    if (resposta && resposta.error) return resposta;
+    const row = resposta && resposta.data;
+    if (!ehObjetoSimples(row) || !UUID_RE.test(row.credit_id || "") ||
+        row.owner_id !== ctx.usuario.id || row.client_id !== args.clientId ||
+        typeof row.idempotent !== "boolean") {
+      return respostaErroPonte("CREDIT_CREATE_UNCONFIRMED", "A RPC não confirmou um único lote do proprietário autenticado.", 503);
+    }
+    return { data: row, error: null };
+  }
+
+  async function fiscalAuthCreditoAtualizarLote(args, opcoes) {
+    const ctx = fiscalAuthRiscoContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    const permitidas = ["divergence", "evidence_reference", "notes", "requires_analysis", "status"];
+    if (!ehObjetoSimples(args) ||
+        Object.keys(args).sort().join("|") !== "expectedUpdatedAt|id|patch" ||
+        typeof args.id !== "string" || !UUID_RE.test(args.id) ||
+        typeof args.expectedUpdatedAt !== "string" || !fiscalAuthDadosTimestamp(args.expectedUpdatedAt) ||
+        !ehObjetoSimples(args.patch) || Object.keys(args.patch).length === 0 ||
+        Object.keys(args.patch).some(function (k) { return permitidas.indexOf(k) < 0; })) {
+      return respostaErroPonte("22023", "Argumentos de atualização do lote inválidos.", 400);
+    }
+    const patch = Object.assign({}, args.patch);
+    if (Object.prototype.hasOwnProperty.call(patch, "status") &&
+        ["pendente_conciliacao", "homologado", "rejeitado"].indexOf(patch.status) < 0) {
+      return respostaErroPonte("22023", "Status do lote inválido.", 400);
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, "requires_analysis") &&
+        typeof patch.requires_analysis !== "boolean") {
+      return respostaErroPonte("22023", "requires_analysis inválido.", 400);
+    }
+    const campoInvalido = ["evidence_reference", "divergence", "notes"].find(function (campo) {
+      return Object.prototype.hasOwnProperty.call(patch, campo) &&
+        patch[campo] !== null &&
+        (typeof patch[campo] !== "string" || patch[campo].length > (campo === "notes" ? 20000 : 1000));
+    });
+    if (campoInvalido) {
+      return respostaErroPonte("22023", "Campo " + campoInvalido + " inválido.", 400);
+    }
+    if (patch.status === "homologado" &&
+        (patch.requires_analysis !== false ||
+         typeof patch.evidence_reference !== "string" ||
+         !patch.evidence_reference.trim())) {
+      return respostaErroPonte("22023", "Homologação exige análise concluída e evidência independente.", 400);
+    }
+    if (patch.status === "rejeitado" && patch.requires_analysis !== false) {
+      return respostaErroPonte("22023", "Rejeição exige análise concluída.", 400);
+    }
+
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal.from("credit_lots").update(patch)
+        .eq("id", args.id)
+        .eq("owner_id", ctx.usuario.id)
+        .eq("updated_at", args.expectedUpdatedAt)
+        .select(FISCAL_CREDITO_LOTE_COLUNAS)
+        .maybeSingle();
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "A sessão mudou durante a atualização do crédito.", 503);
+      }
+      return respostaErroPonte("CREDIT_UPDATE_INDETERMINATE", "A atualização do crédito não foi confirmada; recarregue antes de repetir.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "A sessão mudou durante a atualização do crédito.", 503);
+    }
+    if (resposta && resposta.error) return resposta;
+    if (!resposta || !resposta.data) {
+      return respostaErroPonte("CREDIT_LOT_CONFLICT", "O lote mudou em outra sessão ou não pertence ao usuário autenticado.", 409);
+    }
+    if (resposta.data.id !== args.id || resposta.data.owner_id !== ctx.usuario.id ||
+        typeof resposta.data.updated_at !== "string" ||
+        !fiscalAuthDadosTimestamp(resposta.data.updated_at)) {
+      return respostaErroPonte("CREDIT_UPDATE_INVALID", "Resposta de atualização do crédito inválida.", 502);
+    }
+    for (const key of Object.keys(patch)) {
+      if (resposta.data[key] !== patch[key]) {
+        return respostaErroPonte("CREDIT_UPDATE_INVALID", "O banco não confirmou o campo " + key + ".", 502);
+      }
+    }
+    return { data: resposta.data, error: null };
+  }
+
   window.FiscalAuth = Object.freeze({
     isReady: fiscalAuthIsReady,
     isAuthenticated: fiscalAuthIsAuthenticated,
@@ -2582,6 +2818,12 @@
   window.FiscalAuthNotas = Object.freeze({
     listarNotasCompletas: fiscalAuthNotasListarNotasCompletas,
     listarTradesCompletos: fiscalAuthNotasListarTradesCompletos
+  });
+
+  window.FiscalAuthCredito = Object.freeze({
+    carregar: fiscalAuthCreditoCarregar,
+    criarLote: fiscalAuthCreditoCriarLote,
+    atualizarLote: fiscalAuthCreditoAtualizarLote
   });
 
   document.addEventListener("DOMContentLoaded", init);

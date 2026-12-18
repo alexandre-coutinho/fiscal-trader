@@ -10,6 +10,7 @@ const webcrypto = require("node:crypto").webcrypto;
 const RAIZ = path.resolve(__dirname, "..");
 const SITE = path.join(RAIZ, "site-fiscal");
 const Notas = require(path.join(SITE, "fiscal-notas-remotas.js"));
+const Creditos = require(path.join(SITE, "fiscal-creditos-remotos.js"));
 const Dados = require(path.join(SITE, "fiscal-dados-remotos.js"));
 const AUTH_SOURCE = fs.readFileSync(path.join(SITE, "auth.js"), "utf8");
 
@@ -1037,7 +1038,8 @@ function harnessHook(opcoes) {
       setItem(k, v) { this.store.set(k, String(v)); },
       removeItem(k) { this.store.delete(k); }
     },
-    FiscalNotasRemotas: Notas
+    FiscalNotasRemotas: Notas,
+    FiscalCreditosRemotos: Creditos
   };
   contexto.window = contexto;
   contexto.globalThis = contexto;
@@ -1047,6 +1049,11 @@ function harnessHook(opcoes) {
     isAuthenticated: function () { return true; }
   };
   if (cfg.FiscalAuthNotas !== undefined) contexto.FiscalAuthNotas = cfg.FiscalAuthNotas;
+  contexto.FiscalAuthCredito = cfg.FiscalAuthCredito || {
+    carregar: async function () {
+      return { data: { owner: OWNER, lots: [], movements: [], balances: [] }, error: null };
+    }
+  };
   vm.createContext(contexto);
   // Modulo externo registra o hook antes do script inline (como no browser).
   vm.runInContext(HOOK_SOURCE, contexto, { filename: "fiscal-dados-remotos.js" });
@@ -1061,6 +1068,9 @@ function harnessHook(opcoes) {
     let fiscalDadosRemotosOwner = null;
     let fiscalDadosRemotosGeracao = 0;
     let fiscalDadosRemotosPendentes = 0;
+    let fiscalNotasPendentesRemotas = [];
+    let fiscalCreditosPendentesRemotas = [];
+    let fiscalCreditosRemotosStatus = "sem_sessao";
     let renders = { notas: 0, audit: 0, estado: 0 };
     let saves = 0;
     function save(){ saves += 1; return true; }
@@ -1088,6 +1098,8 @@ function harnessHook(opcoes) {
     };
     window.__inlineEstado = function(){ return { state: state, status: fiscalDadosRemotosStatus,
       erro: fiscalDadosRemotosErro, pendentes: fiscalDadosRemotosPendentes, saves: saves,
+      notasPendentes: fiscalNotasPendentesRemotas, creditosPendentes: fiscalCreditosPendentesRemotas,
+      statusCreditos: fiscalCreditosRemotosStatus,
       renders: renders, owner: fiscalOwnerAtual, geracao: fiscalGeracao }; };
     window.__inlineSetNotas = function(notas){ state.notas = notas; };
   `;
@@ -1157,7 +1169,7 @@ function apiNotasRemotas(opcoes) {
   };
 }
 
-test("hook carrega notas apos saldos, preserva locais, mescla exclusivas e e idempotente", async () => {
+test("hook usa notas remotas como fonte oficial, concilia exclusivas e e idempotente", async () => {
   const local = {
     id: "nota-local-1",
     modo: "day_trade_futuros",
@@ -1180,18 +1192,83 @@ test("hook carrega notas apos saldos, preserva locais, mescla exclusivas e e ide
   const e = h.estado();
   assert.equal(e.status, "ready");
   assert.equal(e.pendentes, 0);
+  assert.equal(e.statusCreditos, "ready");
   assert.equal(e.state.notas.length, 2);
-  assert.equal(e.state.notas[0].id, "nota-local-1");
+  assert.equal(e.state.notas[0].id, ID_V1);
   assert.equal(e.state.notas[1].id, ID_V2);
-  assert.equal(e.saves >= 2, true);
+  assert.equal(e.notasPendentes.length, 0);
+  assert.equal(e.saves, 1);
   assert.equal(e.renders.notas >= 1, true);
 
-  // Reexecucao idempotente: as duas notas ja estao locais.
+  // Reexecucao idempotente: as duas notas remotas continuam oficiais.
   await h.contexto.__inlineCarregar(OWNER, 1);
   await new Promise((r) => setTimeout(r, 0));
   const e2 = h.estado();
   assert.equal(e2.state.notas.length, 2);
   assert.equal(e2.status, "ready");
+});
+
+test("hook: nota local sem par remoto fica como pendência e não substitui o cadastro oficial", async () => {
+  const local = {
+    id: "nota-local-rascunho",
+    modo: "day_trade_futuros",
+    nr_nota: "RASCUNHO-LOCAL",
+    data_pregao: "2026-12-18",
+    corretora: "Clear",
+    total_liquido: 12500,
+    total_conferencia: 12500,
+    linhas: [{ id: "linha-rascunho" }]
+  };
+  const h = harnessHook({
+    FiscalAuthNotas: apiNotasRemotas({
+      notas: [notaV1Row()],
+      trades: [tradeV1()]
+    }),
+    notasLocais: [local]
+  });
+  await h.disparar();
+  await h.contexto.__inlineCarregar(OWNER, 1);
+  await new Promise((r) => setTimeout(r, 0));
+  const e = h.estado();
+  assert.equal(e.status, "ready");
+  assert.equal(e.state.notas.length, 2);
+  assert.equal(e.state.notas[0].id, ID_V1);
+  assert.equal(e.state.notas[1].id, "nota-local-rascunho");
+  assert.equal(e.notasPendentes.length, 1);
+  assert.equal(e.notasPendentes[0].id, "nota-local-rascunho");
+});
+
+test("hook: falha ao carregar créditos bloqueia o conjunto sem liberar notas locais/remotas parciais", async () => {
+  const local = {
+    id: "nota-local-1",
+    modo: "acoes_a_vista",
+    nr_nota: "123.456",
+    data_pregao: "2026-12-15",
+    corretora: "XP",
+    total_liquido: 19800,
+    linhas: [{ id: "linha-local-1" }]
+  };
+  const h = harnessHook({
+    FiscalAuthNotas: apiNotasRemotas({
+      notas: [notaV1Row()],
+      trades: [tradeV1()]
+    }),
+    FiscalAuthCredito: {
+      carregar: async function () {
+        return { data: null, error: { message: "credit offline" } };
+      }
+    },
+    notasLocais: [local]
+  });
+  await h.disparar();
+  await h.contexto.__inlineCarregar(OWNER, 1);
+  await new Promise((r) => setTimeout(r, 0));
+  const e = h.estado();
+  assert.equal(e.status, "error");
+  assert.equal(e.statusCreditos, "error");
+  assert.match(e.erro, /credit offline/);
+  assert.equal(e.state.notas.length, 1);
+  assert.equal(e.state.notas[0].id, "nota-local-1");
 });
 
 test("hook: falha de rede em notas bloqueia apuracao sem apagar notas locais nem gravar estado vazio", async () => {

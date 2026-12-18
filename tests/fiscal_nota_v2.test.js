@@ -1138,7 +1138,7 @@ test("localStorage preserva saldos e conferencias locais sem auto-delete em modo
     save();
   `);
   const persistido = JSON.parse(valorContexto(local.contexto, 'localStorage.getItem("fiscal-robosinais-v1:owner-teste")'));
-  assert.equal(persistido.notas[0].id, "nota-atualizada");
+  assert.equal(persistido.notas[0].id, "nota-local");
   assert.deepEqual(persistido.abertura, { id: "local-dt", valor: 3158937, status: "homologado", observacao: "original" });
   assert.deepEqual(persistido.abertura_comum, { id: "local-comum", valor: 70646, status: "homologado" });
   assert.deepEqual(persistido.conferencias, { "2026-01": { status: "sem_operacoes", who: "Alexandre" } });
