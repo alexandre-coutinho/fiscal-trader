@@ -567,6 +567,13 @@ footer a{color:var(--accent)}
   um arquivo aparentemente válido. Importações integradas exigem estratégia
   explícita (substituir ou merge) e nunca apagam o sidecar atual por ausência
   em um backup antigo.</p>
+  <p style="display:flex;gap:10px;flex-wrap:wrap">
+    <button id="btnExportLegado">Exportar arquivo legado (Fiscal + Risco)</button>
+  </p>
+  <p class="muted">Arquivo histórico somente para preservação e conferência das chaves globais
+  <code>fiscal-robosinais-v1</code> e <code>fiscal-risco-v1</code>. A exportação é somente leitura:
+  não grava, não remove e não importa dados no aplicativo.</p>
+  <p class="muted" id="statusExportLegado" role="status" aria-live="polite"></p>
   </details>
 </section>
 
@@ -681,6 +688,7 @@ footer a{color:var(--accent)}
 <script src="fiscal-remoto.js"></script>
 <script src="fiscal-reconciliacao.js"></script>
 <script src="fiscal-backup-integrado.js"></script>
+<script src="fiscal-backup-legado.js"></script>
 <script src="fiscal-backup-completo-v2.js"></script>
 <script src="fiscal-dry-run.js"></script>
 <script>
@@ -4231,6 +4239,44 @@ function obterSidecarV2(owner) {
   return sidecarV2Pagina;
 }
 
+async function exportarArquivoLegado() {
+  const botao = document.getElementById("btnExportLegado");
+  const status = document.getElementById("statusExportLegado");
+  if (!window.FiscalBackupLegado || typeof window.FiscalBackupLegado.exportarLocalStorage !== "function") {
+    if (status) status.textContent = "Exportação legada indisponível: módulo não carregado.";
+    return;
+  }
+  if (botao) botao.disabled = true;
+  if (status) status.textContent = "Lendo as duas chaves globais em modo somente leitura e verificando os hashes...";
+  try {
+    const arquivo = await window.FiscalBackupLegado.exportarLocalStorage(window.localStorage, {
+      exportedAt: new Date().toISOString(),
+      origin: window.location.origin
+    });
+    const validacao = await window.FiscalBackupLegado.validarArquivo(arquivo);
+    const json = JSON.stringify(arquivo, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "fiscal-trader-arquivo-legado-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    const f = validacao.counts.fiscal;
+    const r = validacao.counts.risco;
+    if (status) status.textContent = "Arquivo legado validado e exportado. Fiscal: " + f.notas +
+      " nota(s), " + f.linhas + " linha(s), " + f.lotes + " lote(s), " + f.conferencias_mensais +
+      " conferência(s) mensal(is). Risco: " + r.posicoes + " posição(ões), " + r.movimentos +
+      " movimento(s). Nenhum dado local foi alterado.";
+  } catch (erro) {
+    if (status) status.textContent = "Arquivo legado não exportado: " +
+      (erro && erro.message ? erro.message : "erro desconhecido") +
+      ". Nenhuma chave local foi alterada.";
+  } finally {
+    if (botao) botao.disabled = false;
+  }
+}
+
 async function exportarIntegrado() {
   if (!fiscalApuracaoRemotaExigirPronto()) { alert("Backup integrado indisponível: " + fiscalApuracaoRemotaMensagem()); return; }
   const owner = ownerPaginaAtual();
@@ -6425,6 +6471,8 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnExportCsv").onclick = exportarCsv;
   document.getElementById("btnImport").onclick = () => document.getElementById("fileImport").click();
   document.getElementById("fileImport").onchange = e => { if (e.target.files[0]) importar(e.target.files[0]); e.target.value = ""; };
+  const btnExportLegado = document.getElementById("btnExportLegado");
+  if (btnExportLegado) btnExportLegado.onclick = exportarArquivoLegado;
   const btnExportIntegrado = document.getElementById("btnExportIntegrado");
   if (btnExportIntegrado) btnExportIntegrado.onclick = exportarIntegrado;
   const btnImportIntegrado = document.getElementById("btnImportIntegrado");
