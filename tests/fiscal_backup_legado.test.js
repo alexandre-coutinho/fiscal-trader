@@ -197,6 +197,96 @@ test("recusa campos desconhecidos e preserva propriedades JSON especiais", async
   assert.equal((await BackupLegado.validarArquivo(arquivado)).ok, true);
 });
 
+test("exporta somente a chave Fiscal vinculada ao owner autenticado e preserva o texto bruto", async () => {
+  const owner = "11111111-2222-4333-8444-555555555555";
+  const outraConta = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  const key = FISCAL_KEY + ":" + owner;
+  const rawConta = JSON.stringify(fiscalLegado(), null, 2);
+  const values = new Map([
+    [key, rawConta],
+    [FISCAL_KEY, JSON.stringify(fiscalLegado())],
+    [FISCAL_KEY + ":" + outraConta, JSON.stringify({ schema: "nao-deve-ser-lido" })],
+    [RISCO_KEY, JSON.stringify(riscoLegado())]
+  ]);
+  const calls = { reads: [], writes: 0, removals: 0, clears: 0 };
+  const storage = {
+    getItem(k) { calls.reads.push(k); return values.has(k) ? values.get(k) : null; },
+    setItem() { calls.writes += 1; },
+    removeItem() { calls.removals += 1; },
+    clear() { calls.clears += 1; }
+  };
+  const arquivo = await BackupLegado.exportarChaveFiscalConta(storage, owner, {
+    exportedAt: "2026-12-19T10:00:00.000Z",
+    origin: "https://alexandre-coutinho.github.io"
+  });
+  const validacao = await BackupLegado.validarArquivoConta(arquivo);
+  assert.equal(arquivo.schema, "fiscal-trader-owner-legacy-archive-v1");
+  assert.equal(arquivo.archive_type, "owner_scoped_legacy_local_storage_preservation");
+  assert.deepEqual(calls.reads, [key]);
+  assert.equal(arquivo.source.owner_id, owner);
+  assert.equal(arquivo.entry.owner_id, owner);
+  assert.equal(arquivo.entry.key, key);
+  assert.equal(arquivo.entry.raw, rawConta);
+  assert.deepEqual(validacao.counts, {
+    notas: 4,
+    linhas: 41,
+    lotes: 1,
+    aberturas: 1,
+    conferencias_mensais: 2,
+    conferencias_pendentes: 1,
+    conferencias_reabertas: 1
+  });
+  assert.equal(calls.writes, 0);
+  assert.equal(calls.removals, 0);
+  assert.equal(calls.clears, 0);
+});
+
+test("exportacao da chave vinculada falha fechada para owner invalido ou chave ausente", async () => {
+  const owner = "11111111-2222-4333-8444-555555555555";
+  await assert.rejects(
+    BackupLegado.exportarChaveFiscalConta(storageFake(null, null), "owner-invalido"),
+    (erro) => erro.codigo === "OWNER_INVALIDO"
+  );
+  await assert.rejects(
+    BackupLegado.exportarChaveFiscalConta(storageFake(null, null), owner),
+    (erro) => erro.codigo === "CHAVE_AUSENTE" &&
+      erro.campo === FISCAL_KEY + ":" + owner
+  );
+});
+
+test("validador do arquivo vinculado detecta adulteracao de dados, conta e integridade", async () => {
+  const owner = "11111111-2222-4333-8444-555555555555";
+  const rawFiscal = JSON.stringify(fiscalLegado());
+  const arquivo = await BackupLegado.montarArquivoConta({ ownerId: owner, rawFiscal });
+  const brutoAlterado = structuredClone(arquivo);
+  brutoAlterado.entry.raw += " ";
+  await assert.rejects(BackupLegado.validarArquivoConta(brutoAlterado),
+    (erro) => erro.codigo === "HASH_DIVERGENTE");
+  const contaAlterada = structuredClone(arquivo);
+  contaAlterada.entry.owner_id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  await assert.rejects(BackupLegado.validarArquivoConta(contaAlterada),
+    (erro) => erro.codigo === "ENTRADA_INVALIDA");
+  const integridadeAlterada = structuredClone(arquivo);
+  integridadeAlterada.integrity.sha256 = "0".repeat(64);
+  await assert.rejects(BackupLegado.validarArquivoConta(integridadeAlterada),
+    (erro) => erro.codigo === "HASH_DIVERGENTE");
+});
+
+test("arquivo fiscal vinculado permanece somente para preservacao e nao e importavel", async () => {
+  const owner = "11111111-2222-4333-8444-555555555555";
+  const arquivo = await BackupLegado.montarArquivoConta({
+    ownerId: owner,
+    rawFiscal: JSON.stringify(fiscalLegado())
+  });
+  assert.equal(BackupIntegrado.classificarBackup(arquivo), "desconhecido");
+  assert.equal(typeof BackupLegado.importar, "undefined");
+  assert.equal(typeof BackupLegado.restaurar, "undefined");
+  assert.equal(typeof BackupLegado.aplicar, "undefined");
+  const html = fs.readFileSync(require.resolve("../site-fiscal/index.html"), "utf8");
+  assert.match(html, /id="btnExportContaLegado"/);
+  assert.match(html, /onclick = exportarFiscalContaLegado/);
+});
+
 test("modulo nao disponibiliza API de importacao, restauracao ou exclusao", () => {
   assert.equal(typeof BackupLegado.importar, "undefined");
   assert.equal(typeof BackupLegado.restaurar, "undefined");

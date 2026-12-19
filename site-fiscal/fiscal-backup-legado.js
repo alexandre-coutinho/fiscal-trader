@@ -238,6 +238,140 @@
     });
   }
 
+  const SCHEMA_CONTA = "fiscal-trader-owner-legacy-archive-v1";
+
+  function chaveFiscalConta(ownerId) {
+    if (typeof ownerId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ownerId)) {
+      throw falha("OWNER_INVALIDO", "owner_id", "identificador da conta invalido");
+    }
+    return CHAVES.fiscal + ":" + ownerId;
+  }
+
+  function montarNucleoConta(arquivo) {
+    return {
+      schema: arquivo.schema,
+      schema_version: arquivo.schema_version,
+      archive_type: arquivo.archive_type,
+      exported_at: arquivo.exported_at,
+      source: arquivo.source,
+      entry: arquivo.entry
+    };
+  }
+
+  async function montarArquivoConta(entrada) {
+    entrada = entrada || {};
+    const key = chaveFiscalConta(entrada.ownerId);
+    if (typeof entrada.rawFiscal !== "string" || entrada.rawFiscal.length === 0) {
+      throw falha("CHAVE_AUSENTE", key, "chave Fiscal da conta conectada nao encontrada");
+    }
+    const fiscal = analisarFiscal(entrada.rawFiscal);
+    const exportedAt = entrada.exportedAt || new Date().toISOString();
+    if (typeof exportedAt !== "string" || Number.isNaN(Date.parse(exportedAt))) {
+      throw falha("DATA_INVALIDA", "exported_at", "data ISO invalida");
+    }
+    const origin = entrada.origin === undefined ? "desconhecida" : entrada.origin;
+    if (typeof origin !== "string" || origin.length < 1 || origin.length > 255) {
+      throw falha("ORIGEM_INVALIDA", "source.origin", "origem invalida");
+    }
+    const arquivo = {
+      schema: SCHEMA_CONTA,
+      schema_version: 1,
+      archive_type: "owner_scoped_legacy_local_storage_preservation",
+      exported_at: exportedAt,
+      source: {
+        storage: "localStorage",
+        mode: "read_only_archive",
+        origin: origin,
+        owner_id: entrada.ownerId
+      },
+      entry: {
+        key: key,
+        owner_id: entrada.ownerId,
+        raw: entrada.rawFiscal,
+        raw_sha256: await sha256Texto(entrada.rawFiscal),
+        counts: fiscal.contagens
+      }
+    };
+    arquivo.integrity = {
+      algorithm: "SHA-256",
+      sha256: await sha256Texto(JSON.stringify(montarNucleoConta(arquivo)))
+    };
+    if (bytesUtf8(JSON.stringify(arquivo)).length > MAX_BYTES) {
+      throw falha("ARQUIVO_MUITO_GRANDE", "archive", "arquivo excede 25 MB");
+    }
+    await validarArquivoConta(arquivo);
+    return arquivo;
+  }
+
+  async function exportarChaveFiscalConta(storage, ownerId, opcoes) {
+    if (!storage || typeof storage.getItem !== "function") {
+      throw falha("STORAGE_INVALIDO", "localStorage", "interface de leitura indisponivel");
+    }
+    const key = chaveFiscalConta(ownerId);
+    let rawFiscal;
+    try { rawFiscal = storage.getItem(key); }
+    catch (_) { throw falha("LEITURA_FALHOU", key, "nao foi possivel ler a chave Fiscal da conta"); }
+    opcoes = opcoes || {};
+    return montarArquivoConta({
+      ownerId: ownerId,
+      rawFiscal: rawFiscal,
+      exportedAt: opcoes.exportedAt,
+      origin: opcoes.origin
+    });
+  }
+
+  async function validarArquivoConta(arquivo) {
+    exigirChavesExatas(arquivo, [
+      "schema", "schema_version", "archive_type", "exported_at", "source", "entry", "integrity"
+    ], "archive");
+    if (arquivo.schema !== SCHEMA_CONTA || arquivo.schema_version !== 1 ||
+        arquivo.archive_type !== "owner_scoped_legacy_local_storage_preservation") {
+      throw falha("SCHEMA_INVALIDO", "archive", "tipo ou versao do arquivo da conta nao suportado");
+    }
+    if (typeof arquivo.exported_at !== "string" || Number.isNaN(Date.parse(arquivo.exported_at))) {
+      throw falha("DATA_INVALIDA", "archive.exported_at", "data ISO invalida");
+    }
+    exigirChavesExatas(arquivo.source, ["storage", "mode", "origin", "owner_id"], "archive.source");
+    if (arquivo.source.storage !== "localStorage" || arquivo.source.mode !== "read_only_archive" ||
+        typeof arquivo.source.origin !== "string" || arquivo.source.origin.length < 1 ||
+        arquivo.source.origin.length > 255) {
+      throw falha("ORIGEM_INVALIDA", "archive.source", "origem ou modo de arquivo invalido");
+    }
+    const expectedKey = chaveFiscalConta(arquivo.source.owner_id);
+    exigirChavesExatas(arquivo.entry, ["key", "owner_id", "raw", "raw_sha256", "counts"], "archive.entry");
+    if (arquivo.entry.key !== expectedKey || arquivo.entry.owner_id !== arquivo.source.owner_id ||
+        typeof arquivo.entry.raw !== "string" || arquivo.entry.raw.length === 0 ||
+        typeof arquivo.entry.raw_sha256 !== "string" || !HASH_RE.test(arquivo.entry.raw_sha256)) {
+      throw falha("ENTRADA_INVALIDA", "archive.entry", "chave, conta, texto bruto ou SHA-256 invalido");
+    }
+    const digest = await sha256Texto(arquivo.entry.raw);
+    if (digest !== arquivo.entry.raw_sha256) {
+      throw falha("HASH_DIVERGENTE", "archive.entry", "SHA-256 do conteudo bruto diverge");
+    }
+    const analisado = analisarFiscal(arquivo.entry.raw);
+    if (!compararCanonico(arquivo.entry.counts, analisado.contagens)) {
+      throw falha("CONTAGENS_DIVERGENTES", "archive.entry", "contagens nao correspondem ao conteudo bruto");
+    }
+    exigirChavesExatas(arquivo.integrity, ["algorithm", "sha256"], "archive.integrity");
+    if (arquivo.integrity.algorithm !== "SHA-256" ||
+        typeof arquivo.integrity.sha256 !== "string" || !HASH_RE.test(arquivo.integrity.sha256)) {
+      throw falha("INTEGRIDADE_INVALIDA", "archive.integrity", "metadados de integridade invalidos");
+    }
+    const esperado = await sha256Texto(JSON.stringify(montarNucleoConta(arquivo)));
+    if (esperado !== arquivo.integrity.sha256) {
+      throw falha("HASH_DIVERGENTE", "archive.integrity", "integridade geral do arquivo diverge");
+    }
+    if (bytesUtf8(JSON.stringify(arquivo)).length > MAX_BYTES) {
+      throw falha("ARQUIVO_MUITO_GRANDE", "archive", "arquivo excede 25 MB");
+    }
+    return {
+      ok: true,
+      schema: SCHEMA_CONTA,
+      counts: analisado.contagens
+    };
+  }
+
   async function validarArquivo(arquivo) {
     exigirChavesExatas(arquivo, [
       "schema", "schema_version", "archive_type", "exported_at", "source", "entries", "integrity"
@@ -308,7 +442,10 @@
     CHAVES: CHAVES,
     MAX_BYTES: MAX_BYTES,
     exportarLocalStorage: exportarLocalStorage,
+    exportarChaveFiscalConta: exportarChaveFiscalConta,
     montarArquivo: montarArquivo,
-    validarArquivo: validarArquivo
+    montarArquivoConta: montarArquivoConta,
+    validarArquivo: validarArquivo,
+    validarArquivoConta: validarArquivoConta
   });
 });

@@ -569,11 +569,13 @@ footer a{color:var(--accent)}
   em um backup antigo.</p>
   <p style="display:flex;gap:10px;flex-wrap:wrap">
     <button id="btnExportLegado">Exportar arquivo legado (Fiscal + Risco)</button>
+    <button id="btnExportContaLegado">Exportar Fiscal legado da conta conectada</button>
   </p>
-  <p class="muted">Arquivo histórico somente para preservação e conferência das chaves globais
-  <code>fiscal-robosinais-v1</code> e <code>fiscal-risco-v1</code>. A exportação é somente leitura:
-  não grava, não remove e não importa dados no aplicativo.</p>
+  <p class="muted">O primeiro arquivo preserva as chaves globais <code>fiscal-robosinais-v1</code> e
+  <code>fiscal-risco-v1</code>. O segundo preserva exclusivamente <code>fiscal-robosinais-v1:&lt;owner_id&gt;</code>
+  da conta autenticada. As duas exportações são somente leitura: não gravam, não removem e não importam dados.</p>
   <p class="muted" id="statusExportLegado" role="status" aria-live="polite"></p>
+  <p class="muted" id="statusExportContaLegado" role="status" aria-live="polite"></p>
   </details>
 </section>
 
@@ -4277,6 +4279,56 @@ async function exportarArquivoLegado() {
   }
 }
 
+async function exportarFiscalContaLegado() {
+  const botao = document.getElementById("btnExportContaLegado");
+  const status = document.getElementById("statusExportContaLegado");
+  const owner = ownerPaginaAtual();
+  if (!window.FiscalBackupLegado ||
+      typeof window.FiscalBackupLegado.exportarChaveFiscalConta !== "function" ||
+      typeof window.FiscalBackupLegado.validarArquivoConta !== "function") {
+    if (status) status.textContent = "Exportação da conta indisponível: módulo não carregado.";
+    return;
+  }
+  if (!owner) {
+    if (status) status.textContent = "Entre na conta correspondente antes de exportar a cópia Fiscal vinculada ao usuário.";
+    return;
+  }
+  if (botao) botao.disabled = true;
+  if (status) status.textContent = "Lendo somente a chave Fiscal desta conta e verificando os hashes...";
+  try {
+    const arquivo = await window.FiscalBackupLegado.exportarChaveFiscalConta(
+      window.localStorage,
+      owner,
+      {
+        exportedAt: new Date().toISOString(),
+        origin: window.location.origin
+      }
+    );
+    const validacao = await window.FiscalBackupLegado.validarArquivoConta(arquivo);
+    if (ownerPaginaAtual() !== owner) {
+      throw new Error("A conta autenticada mudou durante a exportação. O arquivo não foi baixado.");
+    }
+    const json = JSON.stringify(arquivo, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "fiscal-trader-arquivo-conta-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    const f = validacao.counts;
+    if (status) status.textContent = "Cópia Fiscal da conta validada e exportada: " + f.notas +
+      " nota(s), " + f.linhas + " linha(s), " + f.lotes + " lote(s), " +
+      f.conferencias_mensais + " conferência(s) mensal(is). Nenhuma chave local foi alterada.";
+  } catch (erro) {
+    if (status) status.textContent = "Cópia Fiscal da conta não exportada: " +
+      (erro && erro.message ? erro.message : "erro desconhecido") +
+      ". Nenhuma chave local foi alterada.";
+  } finally {
+    if (botao) botao.disabled = false;
+  }
+}
+
 async function exportarIntegrado() {
   if (!fiscalApuracaoRemotaExigirPronto()) { alert("Backup integrado indisponível: " + fiscalApuracaoRemotaMensagem()); return; }
   const owner = ownerPaginaAtual();
@@ -6473,6 +6525,8 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("fileImport").onchange = e => { if (e.target.files[0]) importar(e.target.files[0]); e.target.value = ""; };
   const btnExportLegado = document.getElementById("btnExportLegado");
   if (btnExportLegado) btnExportLegado.onclick = exportarArquivoLegado;
+  const btnExportContaLegado = document.getElementById("btnExportContaLegado");
+  if (btnExportContaLegado) btnExportContaLegado.onclick = exportarFiscalContaLegado;
   const btnExportIntegrado = document.getElementById("btnExportIntegrado");
   if (btnExportIntegrado) btnExportIntegrado.onclick = exportarIntegrado;
   const btnImportIntegrado = document.getElementById("btnImportIntegrado");
