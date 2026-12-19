@@ -1,8 +1,23 @@
 # Módulo fiscal DayTrade-SwingTrade — arquitetura
 
-**Status:** proposta técnica da Unidade 1, aprovada apenas no que a missão de 20/11/2026 e a D-072 já fixam. Itens marcados **[decisão do operador]** ainda dependem de escolha.
+**Status:** documento de arquitetura com decisões históricas da Unidade 1 e atualização do estado efetivamente implementado em 19/12/2026. Os blocos identificados como proposta ou histórico não prevalecem sobre a seção 0.
 **Base:** missão do operador de 20/11/2026; D-072.
 **Componente:** independente do motor de sinais. Não recebe dados de mercado, não conversa com corretora, não executa ordens.
+
+## 0. Estado efetivamente implementado (19/12/2026)
+
+Esta seção descreve o comportamento do código publicado e prevalece sobre trechos históricos abaixo que ainda mencionem persistência local ou integração apenas planejada.
+
+- **Interface:** aplicação estática em site-fiscal/, publicada no GitHub Pages. O workflow publica automaticamente após push em main quando há alteração em site-fiscal/** ou no próprio workflow; também pode ser iniciado manualmente.
+- **Autenticação:** Supabase Auth, sem cadastro público. A sessão do navegador usa `sessionStorage`; o token não é gravado em `localStorage`. A interface fica bloqueada sem sessão válida.
+- **Fonte oficial:** o Supabase remoto é a fonte de verdade dos conjuntos já integrados. A página Risco lê risk_state, notas e operações (trades) diretamente do projeto remoto. A página Fiscal lê/grava saldos de abertura e conferências mensais por FiscalAuthDados, carrega créditos por FiscalAuthCredito e dispõe de fluxos explícitos para consulta/envio de notas suportadas.
+- **Segurança de acesso:** as chamadas usam o usuário autenticado, filtros por proprietário e RLS. Gravações remotas utilizam as APIs/RPCs específicas; não há credencial administrativa no navegador.
+- **`localStorage`:** o aplicativo não grava novos dados fiscais ou de Risco nesse armazenamento. Permanecem leitores de compatibilidade para dados legados e rotinas explícitas de exportação/backup/limpeza. O carregamento legado do Fiscal pode ler `fiscal-robosinais-v1:<owner>` caso essa chave ainda exista; isso não é persistência atual nem fallback autorizado quando a leitura remota falha. O botão de limpeza remove somente os namespaces `fiscal-robosinais-v1` e `fiscal-risco-v1`, inclusive variantes por conta.
+- **`save()` do Fiscal:** não salva dados em localStorage. Em contexto remoto autenticado, apenas encerra o caminho antigo de persistência local; sem sessão válida, a operação falha de forma fechada. A gravação remota ocorre nas APIs/RPCs próprias, após as validações e confirmações previstas.
+- **`IndexedDB` / sidecar:** os sidecars mantêm dados auxiliares locais, como envelopes, journal e estado de reconciliação por proprietário. Não são a fonte oficial dos registros fiscais e não fazem sincronização automática com o Supabase. Algumas ações podem registrar uma nota como pending localmente, sem envio remoto.
+- **Limite funcional:** a presença de endpoints e fluxos remotos não significa sincronização automática de todos os formulários, importadores ou backups. Os envios suportados exigem ação explícita; a restauração integrada dos dados oficiais no Supabase não deve ser presumida a partir de um backup local.
+- **Storage de documentos:** as migrations e políticas de bucket não comprovam um fluxo operacional de upload/download; o procedimento do módulo ainda registra URLs assinadas como não homologadas ponta a ponta.
+- **Sem fallback silencioso:** falha de autenticação, leitura remota ou validação bloqueia os cálculos/controles que dependem desses dados; o aplicativo não deve substituir a fonte remota por uma cópia local antiga.
 
 ## 1. Decisões estruturantes
 
@@ -38,13 +53,14 @@ Backup criptografado independente ◄───┘
 
 ## 3. Ambientes
 
-| Ambiente | Banco | Uso | Situação |
+| Ambiente | Banco / plataforma | Uso | Situação |
 |---|---|---|---|
-| Local | sem Supabase; domínio em Python + persistência local | desenvolvimento e testes | disponível hoje, sem PostgreSQL |
-| Homologação | projeto Supabase `nvdijjpgbuzacnnjqxbo` | migrations, RLS, carga fictícia | migrations 01-11 aplicadas; Migration 08 em 09/12/2026 (A2.19R); 09/10 no ledger; 11 aplicada na A2.57.5.3; 12 local/testada no clone, não aplicada; ver `APLICACAO_HOMOLOGACAO.md` e `BANCO.md` |
-| Produção | projeto Supabase do módulo | dados reais do operador | depende de homologação e autorização |
+| Interface publicada | GitHub Pages (site-fiscal/) | acesso à interface web | em uso; publicação automática por push em main nos caminhos monitorados pelo workflow |
+| Projeto remoto | Supabase nvdijjpgbuzacnnjqxbo, região sa-east-1 | Auth, dados fiscais e Risco, RLS e APIs/RPCs | ambiente remoto efetivamente utilizado; os conjuntos integrados têm o banco como fonte oficial |
+| Desenvolvimento local | Python, HTML/CSS/JavaScript e ferramentas de teste | desenvolvimento e testes | não é fonte de dados operacionais nem fallback do site |
+| PostgreSQL isolado | clone/container local descartável | testes de migrations, integridade e concorrência | ambiente de teste; não representa o ledger remoto |
 
-Enquanto não houver projeto remoto, o desenvolvimento roda localmente com o motor determinístico e um repositório local. O adaptador PostgreSQL será escrito e testado quando existir ambiente; não se declara homologado antes disso.
+**Controle de migrations:** o repositório contém migrations, snapshots aplicados, propostas e scripts administrativos. A presença de um arquivo SQL não comprova aplicação remota. Antes de qualquer execução, consulte o ledger real e confira nome, checksum e relatório da etapa; não inferir o estado remoto apenas pelo diretório ou por notas históricas deste documento.
 
 ## 4. Modelo de dados
 
@@ -161,7 +177,7 @@ Regras:
 - Quando `painel_semanal` está ausente, o demonstrativo assume a base própria de R$ 2.000,16 em `2026-W49` (primeira semana exibida `2026-W49`), sem alterar o saldo inicial da corretora, e persiste o padrão pela mesma RPC com revisão otimista. Configurações existentes nunca são sobrescritas. A tabela exibe as semanas ISO da primeira semana selecionada até a semana atual (com teto de segurança de 520 passos, cerca de dez anos), em ordem cronológica, transportando o saldo entre anos e eventuais semanas 53; semanas sem movimento são indicadas por `—`. A rolagem é horizontal e a coluna “Movimento” permanece fixa.
 - O saldo disponível é composto em centavos por `saldo inicial da corretora + resultado líquido Day Trade/Futuros + movimentações de caixa Swing (compras, vendas, depósitos, retiradas e taxas) + valor de mercado das posições Swing`. O resultado Swing das notas não é somado novamente porque compras e vendas Swing já impactam caixa e posições. Sem saldo inicial da corretora configurado, ou com dados ausentes/inconsistentes, o saldo disponível e o risco agregado ficam bloqueados (`n/c`); a base do demonstrativo semanal não substitui o saldo inicial da corretora.
 - A gravação usa a RPC `save_risk_state_v1`, `SECURITY INVOKER` e comparação atômica de revisão. Conflito entre abas é recusado, sem sobrescrita silenciosa.
-- O estado do Risco não tem fallback persistente em `localStorage`. A sessão Auth usa `sessionStorage`; dados legados do Risco só são lidos para backup e migração confirmada.
+- O estado oficial do Risco é lido e gravado no Supabase (risk_state) pela API autenticada e pela RPC `save_risk_state_v1`, com controle otimista de revisão. A página também lê notas e operações do banco para os cálculos. Não há fallback persistente em localStorage; a sessão Auth usa sessionStorage, e chaves antigas do Risco são tratadas apenas como legado para preservação/exportação e limpeza seletiva.
 
 ### 4.8 Auditoria e capacidade
 
@@ -175,6 +191,7 @@ Regras:
 | Controle | Implementação |
 |---|---|
 | Autenticação | Supabase Auth, sem cadastro público; usuário criado pelo operador |
+| Sessão do navegador | sessionStorage; token não é persistido em localStorage |
 | Autorização | RLS habilitada em todas as tabelas; política por `auth.uid()`; append-only bloqueia mutação por trigger |
 | Exposição | schema `fiscal` exposto apenas a `authenticated` no PostgREST; `anon` sem `usage` e sem política |
 | Backend | JWT do operador; `service_role` só em tarefa administrativa de servidor, nunca no navegador |
@@ -203,7 +220,7 @@ A Migration 11 é a fonte server-side das invariantes do contrato v3 remoto. Ela
 
 No navegador, o sidecar `fiscal-remoto-v1:<owner>` usa IndexedDB e mantém um registro por nota com `local_id`, `client_id`, `remote_id`, hashes, contagens das sete coleções, estado, envelope exato e journal append-only. Os estados são `local`, `pending`, `synced`, `conflict`, `indeterminate` e `error`. O envelope é congelado em `pending`/`indeterminate`; retry usa o mesmo `client_id` e o mesmo envelope. `synced` não volta automaticamente a `local`; correção cria nova versão com a mesma linhagem. O journal é confirmado na mesma transação IndexedDB antes de qualquer chamada RPC futura.
 
-A reconciliação é uma ponte read-only por `client_id`, injetada e sem token; ela só promove a `synced` quando owner, `client_id`, hashes, versão/status e identificadores remotos conferem. Divergência vira `conflict`, nunca sucesso por aproximação. O backup manual da página exporta Fiscal + Risco + sidecar, incluindo journal e envelopes pendentes/indeterminados; a restauração exige estratégia explícita (`substituir` ou `merge`) e preserva o sidecar atual quando um backup legado não o contém. O dry-run é uma função pura, sem fetch/RPC/storage, que classifica cada nota antes de uma etapa futura de sincronização. Não há sincronização real nesta fase.
+A reconciliação é uma ponte read-only por client_id, injetada e sem token; ela só promove a synced quando owner, client_id, hashes, versão/status e identificadores remotos conferem. Divergência vira conflict, nunca sucesso por aproximação. O backup manual exporta Fiscal + Risco + sidecar, incluindo journal e envelopes pendentes/indeterminados. A restauração de dados oficiais do Supabase não é uma sincronização automática nem deve ser presumida a partir desse arquivo. O dry-run é uma função pura, sem fetch/RPC/storage, que classifica cada nota antes de uma etapa futura. Os fluxos remotos atualmente suportados são acionados explicitamente pelo operador; o sidecar continua local e não sincroniza sozinho.
 
 ## 6. Limites gratuitos e alertas de capacidade
 
@@ -273,10 +290,14 @@ Enquanto a stack não for decidida, o motor fiscal é escrito em Python puro, se
 6. Destino do legado `fiscal.py`: manter como está ou aposentar quando o módulo novo entrar em operação.
 
 
-### 4.5.2 Integração atual da interface
+### 4.5.2 Integração atual da interface (19/12/2026)
 
-A tela principal lê `opening_balances` e `monthly_conferences` do Supabase sob o owner autenticado. Os resultados remotos substituem os valores locais dessas duas áreas em memória. Ausência de sessão, erro de rede, resposta inválida ou conflito de revisão bloqueiam a apuração que depende desses dados; não há fallback silencioso para a cópia local.
+A tela Fiscal lê opening_balances e monthly_conferences do Supabase sob o owner autenticado. Os resultados remotos substituem os valores locais dessas áreas em memória. As gravações usam FiscalAuthDados, com validação do proprietário e comparação de id, owner_id e updated_at; conflito de revisão é informado, sem sobrescrita silenciosa. Os créditos são carregados por FiscalAuthCredito a partir de credit_lots e credit_movements, e seus fluxos de criação/atualização usam os caminhos remotos previstos.
 
-As gravações de conferências e dos saldos usam a API restrita `FiscalAuthDados`. Atualizações conferem simultaneamente `id`, `owner_id` e `updated_at`, retornando conflito quando outra sessão já modificou a linha. Não há operação de exclusão nas tabelas novas. A restauração de backup pode atualizar os demais dados locais, mas mantém os saldos e conferências do Supabase como fonte de verdade. Exportação e restauração ficam bloqueadas enquanto a leitura remota não estiver confirmada.
+A página Risco carrega risk_state, notas e operações diretamente do Supabase por APIs autenticadas. O estado do Risco é salvo pela RPC save_risk_state_v1, com revisão otimista. Se a autenticação ou qualquer leitura necessária falhar, os controles/cálculos dependentes são bloqueados; não há fallback para cópia local.
 
-**Limite desta etapa:** o estado usado para notas, lotes, compensação e auditoria local ainda é mantido no `localStorage` com chave por owner. Após a leitura confirmada dos saldos e conferências, as notas e operações já cadastradas no Supabase são lidas em modo restrito e reconciliadas com as notas locais sem apagar nem sobrescrever dados locais. A aplicação permanece híbrida para o restante do estado de cálculo. As chaves locais e o backup original permanecem preservados, sem limpeza automática.
+Os fluxos de envio de notas que já foram integrados ao Supabase exigem ação e confirmação explícitas. A consulta e a gravação remota são feitas pelas pontes específicas no auth.js; isso não significa que todos os importadores, rascunhos ou modalidades estejam integrados nem que exista sincronização automática geral.
+
+O localStorage não recebe novas gravações fiscais ou de Risco. O leitor de compatibilidade do Fiscal ainda pode consultar a chave legada `fiscal-robosinais-v1:<owner>` quando ela existir, e as ferramentas de backup/exportação podem ler arquivos/valores legados. Isso não é persistência ativa e não pode ser usado como fallback quando a leitura remota falha. O botão de limpeza remove somente `fiscal-robosinais-v1` e `fiscal-risco-v1`, inclusive variantes por conta; não usa localStorage.clear() e não altera sessão, Supabase, IndexedDB ou dados de outros aplicativos.
+
+A sessão Auth permanece em sessionStorage. O sidecar/journal permanece no IndexedDB, isolado por proprietário; ele guarda envelopes e estados auxiliares de reconciliação, mas não é a fonte oficial dos dados e não realiza sincronização automática. A exportação integrada é manual. A restauração integrada de dados oficiais no Supabase permanece limitada; um backup local ou legado não deve ser tratado como restauração remota concluída.

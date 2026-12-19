@@ -1,18 +1,20 @@
 # Fiscal Trader
 
-Módulo Fiscal independente para registro, organização e apuração de operações de renda variável. Este repositório contém o núcleo Python, migrations e evidências do schema Supabase, testes e a interface web estática.
+Módulo Fiscal independente para registro, organização e apuração de operações de renda variável. Este repositório contém o núcleo Python, as migrations e evidências do schema Supabase, os testes e a interface web estática.
 
-O projeto foi extraído do Robô Trader Sinais B3 em 04/12/2026. A partir daqui, seu desenvolvimento é independente: o motor de sinais não é dependência do Fiscal e não faz parte deste repositório.
+O projeto foi extraído do Robô Trader Sinais B3 em 04/12/2026. Seu desenvolvimento é independente: o motor de sinais não é dependência do Fiscal e não faz parte deste repositório.
 
 ## Estrutura
 
 - `src/fiscal/` — núcleo fiscal Python, créditos históricos e caminhos locais.
-- `src/robo_swing_trade_b3/` e `src/daytrade_swingtrade/` — shims de compatibilidade antigos, sem importação do motor de sinais.
-- `fiscal/supabase/migrations/` — migrations 01 a 12 do schema e das RPCs; 01–11 aplicadas no remoto (08 em 09/12/2026, A2.19R; 09/10 no ledger; 11 na A2.57.5.3) e 12 criada/testada no clone, ainda não aplicada.
+- `src/robo_swing_trade_b3/` e `src/daytrade_swingtrade/` — shims antigos de compatibilidade, sem importação do motor de sinais.
+- `fiscal/supabase/` — migrations, snapshots aplicados, propostas, rascunhos, SQL administrativo, diagnósticos e testes.
 - `fiscal/scripts/` — execução controlada de migrations, verificação, backup/restauração e leitura de credenciais locais.
 - `docs/fiscal/` — arquitetura, banco, contratos, decisões e evidências de homologação/aplicação.
-- `site-fiscal/` — interface HTML/CSS/JavaScript e login Supabase Auth.
+- `site-fiscal/` — interface HTML/CSS/JavaScript, autenticação e integração com as APIs do Supabase.
 - `tests/` — testes unitários, de integração simulada e de schema.
+
+**Atenção às migrations:** a existência de um arquivo SQL no repositório não comprova que ele foi aplicado no projeto remoto. Antes de qualquer operação, confira o ledger remoto, o checksum exato e o relatório da etapa correspondente. Não execute migrations manualmente nem use comandos de lote sem autorização específica.
 
 ## Desenvolvimento local
 
@@ -31,21 +33,26 @@ python -m pytest -q -rs
 
 A suíte usa PostgreSQL/parser somente nos testes que os exigem. Sem os extras instalados, esses testes serão marcados como ignorados pelo `pytest`. Testes de permissão `0600` e de link simbólico dependem de recursos POSIX: no Windows, as verificações equivalentes são condicionais e o motivo do skip é explícito.
 
-## Supabase
+## Supabase e persistência
 
-A aplicação web usa apenas a URL do projeto e a chave `publishable` pública em `site-fiscal/config.js`. Nunca coloque `service_role`, `sb_secret`, senha de banco ou credencial administrativa no navegador ou neste repositório. A segurança dos dados depende de Supabase Auth, RLS, grants e políticas de Storage; a chave publicável não substitui esses controles.
+A interface usa Supabase Auth e acessa os dados remotos com a sessão autenticada, respeitando RLS, grants e as APIs/RPCs autorizadas. O navegador recebe somente a URL do projeto e a chave `publishable` pública em `site-fiscal/config.js`. Nunca coloque `service_role`, `sb_secret`, senha de banco ou credencial administrativa no navegador ou neste repositório.
 
-As migrations 01–07 e a RPC `fiscal.create_note` foram aplicadas e verificadas no projeto documentado em `docs/fiscal/evidencias/` em 04/12/2026. Em especial, o cabeçalho da migration 07 preserva literalmente o aviso de candidato da versão originalmente revisada; o relatório de aplicação da mesma data registra que ela foi aplicada e verificada. O SQL é mantido byte a byte para preservar o checksum registrado no ledger.
+O Supabase é a fonte oficial dos conjuntos já integrados à aplicação. Entre eles estão o estado do Risco (`risk_state`), notas e operações consultadas pela página de Risco, créditos, saldos de abertura e conferências mensais. Os fluxos suportados de envio de notas usam ações explícitas do operador; isso não significa que todos os formulários e importadores tenham sincronização automática ou restauração remota integrada.
 
-A **Migration 08** (`20261207180000_fiscal_08_client_line_id.sql`, SHA-256 `94543f919517e28c83d753e5663f40742525311de3bacf5a9059726cb01afd19`, LF) foi **aplicada em 09/12/2026 (A2.19R)** no projeto `nvdijjpgbuzacnnjqxbo` (`sa-east-1`), com 41 comandos, commit da transação confirmado e verificações estruturais posteriores aprovadas. O ledger remoto tem **01–11**; as Migrations 09 e 10 foram aplicadas posteriormente e confirmadas por leitura read-only na A2.57.4; a Migration 11 foi aplicada na A2.57.5.3. O dry-run da A2.18 foi aprovado; a A2.13 registrou a foto histórica anterior (ledger 01–07, ausência da 08), preservada como histórico. Os finais de linha LF são obrigatórios e garantidos por `.gitattributes`; o hash CRLF histórico `e600ae2c3b2dd4dd31c4645db40f1e0c1bebb54c71f054ff65eb80c18218e19c` não é aceito pelo runner. A integração do frontend com a RPC `fiscal.create_note` permanece etapa separada e ainda não concluída.
+### Armazenamento no navegador
 
-A **A2.57.3** criou e testou a Migration 11 (`20261212190000_fiscal_11_server_protections.sql`, SHA-256 `112dfcf7df30f200a07b36b147b02ce5fab52999796169edf07cd1e4def2ed25`) e o contrato v3 no ambiente local. A **A2.57.5.3** aplicou a Migration 11 no Supabase remoto; o ledger passa a **01–11**. A **A2.57.5.7** criou, testou e reverteu no clone a Migration 12 (`20261212200000_fiscal_12_revoke_legacy_writes.sql`, SHA-256 `fa1f5f9a5b42b6d7efed43066c7a4822e8e49e5f0566344ea2d4f4a5cf7c035e`), que **ainda não foi aplicada no remoto**. A **A2.57.5.8** realizou a revisão independente desse pacote; a **A2.57.5.9** reconciliou manifestos, inventários, checksums e documentação; a **A2.57.5.10** auditou a identificação; a **A2.57.5.11** corrigiu a identificação do release, que permanece **A2.57.5.9**. O cliente ganhou sidecar/journal em IndexedDB (`fiscal-remoto-v1:<owner>`), reconciliação read-only, backup manual integrado Fiscal + Risco + sidecar e dry-run; **não há sincronização real nem gravação remota integrada** no frontend. Ver `docs/fiscal/SIDECAR_REMOTO.md` e `docs/fiscal/BANCO.md`.
+- **`sessionStorage`:** guarda a sessão de autenticação na aba/sessão do navegador. O token não é persistido em `localStorage`.
+- **`localStorage`:** o aplicativo não grava novos dados fiscais ou de Risco nesse armazenamento. Ainda existe leitura de compatibilidade para chaves fiscais antigas e uso pontual em exportação/backup e limpeza do legado. Essa leitura não é um mecanismo de persistência atual.
+- **Limpeza do legado:** o botão da interface remove somente as chaves dos namespaces `fiscal-robosinais-v1` e `fiscal-risco-v1`, inclusive suas variantes por conta. Não limpa `localStorage` inteiro e não altera Supabase, sessão, IndexedDB ou dados de outros aplicativos.
+- **IndexedDB:** mantém dados locais auxiliares do sidecar/journal, como envelopes e estados de reconciliação. O sidecar não é a fonte oficial dos dados fiscais e não executa sincronização automática com o Supabase.
 
-**Estado atual da interface:** o Supabase é usado apenas para autenticação. Notas, operações e cálculos continuam no `localStorage` deste navegador; ainda não existe sincronização com as tabelas ou chamada à RPC `fiscal.create_note`. O login é **obrigatório** para liberar a interface: `#appContent` nasce oculto e só é exibido depois que `auth.getUser()` valida a sessão no servidor. Sem configuração, sem SDK ou com falha de validação, a aplicação permanece bloqueada. Não há modo local alternativo.
+Sem sessão válida ou quando uma leitura remota necessária falha, as áreas dependentes do Supabase ficam bloqueadas; não devem usar uma cópia antiga do navegador como fallback silencioso. A função legada `save()` da interface não grava dados em `localStorage`; as operações remotas são feitas pelas APIs/RPCs específicas e pelos fluxos explícitos disponíveis.
 
 ## GitHub Pages
 
-O diretório publicado da interface é `site-fiscal/`. O workflow manual em `.github/workflows/pages.yml` publica apenas esse diretório; o restante do repositório não é copiado para o site. O site é público como arquivo estático; o login bloqueia a interface, mas não torna o código-fonte secreto nem substitui RLS/controle de acesso no Supabase. Não execute o workflow até que o controle de acesso para uso exclusivo do operador seja concluído.
+O diretório publicado é `site-fiscal/`. O workflow `.github/workflows/pages.yml` publica somente esse diretório e é acionado automaticamente por push na branch `main` quando há alterações em `site-fiscal/**` ou no próprio workflow; também aceita execução manual (`workflow_dispatch`). Alterações apenas em documentação, testes ou arquivos fora desses caminhos não acionam esse deploy.
+
+O site é público como arquivo estático. O login controla a entrada na interface, mas não torna o código-fonte secreto nem substitui RLS e os controles de acesso no Supabase. Toda consulta ou gravação remota deve continuar protegida no servidor/banco.
 
 ## Dados e segredos
 
