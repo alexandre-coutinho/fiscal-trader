@@ -697,9 +697,10 @@ footer a{color:var(--accent)}
 "use strict";
 /* ============================================================
    Fiscal — Robô Trader Sinais (página estática, JS puro)
-   O cadastro fiscal principal ainda usa localStorage nesta etapa.
-   O painel Risco usa estado/notas do Supabase; Auth usa sessionStorage.
-   A migração integral do cadastro Fiscal é uma etapa separada.
+   O cadastro Fiscal tem o Supabase como fonte oficial.
+   Nenhuma rotina do aplicativo grava dados fiscais no localStorage.
+   As chaves antigas permanecem em leitura somente durante a preservação/migração.
+   Auth usa sessionStorage; os sidecars usam IndexedDB.
    Trabalha em centavos (inteiros) para evitar erro de ponto
    flutuante; arredondamento meia-unidade para cima na exibição.
    ============================================================ */
@@ -1261,7 +1262,6 @@ let state = {
   audit: []           // {at, who, what}
 };
 const LS_KEY_BASE = "fiscal-robosinais-v1";
-const LS_KEY = LS_KEY_BASE;
 let dadosLocaisInvalidos = false;
 let origemNotaFormularioAtual = "manual";
 let mercadoResumoAtivo = null;
@@ -1338,49 +1338,22 @@ function limparPendenciaPersistencia() {
 }
 
 
-function estadoLocalFiscalParaPersistir() {
-  const copia = JSON.parse(JSON.stringify(state));
-  // Em modo remoto, saldos e conferencias em state sao a autoridade da sessao,
-  // mas a copia local pre-existente nunca e apagada nem sobrescrita por save().
-  if (!fiscalDadosRemotosModoAtivo()) return copia;
-  const key = fiscalStorageKey();
-  if (!key) return copia;
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return copia;
-    const anterior = JSON.parse(raw);
-    if (!ehObjetoSimples(anterior)) return copia;
-    if (Object.prototype.hasOwnProperty.call(anterior, "abertura")) copia.abertura = anterior.abertura;
-    if (Object.prototype.hasOwnProperty.call(anterior, "abertura_comum")) copia.abertura_comum = anterior.abertura_comum;
-    if (Object.prototype.hasOwnProperty.call(anterior, "conferencias")) copia.conferencias = anterior.conferencias;
-  } catch (_) {}
-  return copia;
-}
-
 function save(){
   if (fiscalDadosRemotosModoAtivo() && fiscalOwnerConfirmado()) {
-    // O storage antigo permanece como arquivo de leitura/recuperação.
-    // No modo remoto, save() nunca regrava o cadastro fiscal no navegador.
+    limparPendenciaPersistencia();
+    return true;
+  }
+  if (window.__FISCAL_TESTE_LOCAL__ === true && !dadosLocaisInvalidos) {
+    // O harness funcional mantém o estado em memória; não simula gravação local.
     limparPendenciaPersistencia();
     return true;
   }
   if (dadosLocaisInvalidos) {
-    return marcarFalhaPersistencia("Os dados locais não foram carregados com segurança. Importe um backup válido ou limpe manualmente antes de gravar.");
+    return marcarFalhaPersistencia("Os dados locais antigos não passaram na validação. A cópia foi mantida somente para conferência; não será gravada novamente.");
   }
-  const key = fiscalStorageKey();
-  if (!key || !fiscalOwnerConfirmado()) {
-    return marcarFalhaPersistencia("Sessão não validada. As alterações permanecem apenas na memória e não foram salvas no navegador.");
-  }
-  try {
-    localStorage.setItem(key, JSON.stringify(estadoLocalFiscalParaPersistir()));
-    limparPendenciaPersistencia();
-    return true;
-  } catch (e) {
-    return marcarFalhaPersistencia(
-      "Não foi possível gravar no navegador: " + (e && e.message ? e.message : "erro de armazenamento") +
-      ". As alterações permanecem apenas na memória; recarregar ou fechar a página pode descartá-las."
-    );
-  }
+  return marcarFalhaPersistencia(
+    "Persistência Fiscal local desativada. Entre em uma sessão válida para usar o Supabase; nenhum dado fiscal será gravado neste dispositivo."
+  );
 }
 
 function tentarSalvarPendente() {

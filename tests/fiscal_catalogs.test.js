@@ -8,6 +8,7 @@ const catalogs = require("../site-fiscal/fiscal-catalogs.js");
 
 const RAIZ = path.resolve(__dirname, "..");
 const SEED = path.join(RAIZ, "fiscal", "supabase", "admin", "seed_instruments_nota_951287.sql");
+const SEED_WIN_G27 = path.join(RAIZ, "fiscal", "supabase", "admin", "correct_instrument_win_g27_expiry.sql");
 const BROKER_ID = "55555555-5555-4555-8555-555555555555";
 const ACCOUNT_ID = "66666666-6666-4666-8666-666666666666";
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -228,4 +229,18 @@ test("seed: script administrativo esta fora de migrations e prepara os dois inst
   assert.doesNotMatch(sql, /\bowner_id\b/);
   assert.doesNotMatch(sql, /\bgross_value\b|\bprice\b|\bposition\b/i);
   assert.match(sql, /AINDA N.O FOI EXECUTADO/i);
+
+  assert.equal(fs.existsSync(SEED_WIN_G27), true);
+  assert.equal(SEED_WIN_G27.includes(path.join("migrations", "")), false);
+  const correção = fs.readFileSync(SEED_WIN_G27, "utf8");
+  assert.match(correção, /WIN G27/);
+  assert.match(correção, /futuro_indice/);
+  assert.match(correção, /2027-02-18/);
+  assert.match(correção, /2027-02-17/);
+  assert.match(correção, /FOR UPDATE/i);
+  assert.match(correção, /RAISE EXCEPTION/i);
+  assert.match(correção, /^BEGIN;/m);
+  assert.match(correção, /^COMMIT;/m);
+  assert.doesNotMatch(correção, /\bowner_id\b/i);
+  assert.doesNotMatch(correção, /\bDELETE\s+FROM\b/i);
 });

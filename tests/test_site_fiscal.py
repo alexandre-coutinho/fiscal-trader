@@ -408,6 +408,20 @@ def test_catalogos_preparacao_local_sem_chamada_automatica() -> None:
     assert "insert into fiscal.brokers" not in sql.lower()
     assert "insert into fiscal.accounts" not in sql.lower()
 
+    correcao_win = RAIZ / "fiscal" / "supabase" / "admin" / "correct_instrument_win_g27_expiry.sql"
+    assert correcao_win.exists()
+    assert "migrations" not in correcao_win.parts
+    sql_win = _texto(correcao_win)
+    assert "WIN G27" in sql_win
+    assert "futuro_indice" in sql_win
+    assert "2027-02-18" in sql_win and "2027-02-17" in sql_win
+    assert re.search(r"for update", sql_win, re.IGNORECASE)
+    assert re.search(r"raise exception", sql_win, re.IGNORECASE)
+    assert re.search(r"^begin;", sql_win, re.MULTILINE | re.IGNORECASE)
+    assert re.search(r"^commit;", sql_win, re.MULTILINE | re.IGNORECASE)
+    assert "owner_id" not in sql_win
+    assert not re.search(r"delete\s+from", sql_win, re.IGNORECASE)
+
 
 def test_auth_preserva_validacao_da_sessao_e_logout() -> None:
     auth = _texto(AUTH)
@@ -422,12 +436,14 @@ def test_auth_preserva_validacao_da_sessao_e_logout() -> None:
     assert "setAppVisible(true)" in auth
 
 
-def test_persistencia_fiscal_expoe_aviso_e_retry() -> None:
+def test_persistencia_fiscal_expoe_aviso_e_retry_sem_gravacao_local() -> None:
     html = _texto(INDEX)
     assert 'id="persistenciaStatus"' in html
     assert 'id="btnTentarSalvar"' in html
     assert "tentarSalvarPendente" in html
     assert "function save()" in html
+    assert "localStorage.setItem" not in html
+    assert "estadoLocalFiscalParaPersistir" not in html
 
 
 def test_persistencia_risco_expoe_aviso_e_retry() -> None:
