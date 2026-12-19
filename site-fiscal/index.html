@@ -556,6 +556,9 @@ footer a{color:var(--accent)}
     <input type="file" id="fileImport" accept="application/json,.json" hidden>
     <button id="btnLimpar" class="ghost">Limpar dados deste dispositivo</button>
   </p>
+  <p class="muted">A limpeza remove somente as chaves fiscais legadas do <code>localStorage</code>
+  (<code>fiscal-robosinais-v1</code> e <code>fiscal-risco-v1</code>, inclusive versões por conta).
+  Não apaga dados do Supabase, sessão de login, IndexedDB ou informações de outros aplicativos.</p>
   <p style="display:flex;gap:10px;flex-wrap:wrap">
     <button id="btnExportIntegrado" class="primary">Exportar backup integrado (Fiscal + Risco + Remoto)</button>
     <button id="btnImportIntegrado">Importar backup integrado</button>
@@ -1315,6 +1318,67 @@ function fiscalStorageKey() {
 function fiscalOwnerConfirmado() {
   try { return !!(window.FiscalAuth && window.FiscalAuth.isAuthenticated && window.FiscalAuth.isAuthenticated()); }
   catch (_) { return false; }
+}
+
+function fiscalListarChavesLegadasLocalStorage(storage) {
+  storage = storage || window.localStorage;
+  if (!storage || typeof storage.key !== "function" ||
+      typeof storage.removeItem !== "function") {
+    throw new Error("localStorage indisponível para limpeza.");
+  }
+  const prefixos = [LS_KEY_BASE, "fiscal-risco-v1"];
+  const chaves = [];
+  for (let i = 0; i < storage.length; i += 1) {
+    const chave = storage.key(i);
+    if (typeof chave !== "string") continue;
+    if (prefixos.some(function (prefixo) {
+      return chave === prefixo || chave.indexOf(prefixo + ":") === 0;
+    })) chaves.push(chave);
+  }
+  return chaves;
+}
+
+function limparDadosFiscaisLegadosDesteDispositivo() {
+  let storage;
+  let chaves;
+  try {
+    storage = window.localStorage;
+    chaves = fiscalListarChavesLegadasLocalStorage(storage);
+  } catch (erro) {
+    alert("Não foi possível verificar os dados fiscais locais: " + erro.message);
+    return false;
+  }
+  if (chaves.length === 0) {
+    alert("Nenhuma chave fiscal legada foi encontrada no localStorage deste navegador.");
+    return true;
+  }
+  const confirmou = confirm(
+    "Remover " + chaves.length + " chave(s) fiscal(is) legada(s) deste navegador? " +
+    "Serão removidas somente as chaves fiscal-robosinais-v1 e fiscal-risco-v1, " +
+    "incluindo suas versões vinculadas à conta. O Supabase, a sessão de login, " +
+    "o IndexedDB e os dados de outros aplicativos não serão alterados. " +
+    "Confirme somente após guardar os arquivos de preservação."
+  );
+  if (!confirmou) return false;
+
+  const falhas = [];
+  chaves.forEach(function (chave) {
+    try {
+      storage.removeItem(chave);
+      if (storage.getItem(chave) !== null) falhas.push(chave);
+    } catch (_) {
+      falhas.push(chave);
+    }
+  });
+  if (falhas.length > 0) {
+    alert("Limpeza parcial: " + (chaves.length - falhas.length) +
+      " chave(s) removida(s); " + falhas.length +
+      " não puderam ser removidas. Nenhum outro armazenamento foi alterado.");
+    return false;
+  }
+  alert(chaves.length + " chave(s) fiscal(is) legada(s) removida(s) do localStorage. " +
+    "Os dados remotos no Supabase e o IndexedDB foram preservados.");
+  return true;
 }
 
 function atualizarAvisoPersistencia() {
@@ -6567,13 +6631,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const btnTentarSalvar = document.getElementById("btnTentarSalvar");
   if (btnTentarSalvar) btnTentarSalvar.onclick = () => tentarSalvarPendente();
-  document.getElementById("btnLimpar").onclick = () => {
-    if (!confirm("APAGAR todos os dados fiscais deste navegador? Exporte um backup antes.")) return;
-    state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, abertura_comum: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
-    preparoLimparResultado(true);
-    audit("Dados locais apagados");
-    save(); renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao();
-  };
+  document.getElementById("btnLimpar").onclick = limparDadosFiscaisLegadosDesteDispositivo;
   // padrões úteis
   document.getElementById("f_data").value = new Date().toISOString().slice(0,10);
   const hoje = new Date();

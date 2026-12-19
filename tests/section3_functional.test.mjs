@@ -147,6 +147,8 @@ function criarContexto(opcoes) {
   }
   const estadoArmazenamento = { falhar: !!opcoes.falharPersistencia, escritas: 0 };
   const localStorage = {
+    get length() { return armazenamento.size; },
+    key(indice) { return Array.from(armazenamento.keys())[indice] ?? null; },
     getItem(chave) {
       return armazenamento.has(chave) ? armazenamento.get(chave) : null;
     },
@@ -1311,4 +1313,45 @@ test("importação sem ponte remota falha fechada e preserva a cópia local ante
   assert.equal(valorContexto(contexto, "state.notas[0].id"), "n1");
   assert.equal(valorContexto(contexto, "globalThis.__estadoArmazenamento.escritas"), 0);
   assert.equal(valorContexto(contexto, 'JSON.parse(localStorage.getItem("fiscal-robosinais-v1:owner-teste")).notas[0].id'), "n1");
+});
+
+test("limpeza local remove somente namespaces legados Fiscal e Risco", () => {
+  const { contexto } = criarContexto();
+  valorContexto(contexto, `
+    const chaves = [
+      "fiscal-robosinais-v1",
+      "fiscal-robosinais-v1:owner-teste",
+      "fiscal-robosinais-v1:outro-owner",
+      "fiscal-risco-v1",
+      "fiscal-risco-v1:owner-teste",
+      "fiscal-auth-session-v1",
+      "sb-project-auth-token",
+      "other-app"
+    ];
+    chaves.forEach((chave) => __armazenamento.set(chave, "preservar"));
+  `);
+
+  assert.equal(valorContexto(contexto, "fiscalListarChavesLegadasLocalStorage().length"), 5);
+  assert.equal(valorContexto(contexto, "limparDadosFiscaisLegadosDesteDispositivo()"), true);
+  assert.equal(valorContexto(contexto, "fiscalListarChavesLegadasLocalStorage().length"), 0);
+  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-auth-session-v1")'), "preservar");
+  assert.equal(valorContexto(contexto, 'localStorage.getItem("sb-project-auth-token")'), "preservar");
+  assert.equal(valorContexto(contexto, 'localStorage.getItem("other-app")'), "preservar");
+  assert.equal(valorContexto(contexto, "globalThis.__estadoArmazenamento.escritas"), 0);
+  assert.match(valorContexto(contexto, "globalThis.__ultimoAlerta"), /5 chave/);
+});
+
+test("limpeza local cancelada não remove nenhuma chave", () => {
+  const { contexto } = criarContexto();
+  valorContexto(contexto, `
+    __armazenamento.set("fiscal-robosinais-v1:owner-teste", "preservar");
+    __armazenamento.set("fiscal-risco-v1", "preservar");
+    confirm = function () { return false; };
+  `);
+
+  assert.equal(valorContexto(contexto, "limparDadosFiscaisLegadosDesteDispositivo()"), false);
+  assert.equal(valorContexto(contexto, "fiscalListarChavesLegadasLocalStorage().length"), 2);
+  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-robosinais-v1:owner-teste")'), "preservar");
+  assert.equal(valorContexto(contexto, 'localStorage.getItem("fiscal-risco-v1")'), "preservar");
+  assert.equal(valorContexto(contexto, "globalThis.__estadoArmazenamento.escritas"), 0);
 });

@@ -444,6 +444,11 @@ def test_persistencia_fiscal_expoe_aviso_e_retry_sem_gravacao_local() -> None:
     assert "function save()" in html
     assert "localStorage.setItem" not in html
     assert "estadoLocalFiscalParaPersistir" not in html
+    assert "function fiscalListarChavesLegadasLocalStorage" in html
+    assert 'const prefixos = [LS_KEY_BASE, "fiscal-risco-v1"]' in html
+    assert "storage.removeItem(chave)" in html
+    assert 'document.getElementById("btnLimpar").onclick = limparDadosFiscaisLegadosDesteDispositivo' in html
+    assert "localStorage.clear" not in html
 
 
 def test_persistencia_risco_expoe_aviso_e_retry() -> None:
