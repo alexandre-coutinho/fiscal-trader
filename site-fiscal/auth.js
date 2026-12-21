@@ -1689,7 +1689,7 @@
     }
     const file = args.file;
     if (!file || typeof file.size !== "number" || file.size < 1 || file.size > 52428800 ||
-        file.type !== "application/pdf" || typeof file.arrayBuffer !== "function") {
+        typeof file.arrayBuffer !== "function") {
       throw falhaPonte("22023", "Arquivo deve ser PDF de 1 byte a 50 MiB.", 400);
     }
     if (typeof args.filename !== "string" || !args.filename.trim() || args.filename.length > 255 ||
@@ -2224,7 +2224,7 @@
     if (args.expectedUserId !== usuarioAtual) throw falhaPonte("42501","expectedUserId diverge do usuario autenticado.",403);
     if(typeof args.documentId!=="string"||!UUID_RE.test(args.documentId)||typeof args.importId!=="string"||!UUID_RE.test(args.importId)) throw falhaPonte("22023","IDs de documento/importacao invalidos.",400);
     const file=args.file;
-    if(!file||typeof file.size!=="number"||file.size<1||file.size>52428800||file.type!=="application/pdf"||typeof file.arrayBuffer!=="function") throw falhaPonte("22023","Arquivo deve ser PDF de 1 byte a 50 MiB.",400);
+    if(!file||typeof file.size!=="number"||file.size<1||file.size>52428800||typeof file.arrayBuffer!=="function") throw falhaPonte("22023","Arquivo deve ser PDF de 1 byte a 50 MiB.",400);
     if(typeof args.filename!=="string"||!args.filename.trim()||args.filename.length>255||/[\\/\u0000-\u001f]/.test(args.filename)) throw falhaPonte("22023","Nome original do PDF invalido.",400);
     if(args.parser!=="clear_avista_v1"||args.parserVersion!=="1.0.1") throw falhaPonte("22023","Parser Clear A Vista nao suportado.",400);
     if(!Array.isArray(args.rows)||args.rows.length!==12||!ehObjetoSimples(args.report)) throw falhaPonte("22023","Manifesto Clear deve conter 12 linhas e relatorio.",400);
@@ -2260,7 +2260,7 @@
       }
 
       if (!file || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 52428800 ||
-          file.type !== "application/pdf" || typeof file.arrayBuffer !== "function") {
+          typeof file.arrayBuffer !== "function") {
         throw falhaPonte("22023", "Arquivo deve ser PDF de 1 byte a 50 MiB.", 400);
       }
     } catch (e) {

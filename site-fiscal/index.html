@@ -226,7 +226,7 @@ footer a{color:var(--accent)}
   <div class="pdf-import">
     <div class="pdf-import-actions">
       <button id="btnImportPdf" class="primary" type="button">Importar PDF</button>
-      <input type="file" id="fileImportPdf" accept="application/pdf,.pdf" hidden>
+      <input type="file" id="fileImportPdf" hidden>
       <span id="origemNotaFormularioStatus" class="muted">Origem desta entrada: manual (formulário).</span>
       <span class="muted">A nota é lida e preenchida <b>somente neste navegador</b>; o PDF e o texto extraído
       não são enviados ao Supabase. A importação <b>não salva</b> a nota: confira os campos antes de salvar.</span>
@@ -5113,7 +5113,10 @@ function preparoEntradaAdaptadorV3(nota, owner) {
   };
   if (origemPdf) {
     const file = preparoUltimoPdfFile;
-    if (!file || file.type !== "application/pdf") throw new Error("O PDF original não está mais disponível nesta sessão. Importe o arquivo novamente.");
+    if (!file || !Number.isSafeInteger(file.size) || file.size < 1 ||
+        file.size > 50 * 1024 * 1024 || typeof file.arrayBuffer !== "function") {
+      throw new Error("O PDF original não está mais disponível nesta sessão. Importe o arquivo novamente.");
+    }
     if (!preparoUltimoPdfContext || preparoUltimoPdfContext.nr_nota !== String(nota.nr_nota || "") || preparoUltimoPdfContext.data_pregao !== String(nota.data_pregao || "")) throw new Error("O PDF selecionado não corresponde ao número/data da nota escolhida. Reimporte o documento correto.");
     const registroExistente = preparoUltimoPdfRegistro;
     const reutilizarProveniencia = !!(
@@ -5190,7 +5193,8 @@ function preparoAtualizarDisponibilidadeDayTrade(nota, resultado) {
   const origemPdfDayTrade = nota.origem_dados === "pdf_import";
   if (origemPdfDayTrade) {
     const file = preparoUltimoPdfFile;
-    if (!file || file.type !== "application/pdf" ||
+    if (!file || !Number.isSafeInteger(file.size) || file.size < 1 ||
+        file.size > 50 * 1024 * 1024 || typeof file.arrayBuffer !== "function" ||
         !preparoUltimoPdfContext ||
         String(preparoUltimoPdfContext.nr_nota || "") !== String(nota.nr_nota || "") ||
         String(preparoUltimoPdfContext.data_pregao || "") !== String(nota.data_pregao || "")) {
@@ -5960,7 +5964,11 @@ async function preparoPrepararUI() {
       if (nota.origem_dados === "pdf_import") {
         if (preparoPdfLocalizacaoEmAndamento) return;
         const arquivoPdf = preparoUltimoPdfFile;
-        if (!arquivoPdf || arquivoPdf.type !== "application/pdf") {
+        if (!arquivoPdf || !Number.isSafeInteger(arquivoPdf.size) || arquivoPdf.size < 1 ||
+            arquivoPdf.size > 50 * 1024 * 1024 || typeof arquivoPdf.arrayBuffer !== "function" ||
+            !preparoUltimoPdfContext ||
+            preparoUltimoPdfContext.nr_nota !== String(nota.nr_nota || "") ||
+            preparoUltimoPdfContext.data_pregao !== String(nota.data_pregao || "")) {
           throw new Error("Selecione novamente o PDF original para localizar a proveniência já registrada.");
         }
         if (!window.FiscalAuthV3 || typeof window.FiscalAuthV3.localizarPdfClear !== "function") {

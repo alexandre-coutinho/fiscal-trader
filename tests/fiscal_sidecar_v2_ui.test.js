@@ -428,7 +428,12 @@ test("prévia A Vista consulta por hash e bloqueia duplicidade antes de montar o
 test("adaptador V3 reutiliza document_id, import_id e import_row_ids já localizados", function () {
   const source = functionSource("preparoEntradaAdaptadorV3", "preparoMostrarEnvioBloqueado");
   const vm = require("node:vm");
-  const file = { name: "nota-clear.pdf", type: "application/pdf" };
+  const file = {
+    name: "nota-clear.pdf",
+    size: 5,
+    type: "",
+    arrayBuffer: function () { return Promise.resolve(new ArrayBuffer(5)); }
+  };
   const ids = {
     "cost:clearing:taxa_liquidacao": "10000000-0000-4000-8000-000000000001",
     "cost:clearing:taxa_registro": "10000000-0000-4000-8000-000000000002",
