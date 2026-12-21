@@ -387,6 +387,8 @@ function criarHarness(opcoes) {
     fetch: fetchProibido,
     location: { reload: function () {} },
     URL: URL,
+    File: File,
+    Blob: Blob,
     TextEncoder: TextEncoder,
     sessionStorage: sessionStorageFake,
     localStorage: localStorageFake
@@ -830,9 +832,54 @@ test("registro PDF Day Trade envia ao bucket privado e registra proveniencia", a
   assert.equal(harness.estado.storageCalls[0].operation, "upload");
   assert.equal(harness.estado.storageCalls[0].bucket, "fiscal-documents");
   assert.equal(harness.estado.storageCalls[0].path, storagePath);
+  assert.equal(harness.estado.storageCalls[0].file instanceof File, true);
+  assert.equal(harness.estado.storageCalls[0].file.name, "nota-daytrade.pdf");
+  assert.equal(harness.estado.storageCalls[0].file.type, "application/pdf");
+  assert.equal(harness.estado.storageCalls[0].file.size, file.size);
   assert.equal(harness.estado.rpcCalls.length, 1);
   assert.equal(harness.estado.rpcCalls[0].args.p_mime_type, "application/pdf");
   assert.equal(harness.estado.rpcCalls[0].args.p_period_start, "2026-12-03");
+});
+
+test("registro PDF Day Trade interrompe diante de InvalidMimeType antes da RPC", async function () {
+  const harness = await harnessAutenticado({
+    storageHandler: function (operation, _bucket, _path, arquivo) {
+      if (operation === "upload") {
+        assert.equal(arquivo.type, "application/pdf");
+        return {
+          data: null,
+          error: {
+            name: "StorageApiError",
+            statusCode: "415",
+            message: "mime type application/pdf is not supported"
+          }
+        };
+      }
+      return { data: [], error: null };
+    }
+  });
+  const bytes = Uint8Array.from([37, 80, 68, 70, 45, 49]).buffer;
+  const file = {
+    name: "nota-daytrade.pdf",
+    type: "application/octet-stream",
+    size: 6,
+    arrayBuffer: function () { return Promise.resolve(bytes); }
+  };
+  const resultado = await harness.FiscalAuthDayTrade.registrarPdfDayTrade({
+    documentId: REMOTE_ID,
+    importId: TRADE_ID,
+    file: file,
+    filename: file.name,
+    tradeDate: "2026-12-03",
+    noteNumber: "951.287",
+    report: { mode: "day_trade_futuros", note_number: "951.287", trade_date: "2026-12-03", user_reviewed: true }
+  }, { expectedUserId: USER_A });
+  assert.equal(resultado.data, null);
+  assert.equal(resultado.error.code, "PDF_UPLOAD_REJECTED");
+  assert.equal(resultado.error.status, 415);
+  assert.equal(harness.estado.storageCalls.filter((call) => call.operation === "upload").length, 1);
+  assert.equal(harness.estado.rpcCalls.length, 0);
+  assert.equal(harness.estado.storageCalls.filter((call) => call.operation === "remove").length, 0);
 });
 
 test("registro PDF Day Trade reconcilia caminho ja enviado e retorna replay", async function () {

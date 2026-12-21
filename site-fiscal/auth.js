@@ -1735,6 +1735,7 @@
     }
 
     let hash;
+    let arquivoPdfUpload;
     try {
       const buffer = await args.file.arrayBuffer();
       if (buffer.byteLength !== args.file.size) throw new Error("Tamanho alterado");
@@ -1742,10 +1743,22 @@
       if (magic.length < 5 || magic[0] !== 37 || magic[1] !== 80 || magic[2] !== 68 || magic[3] !== 70 || magic[4] !== 45) {
         throw new Error("Assinatura PDF invalida");
       }
+      // O File original pode carregar application/octet-stream no Linux.
+      // Recria o arquivo a partir dos mesmos bytes, fixando o MIME validado.
+      if (typeof File === "function") {
+        arquivoPdfUpload = new File([buffer], args.filename, { type: "application/pdf" });
+      } else if (typeof Blob === "function") {
+        arquivoPdfUpload = new Blob([buffer], { type: "application/pdf" });
+      } else {
+        throw new Error("API File/Blob indisponivel");
+      }
+      if (arquivoPdfUpload.type !== "application/pdf" || arquivoPdfUpload.size !== args.file.size) {
+        throw new Error("Nao foi possivel normalizar o MIME e tamanho do PDF");
+      }
       const digest = await window.crypto.subtle.digest("SHA-256", new Uint8Array(buffer));
       hash = Array.from(new Uint8Array(digest)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
     } catch (_) {
-      return respostaErroPonte("PDF_HASH_FAILED", "Nao foi possivel validar e calcular SHA-256 do PDF.", 400);
+      return respostaErroPonte("PDF_HASH_FAILED", "Nao foi possivel validar o PDF, preparar o arquivo application/pdf e calcular SHA-256.", 400);
     }
     if (!contextoAutenticacaoValido(usuario.id, geracao)) {
       return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao mudou durante a leitura do PDF.", 503);
@@ -1753,20 +1766,46 @@
 
     const safeName = args.filename.normalize("NFKC").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 180) || "nota.pdf";
     const storagePath = usuario.id + "/" + args.documentId + "/" + safeName;
+    let upload;
+    let erroUpload = null;
     try {
-      await state.client.storage.from("fiscal-documents").upload(storagePath, args.file, {
+      upload = await state.client.storage.from("fiscal-documents").upload(storagePath, arquivoPdfUpload, {
         contentType: "application/pdf",
         upsert: false,
         cacheControl: "3600"
       });
-    } catch (_) {
-      // O registro remoto validará se o objeto já existe no bucket privado.
+    } catch (e) {
+      erroUpload = e;
     }
-    // Um upload anterior pode ter sido concluido mesmo sem a resposta (ou a
-    // chamada pode retornar conflito por caminho já existente). Prosseguimos
-    // somente para a RPC de registro, que valida a existencia do objeto no
-    // bucket privado antes de aceitar qualquer proveniencia.
-    // Se o objeto nao existir, a RPC recusara e o fluxo nao cria a nota.
+    if (!erroUpload && upload && upload.error) erroUpload = upload.error;
+    if (erroUpload) {
+      const statusUpload = Number(erroUpload.statusCode || erroUpload.status || (upload && upload.status) || 0);
+      const codigoUpload = String(erroUpload.code || erroUpload.errorCode || erroUpload.error || "").toLowerCase();
+      const mensagemUpload = String(erroUpload.message || "Falha sem detalhe retornado pelo Storage.");
+      const erroMime = statusUpload === 415 ||
+        codigoUpload === "invalidmimetype" || codigoUpload === "invalid_mime_type" ||
+        /invalid_mime_type|mime type .* not supported/i.test(mensagemUpload);
+      // 409/Asset Already Exists pode representar um upload anterior cuja
+      // resposta se perdeu: a RPC abaixo faz a reconciliacao idempotente.
+      // Falhas 4xx deterministicas e MIME recusado abortam antes da RPC.
+      if (erroMime || (statusUpload >= 400 && statusUpload < 500 && statusUpload !== 409)) {
+        return respostaErroPonte(
+          "PDF_UPLOAD_REJECTED",
+          "O Supabase Storage recusou o PDF; a proveniencia e a nota nao foram registradas. " + mensagemUpload,
+          statusUpload >= 400 && statusUpload <= 599 ? statusUpload : 400
+        );
+      }
+    } else if (!upload || !upload.data ||
+        (upload.data.path !== storagePath && upload.data.fullPath !== "fiscal-documents/" + storagePath)) {
+      return respostaErroPonte(
+        "PDF_UPLOAD_UNCONFIRMED",
+        "O Storage nao confirmou o caminho do PDF; a RPC de proveniencia nao foi iniciada.",
+        503
+      );
+    }
+    // Em caso de 409 ou erro de transporte/5xx, a RPC so prossegue para
+    // reconciliar um upload possivelmente concluido; o banco confirma a
+    // existencia, o MIME e a correspondencia do objeto antes de registrar.
     if (!contextoAutenticacaoValido(usuario.id, geracao)) {
       try { await state.client.storage.from("fiscal-documents").remove([storagePath]); } catch (_) {}
       return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao mudou durante o upload; objeto removido quando possivel.", 503);
