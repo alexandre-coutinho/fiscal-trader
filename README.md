@@ -33,6 +33,12 @@ python -m pytest -q -rs
 
 A suíte usa PostgreSQL/parser somente nos testes que os exigem. Sem os extras instalados, esses testes serão marcados como ignorados pelo `pytest`. Testes de permissão `0600` e de link simbólico dependem de recursos POSIX: no Windows, as verificações equivalentes são condicionais e o motivo do skip é explícito.
 
+## Sincronização Windows/Linux
+
+O desenvolvimento utiliza uma única branch compartilhada nos computadores Windows e Linux: `work/fiscal-trader-sync`. O VS Code do Linux deve abrir `/home/alexandre/Documents/GitHub/fiscal-trader`; a cópia Windows fica em `C:\Users\User\GitHub\fiscal-trader`. O GitHub é o ponto comum: alterações só chegam ao outro computador depois de commit e push, seguidos de fetch/pull. Trabalhar em um computador por vez e confirmar o mesmo SHA antes de editar no outro.
+
+A `main` permanece estável e reservada à integração/publicação autorizada. A cópia secundária `fiscal-trader-publish` não deve ser usada para desenvolvimento. Regras, comandos de sincronização, proteção de alterações locais e fluxo de publicação estão em [`docs/WORKFLOW_WINDOWS_LINUX_GITHUB.md`](docs/WORKFLOW_WINDOWS_LINUX_GITHUB.md).
+
 ## Supabase e persistência
 
 A interface usa Supabase Auth e acessa os dados remotos com a sessão autenticada, respeitando RLS, grants e as APIs/RPCs autorizadas. O navegador recebe somente a URL do projeto e a chave `publishable` pública em `site-fiscal/config.js`. Nunca coloque `service_role`, `sb_secret`, senha de banco ou credencial administrativa no navegador ou neste repositório.
