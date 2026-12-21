@@ -48,6 +48,30 @@ def test_todos_os_modulos_usam_a_mesma_largura_no_fiscal_e_no_risco() -> None:
         assert "<main>" in html and "</main>" in html
 
 
+def test_sdk_supabase_da_pagina_risco_usa_a_mesma_versao_local_do_fiscal() -> None:
+    fiscal = _texto(INDEX)
+    risco = _texto(SITE / "risco.html")
+    sdk_local = '<script src="vendor/supabase-js-2.120.0.js"></script>'
+
+    assert (SITE / "vendor" / "supabase-js-2.120.0.js").is_file()
+    assert fiscal.count(sdk_local) == 1
+    assert risco.count(sdk_local) == 1
+    assert "cdn.jsdelivr.net/npm/@supabase/supabase-js" not in risco
+    links = [linha for linha in risco.splitlines() if "<link" in linha.lower()]
+    assert all(".js" not in linha.lower() for linha in links), (
+        "tags de stylesheet nao devem carregar arquivos JavaScript"
+    )
+
+    ordem_esperada = [
+        '<script src="config.js"></script>',
+        sdk_local,
+        '<script src="auth.js"></script>',
+        '<script src="risco.js"></script>',
+    ]
+    posicoes = [risco.index(tag) for tag in ordem_esperada]
+    assert posicoes == sorted(posicoes), "a ordem de inicializacao dos scripts deve ser preservada"
+
+
 def test_login_fica_em_uma_faixa_com_identificacao_e_logout_alinhados() -> None:
     risco = _texto(SITE / "risco.html")
     for html in (_texto(INDEX), risco):
@@ -408,6 +432,20 @@ def test_catalogos_preparacao_local_sem_chamada_automatica() -> None:
     assert "insert into fiscal.brokers" not in sql.lower()
     assert "insert into fiscal.accounts" not in sql.lower()
 
+    correcao_win = RAIZ / "fiscal" / "supabase" / "admin" / "correct_instrument_win_g27_expiry.sql"
+    assert correcao_win.exists()
+    assert "migrations" not in correcao_win.parts
+    sql_win = _texto(correcao_win)
+    assert "WIN G27" in sql_win
+    assert "futuro_indice" in sql_win
+    assert "2027-02-18" in sql_win and "2027-02-17" in sql_win
+    assert re.search(r"for update", sql_win, re.IGNORECASE)
+    assert re.search(r"raise exception", sql_win, re.IGNORECASE)
+    assert re.search(r"^begin;", sql_win, re.MULTILINE | re.IGNORECASE)
+    assert re.search(r"^commit;", sql_win, re.MULTILINE | re.IGNORECASE)
+    assert "owner_id" not in sql_win
+    assert not re.search(r"delete\s+from", sql_win, re.IGNORECASE)
+
 
 def test_auth_preserva_validacao_da_sessao_e_logout() -> None:
     auth = _texto(AUTH)
@@ -422,12 +460,19 @@ def test_auth_preserva_validacao_da_sessao_e_logout() -> None:
     assert "setAppVisible(true)" in auth
 
 
-def test_persistencia_fiscal_expoe_aviso_e_retry() -> None:
+def test_persistencia_fiscal_expoe_aviso_e_retry_sem_gravacao_local() -> None:
     html = _texto(INDEX)
     assert 'id="persistenciaStatus"' in html
     assert 'id="btnTentarSalvar"' in html
     assert "tentarSalvarPendente" in html
     assert "function save()" in html
+    assert "localStorage.setItem" not in html
+    assert "estadoLocalFiscalParaPersistir" not in html
+    assert "function fiscalListarChavesLegadasLocalStorage" in html
+    assert 'const prefixos = [LS_KEY_BASE, "fiscal-risco-v1"]' in html
+    assert "storage.removeItem(chave)" in html
+    assert 'document.getElementById("btnLimpar").onclick = limparDadosFiscaisLegadosDesteDispositivo' in html
+    assert "localStorage.clear" not in html
 
 
 def test_persistencia_risco_expoe_aviso_e_retry() -> None:

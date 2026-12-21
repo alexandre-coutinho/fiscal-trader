@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="favicon.png">
 <title>Fiscal Trader — Gerenciamento de Risco</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" crossorigin="anonymous">
 <style>
-:root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
+:root{--bg:#0f172a;--card:#1e293b;--border:#334155;--auth-panel:#171e26;--auth-border:#2c3846;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
 *{box-sizing:border-box}.badge{padding:.2rem .6rem;border-radius:999px;font-size:.75rem;background:#334155;color:#e2e8f0}.badge.conectado{background:#22c55e;color:#0f172a}.badge.local{background:#334155;color:#e2e8f0}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
 header{position:sticky;top:0;z-index:1000;background:var(--bg);width:100%;margin:0;padding:0}
@@ -15,7 +15,7 @@ header .header-brand,header .risk-brand{display:flex;align-items:center;gap:12px
 header .header-brand h1{margin:0;font-size:22px}
 header .risk-brand h1{margin:0;font-size:1.4rem}
 header .header-brand .authline,header .risk-brand .authline{margin:0}
-header #authSection{width:100%;max-width:1120px;min-width:0;justify-self:center;margin:0;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+header #authSection{width:100%;max-width:1120px;min-width:0;justify-self:center;margin:0;padding:8px 10px;border:1px solid var(--auth-border);border-radius:8px;background:var(--auth-panel);min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
 header #authSection #authHint[hidden]{display:none}
 header #authSection #loginForm{display:grid;width:100%;max-width:850px;grid-template-columns:minmax(150px,1fr) minmax(150px,1fr) auto;align-items:end;gap:8px;margin:0}
 header #authSection #loginForm label{min-width:0;font-size:12px}
@@ -34,18 +34,19 @@ header .header-actions #authLogout button{white-space:nowrap}
 @media(max-width:560px){header .header-inner,header .risk-header-inner{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 12px}header .header-brand,header .risk-brand{justify-content:space-between}header .header-actions{grid-row:2;justify-content:space-between}header #authSection{grid-row:3;grid-column:1}header #authSection #loginForm{grid-template-columns:minmax(0,1fr)}header #authSection .authactions button{width:100%}}
 h1{margin:0;font-size:1.4rem}
 header .risk-header-inner > .nav{display:flex;gap:1rem;margin:0;align-self:start;padding-top:8px}
-header #authSection{width:100%;max-width:1120px;min-width:0;justify-self:center;margin:0;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);min-height:84px;display:flex;flex-direction:column;justify-content:center}
+header #authSection{width:100%;max-width:1120px;min-width:0;justify-self:center;margin:0;padding:8px 10px;border:1px solid var(--auth-border);border-radius:8px;background:var(--auth-panel);min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
 header #authSection #authHint[hidden]{display:none}
-header #authSection #loginForm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:.75rem;margin:0}
-header #authSection #loginForm label{display:flex;flex-direction:column;gap:.3rem;font-size:.85rem;color:var(--muted);min-width:0}
+header #authSection #loginForm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:8px;margin:0}
+header #authSection #loginForm label{min-width:0}
 header #authSection #loginForm input{width:100%;min-width:0}
-header #authSection #authUser{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header #authSection #authUser p{margin:.2rem 0}
-header #authSection #authMsg{margin:.35rem 0 0}
+header #authSection #authUser{display:flex;align-items:center;justify-content:center;min-width:0;white-space:nowrap}
+header #authSection #authUser p{margin:0;white-space:nowrap}
+header #authSection #authMsg{list-style:none;padding:0;margin:0}
 header #authSection #authMsg:empty{display:none}
-header #authSection p{margin:.5rem 0}
+header #authSection p{margin:8px 0}
 @media(max-width:900px){.risk-header-inner{grid-template-columns:minmax(0,1fr) auto;padding:10px 16px;gap:8px}header #authSection{grid-column:1/-1;justify-self:center;width:100%;max-width:1120px}header .risk-header-inner > .nav{grid-column:2;grid-row:1}}
-@media(max-width:700px){.risk-header-inner{padding:8px 12px}header #authSection{padding:8px;min-height:0}header #authSection #loginForm{grid-template-columns:minmax(0,1fr)}header #authSection .authactions button{width:100%}header .risk-header-inner > .nav{gap:.75rem}}
+@media(max-width:700px){.risk-header-inner{padding:8px 12px}header .risk-header-inner > .nav{gap:.75rem}}
+@media(max-width:640px){header #authSection{padding:8px;min-height:0}header #authSection #loginForm{grid-template-columns:minmax(0,1fr)}header #authSection .authactions button{width:100%}}
 h1{margin:0;font-size:1.4rem}
 main{width:100%;max-width:1150px;margin:0 auto;padding:8px 15px 60px}main > section,main > .card{width:100%;max-width:none;margin-left:0;margin-right:0}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1rem;margin-bottom:1rem}
@@ -84,6 +85,7 @@ input,select{background:#0b1220;color:var(--text);border:1px solid var(--border)
 .nav{display:flex;gap:1rem;margin-top:.5rem}
 .nav a{color:var(--accent);text-decoration:none;font-size:.9rem}
 .hidden{display:none}
+[hidden]{display:none!important}
 footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border-top:1px solid var(--border);color:var(--muted);font-size:.8rem}
 @media(max-width:700px){table{font-size:.75rem}th,td{padding:.35rem}}
 </style>
@@ -196,7 +198,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
 <footer id="appFooter" hidden>Gerenciamento de Risco — estado e notas lidos do Supabase. Resultado é referência; conferência final é do operador.</footer>
 
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
+<script src="vendor/supabase-js-2.120.0.js"></script>
 <script src="auth.js"></script>
 <script src="risco.js"></script>
 <script>

@@ -108,13 +108,11 @@
     if (!file) {
       throw new PdfImportError("Selecione um arquivo PDF.", "arquivo");
     }
-    if (typeof file.arrayBuffer !== "function") {
-      throw new PdfImportError("Não foi possível abrir o arquivo selecionado.", "arquivo");
+    const nome = String(file.name || "");
+    if (!/\.pdf$/i.test(nome) && file.type !== "application/pdf") {
+      throw new PdfImportError("Selecione um arquivo com extensão .pdf.", "formato");
     }
-    const tamanho = Number(file.size);
-    if (!Number.isSafeInteger(tamanho) || tamanho < 1) {
-      throw new PdfImportError("O arquivo selecionado está vazio ou não pode ser lido.", "arquivo");
-    }
+    const tamanho = Number(file.size) || 0;
     if (tamanho > MAX_PDF_BYTES) {
       throw new PdfImportError(
         "O PDF excede o limite local de 50 MB. Divida o documento ou use uma versão menor.",

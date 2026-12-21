@@ -368,6 +368,7 @@ function criarContextoIndexReal() {
     if (!elementos.has(id)) elementos.set(id, elemento(id));
     return elementos.get(id);
   }
+  let localStorageWrites = 0;
   const documento = {
     baseURI: "file:///site-fiscal/index.html",
     addEventListener: function () {},
@@ -387,7 +388,7 @@ function criarContextoIndexReal() {
     console, FiscalNotaClassificacao: Classificacao, document: documento,
     localStorage: {
       getItem: function (k) { return armazenamento.has(k) ? armazenamento.get(k) : null; },
-      setItem: function (k, v) { armazenamento.set(k, String(v)); },
+      setItem: function (k, v) { localStorageWrites += 1; armazenamento.set(k, String(v)); },
       removeItem: function (k) { armazenamento.delete(k); }
     },
     FiscalAuth: {
@@ -409,6 +410,7 @@ function criarContextoIndexReal() {
   contexto.window = contexto;
   contexto.globalThis = contexto;
   contexto.__FISCAL_TESTE_LOCAL__ = true;
+  contexto.__localStorageWrites = function () { return localStorageWrites; };
   vm.createContext(contexto);
   const html = fs.readFileSync(path.join(SITE, "index.html"), "utf8");
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
@@ -435,19 +437,17 @@ test("notas mapeadas v1/v2/v3 passam validarNota real do index e da classificaca
   assert.equal(validadas[0].market, "futuros");
   assert.equal(validadas[1].market, "a_vista");
   assert.equal(validadas[2].entry_model, "acoes_a_vista_v1");
-  // Caminho de persistencia local real: notas mapeadas entram no estado,
-  // save() grava e a leitura seguinte passa pelo validador real.
+  // As notas mapeadas ficam no estado em memória desta execução; não há
+  // persistência do cadastro fiscal no localStorage.
   vm.runInContext(
     "fiscalOwnerAtual = " + JSON.stringify(OWNER) + ";" +
     "state.notas = (" + JSON.stringify(mapeado.notas) + ").map(validarNota);",
     contexto
   );
   assert.equal(vm.runInContext("save()", contexto), true);
-  const recarregado = vm.runInContext(
-    "JSON.parse(localStorage.getItem(fiscalStorageKey())).notas.map(validarNota).length",
-    contexto
-  );
-  assert.equal(recarregado, 3);
+  assert.equal(vm.runInContext("state.notas.map(validarNota).length", contexto), 3);
+  assert.equal(vm.runInContext("localStorage.getItem(fiscalStorageKey())", contexto), null);
+  assert.equal(vm.runInContext("__localStorageWrites()", contexto), 0);
 });
 
 function notaV2CompraVenda() {

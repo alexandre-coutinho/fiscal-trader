@@ -801,7 +801,7 @@ test("registro PDF Day Trade envia ao bucket privado e registra proveniencia", a
   const bytes = Uint8Array.from([37, 80, 68, 70, 45, 49]).buffer;
   const file = {
     name: "nota-daytrade.pdf",
-    type: "application/octet-stream",
+    type: "application/pdf",
     size: 6,
     arrayBuffer: function () { return Promise.resolve(bytes); }
   };
@@ -886,7 +886,7 @@ test("registro PDF Day Trade bloqueia arquivo que nao e PDF antes do upload", as
     noteNumber: "951.287",
     report: { mode: "day_trade_futuros", note_number: "951.287", trade_date: "2026-12-03", user_reviewed: true }
   }, { expectedUserId: USER_A });
-  assert.equal(resultado.error.code, "PDF_HASH_FAILED");
+  assert.equal(resultado.error.code, "22023");
   assert.equal(harness.estado.storageCalls.length, 0);
   assert.equal(harness.estado.rpcCalls.length, 0);
 });

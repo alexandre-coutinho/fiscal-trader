@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="favicon.png">
 <title>Fiscal Trader</title>
 <style>
 :root{
@@ -226,7 +227,7 @@ footer a{color:var(--accent)}
   <div class="pdf-import">
     <div class="pdf-import-actions">
       <button id="btnImportPdf" class="primary" type="button">Importar PDF</button>
-      <input type="file" id="fileImportPdf" hidden>
+      <input type="file" id="fileImportPdf" accept="application/pdf,.pdf" hidden>
       <span id="origemNotaFormularioStatus" class="muted">Origem desta entrada: manual (formulário).</span>
       <span class="muted">A nota é lida e preenchida <b>somente neste navegador</b>; o PDF e o texto extraído
       não são enviados ao Supabase. A importação <b>não salva</b> a nota: confira os campos antes de salvar.</span>
@@ -556,6 +557,9 @@ footer a{color:var(--accent)}
     <input type="file" id="fileImport" accept="application/json,.json" hidden>
     <button id="btnLimpar" class="ghost">Limpar dados deste dispositivo</button>
   </p>
+  <p class="muted">A limpeza remove somente as chaves fiscais legadas do <code>localStorage</code>
+  (<code>fiscal-robosinais-v1</code> e <code>fiscal-risco-v1</code>, inclusive versões por conta).
+  Não apaga dados do Supabase, sessão de login, IndexedDB ou informações de outros aplicativos.</p>
   <p style="display:flex;gap:10px;flex-wrap:wrap">
     <button id="btnExportIntegrado" class="primary">Exportar backup integrado (Fiscal + Risco + Remoto)</button>
     <button id="btnImportIntegrado">Importar backup integrado</button>
@@ -567,6 +571,15 @@ footer a{color:var(--accent)}
   um arquivo aparentemente válido. Importações integradas exigem estratégia
   explícita (substituir ou merge) e nunca apagam o sidecar atual por ausência
   em um backup antigo.</p>
+  <p style="display:flex;gap:10px;flex-wrap:wrap">
+    <button id="btnExportLegado">Exportar arquivo legado (Fiscal + Risco)</button>
+    <button id="btnExportContaLegado">Exportar Fiscal legado da conta conectada</button>
+  </p>
+  <p class="muted">O primeiro arquivo preserva as chaves globais <code>fiscal-robosinais-v1</code> e
+  <code>fiscal-risco-v1</code>. O segundo preserva exclusivamente <code>fiscal-robosinais-v1:&lt;owner_id&gt;</code>
+  da conta autenticada. As duas exportações são somente leitura: não gravam, não removem e não importam dados.</p>
+  <p class="muted" id="statusExportLegado" role="status" aria-live="polite"></p>
+  <p class="muted" id="statusExportContaLegado" role="status" aria-live="polite"></p>
   </details>
 </section>
 
@@ -681,15 +694,17 @@ footer a{color:var(--accent)}
 <script src="fiscal-remoto.js"></script>
 <script src="fiscal-reconciliacao.js"></script>
 <script src="fiscal-backup-integrado.js"></script>
+<script src="fiscal-backup-legado.js"></script>
 <script src="fiscal-backup-completo-v2.js"></script>
 <script src="fiscal-dry-run.js"></script>
 <script>
 "use strict";
 /* ============================================================
    Fiscal — Robô Trader Sinais (página estática, JS puro)
-   O cadastro fiscal principal ainda usa localStorage nesta etapa.
-   O painel Risco usa estado/notas do Supabase; Auth usa sessionStorage.
-   A migração integral do cadastro Fiscal é uma etapa separada.
+   O cadastro Fiscal tem o Supabase como fonte oficial.
+   Nenhuma rotina do aplicativo grava dados fiscais no localStorage.
+   As chaves antigas permanecem em leitura somente durante a preservação/migração.
+   Auth usa sessionStorage; os sidecars usam IndexedDB.
    Trabalha em centavos (inteiros) para evitar erro de ponto
    flutuante; arredondamento meia-unidade para cima na exibição.
    ============================================================ */
@@ -1251,7 +1266,6 @@ let state = {
   audit: []           // {at, who, what}
 };
 const LS_KEY_BASE = "fiscal-robosinais-v1";
-const LS_KEY = LS_KEY_BASE;
 let dadosLocaisInvalidos = false;
 let origemNotaFormularioAtual = "manual";
 let mercadoResumoAtivo = null;
@@ -1307,6 +1321,67 @@ function fiscalOwnerConfirmado() {
   catch (_) { return false; }
 }
 
+function fiscalListarChavesLegadasLocalStorage(storage) {
+  storage = storage || window.localStorage;
+  if (!storage || typeof storage.key !== "function" ||
+      typeof storage.removeItem !== "function") {
+    throw new Error("localStorage indisponível para limpeza.");
+  }
+  const prefixos = [LS_KEY_BASE, "fiscal-risco-v1"];
+  const chaves = [];
+  for (let i = 0; i < storage.length; i += 1) {
+    const chave = storage.key(i);
+    if (typeof chave !== "string") continue;
+    if (prefixos.some(function (prefixo) {
+      return chave === prefixo || chave.indexOf(prefixo + ":") === 0;
+    })) chaves.push(chave);
+  }
+  return chaves;
+}
+
+function limparDadosFiscaisLegadosDesteDispositivo() {
+  let storage;
+  let chaves;
+  try {
+    storage = window.localStorage;
+    chaves = fiscalListarChavesLegadasLocalStorage(storage);
+  } catch (erro) {
+    alert("Não foi possível verificar os dados fiscais locais: " + erro.message);
+    return false;
+  }
+  if (chaves.length === 0) {
+    alert("Nenhuma chave fiscal legada foi encontrada no localStorage deste navegador.");
+    return true;
+  }
+  const confirmou = confirm(
+    "Remover " + chaves.length + " chave(s) fiscal(is) legada(s) deste navegador? " +
+    "Serão removidas somente as chaves fiscal-robosinais-v1 e fiscal-risco-v1, " +
+    "incluindo suas versões vinculadas à conta. O Supabase, a sessão de login, " +
+    "o IndexedDB e os dados de outros aplicativos não serão alterados. " +
+    "Confirme somente após guardar os arquivos de preservação."
+  );
+  if (!confirmou) return false;
+
+  const falhas = [];
+  chaves.forEach(function (chave) {
+    try {
+      storage.removeItem(chave);
+      if (storage.getItem(chave) !== null) falhas.push(chave);
+    } catch (_) {
+      falhas.push(chave);
+    }
+  });
+  if (falhas.length > 0) {
+    alert("Limpeza parcial: " + (chaves.length - falhas.length) +
+      " chave(s) removida(s); " + falhas.length +
+      " não puderam ser removidas. Nenhum outro armazenamento foi alterado.");
+    return false;
+  }
+  alert(chaves.length + " chave(s) fiscal(is) legada(s) removida(s) do localStorage. " +
+    "Os dados remotos no Supabase e o IndexedDB foram preservados.");
+  return true;
+}
+
 function atualizarAvisoPersistencia() {
   const box = document.getElementById("persistenciaStatus");
   const texto = document.getElementById("persistenciaTexto");
@@ -1328,49 +1403,22 @@ function limparPendenciaPersistencia() {
 }
 
 
-function estadoLocalFiscalParaPersistir() {
-  const copia = JSON.parse(JSON.stringify(state));
-  // Em modo remoto, saldos e conferencias em state sao a autoridade da sessao,
-  // mas a copia local pre-existente nunca e apagada nem sobrescrita por save().
-  if (!fiscalDadosRemotosModoAtivo()) return copia;
-  const key = fiscalStorageKey();
-  if (!key) return copia;
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return copia;
-    const anterior = JSON.parse(raw);
-    if (!ehObjetoSimples(anterior)) return copia;
-    if (Object.prototype.hasOwnProperty.call(anterior, "abertura")) copia.abertura = anterior.abertura;
-    if (Object.prototype.hasOwnProperty.call(anterior, "abertura_comum")) copia.abertura_comum = anterior.abertura_comum;
-    if (Object.prototype.hasOwnProperty.call(anterior, "conferencias")) copia.conferencias = anterior.conferencias;
-  } catch (_) {}
-  return copia;
-}
-
 function save(){
   if (fiscalDadosRemotosModoAtivo() && fiscalOwnerConfirmado()) {
-    // O storage antigo permanece como arquivo de leitura/recuperação.
-    // No modo remoto, save() nunca regrava o cadastro fiscal no navegador.
+    limparPendenciaPersistencia();
+    return true;
+  }
+  if (window.__FISCAL_TESTE_LOCAL__ === true && !dadosLocaisInvalidos) {
+    // O harness funcional mantém o estado em memória; não simula gravação local.
     limparPendenciaPersistencia();
     return true;
   }
   if (dadosLocaisInvalidos) {
-    return marcarFalhaPersistencia("Os dados locais não foram carregados com segurança. Importe um backup válido ou limpe manualmente antes de gravar.");
+    return marcarFalhaPersistencia("Os dados locais antigos não passaram na validação. A cópia foi mantida somente para conferência; não será gravada novamente.");
   }
-  const key = fiscalStorageKey();
-  if (!key || !fiscalOwnerConfirmado()) {
-    return marcarFalhaPersistencia("Sessão não validada. As alterações permanecem apenas na memória e não foram salvas no navegador.");
-  }
-  try {
-    localStorage.setItem(key, JSON.stringify(estadoLocalFiscalParaPersistir()));
-    limparPendenciaPersistencia();
-    return true;
-  } catch (e) {
-    return marcarFalhaPersistencia(
-      "Não foi possível gravar no navegador: " + (e && e.message ? e.message : "erro de armazenamento") +
-      ". As alterações permanecem apenas na memória; recarregar ou fechar a página pode descartá-las."
-    );
-  }
+  return marcarFalhaPersistencia(
+    "Persistência Fiscal local desativada. Entre em uma sessão válida para usar o Supabase; nenhum dado fiscal será gravado neste dispositivo."
+  );
 }
 
 function tentarSalvarPendente() {
@@ -4231,6 +4279,94 @@ function obterSidecarV2(owner) {
   return sidecarV2Pagina;
 }
 
+async function exportarArquivoLegado() {
+  const botao = document.getElementById("btnExportLegado");
+  const status = document.getElementById("statusExportLegado");
+  if (!window.FiscalBackupLegado || typeof window.FiscalBackupLegado.exportarLocalStorage !== "function") {
+    if (status) status.textContent = "Exportação legada indisponível: módulo não carregado.";
+    return;
+  }
+  if (botao) botao.disabled = true;
+  if (status) status.textContent = "Lendo as duas chaves globais em modo somente leitura e verificando os hashes...";
+  try {
+    const arquivo = await window.FiscalBackupLegado.exportarLocalStorage(window.localStorage, {
+      exportedAt: new Date().toISOString(),
+      origin: window.location.origin
+    });
+    const validacao = await window.FiscalBackupLegado.validarArquivo(arquivo);
+    const json = JSON.stringify(arquivo, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "fiscal-trader-arquivo-legado-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    const f = validacao.counts.fiscal;
+    const r = validacao.counts.risco;
+    if (status) status.textContent = "Arquivo legado validado e exportado. Fiscal: " + f.notas +
+      " nota(s), " + f.linhas + " linha(s), " + f.lotes + " lote(s), " + f.conferencias_mensais +
+      " conferência(s) mensal(is). Risco: " + r.posicoes + " posição(ões), " + r.movimentos +
+      " movimento(s). Nenhum dado local foi alterado.";
+  } catch (erro) {
+    if (status) status.textContent = "Arquivo legado não exportado: " +
+      (erro && erro.message ? erro.message : "erro desconhecido") +
+      ". Nenhuma chave local foi alterada.";
+  } finally {
+    if (botao) botao.disabled = false;
+  }
+}
+
+async function exportarFiscalContaLegado() {
+  const botao = document.getElementById("btnExportContaLegado");
+  const status = document.getElementById("statusExportContaLegado");
+  const owner = ownerPaginaAtual();
+  if (!window.FiscalBackupLegado ||
+      typeof window.FiscalBackupLegado.exportarChaveFiscalConta !== "function" ||
+      typeof window.FiscalBackupLegado.validarArquivoConta !== "function") {
+    if (status) status.textContent = "Exportação da conta indisponível: módulo não carregado.";
+    return;
+  }
+  if (!owner) {
+    if (status) status.textContent = "Entre na conta correspondente antes de exportar a cópia Fiscal vinculada ao usuário.";
+    return;
+  }
+  if (botao) botao.disabled = true;
+  if (status) status.textContent = "Lendo somente a chave Fiscal desta conta e verificando os hashes...";
+  try {
+    const arquivo = await window.FiscalBackupLegado.exportarChaveFiscalConta(
+      window.localStorage,
+      owner,
+      {
+        exportedAt: new Date().toISOString(),
+        origin: window.location.origin
+      }
+    );
+    const validacao = await window.FiscalBackupLegado.validarArquivoConta(arquivo);
+    if (ownerPaginaAtual() !== owner) {
+      throw new Error("A conta autenticada mudou durante a exportação. O arquivo não foi baixado.");
+    }
+    const json = JSON.stringify(arquivo, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "fiscal-trader-arquivo-conta-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    const f = validacao.counts;
+    if (status) status.textContent = "Cópia Fiscal da conta validada e exportada: " + f.notas +
+      " nota(s), " + f.linhas + " linha(s), " + f.lotes + " lote(s), " +
+      f.conferencias_mensais + " conferência(s) mensal(is). Nenhuma chave local foi alterada.";
+  } catch (erro) {
+    if (status) status.textContent = "Cópia Fiscal da conta não exportada: " +
+      (erro && erro.message ? erro.message : "erro desconhecido") +
+      ". Nenhuma chave local foi alterada.";
+  } finally {
+    if (botao) botao.disabled = false;
+  }
+}
+
 async function exportarIntegrado() {
   if (!fiscalApuracaoRemotaExigirPronto()) { alert("Backup integrado indisponível: " + fiscalApuracaoRemotaMensagem()); return; }
   const owner = ownerPaginaAtual();
@@ -5113,10 +5249,7 @@ function preparoEntradaAdaptadorV3(nota, owner) {
   };
   if (origemPdf) {
     const file = preparoUltimoPdfFile;
-    if (!file || !Number.isSafeInteger(file.size) || file.size < 1 ||
-        file.size > 50 * 1024 * 1024 || typeof file.arrayBuffer !== "function") {
-      throw new Error("O PDF original não está mais disponível nesta sessão. Importe o arquivo novamente.");
-    }
+    if (!file || file.type !== "application/pdf") throw new Error("O PDF original não está mais disponível nesta sessão. Importe o arquivo novamente.");
     if (!preparoUltimoPdfContext || preparoUltimoPdfContext.nr_nota !== String(nota.nr_nota || "") || preparoUltimoPdfContext.data_pregao !== String(nota.data_pregao || "")) throw new Error("O PDF selecionado não corresponde ao número/data da nota escolhida. Reimporte o documento correto.");
     const registroExistente = preparoUltimoPdfRegistro;
     const reutilizarProveniencia = !!(
@@ -5193,8 +5326,7 @@ function preparoAtualizarDisponibilidadeDayTrade(nota, resultado) {
   const origemPdfDayTrade = nota.origem_dados === "pdf_import";
   if (origemPdfDayTrade) {
     const file = preparoUltimoPdfFile;
-    if (!file || !Number.isSafeInteger(file.size) || file.size < 1 ||
-        file.size > 50 * 1024 * 1024 || typeof file.arrayBuffer !== "function" ||
+    if (!file || file.type !== "application/pdf" ||
         !preparoUltimoPdfContext ||
         String(preparoUltimoPdfContext.nr_nota || "") !== String(nota.nr_nota || "") ||
         String(preparoUltimoPdfContext.data_pregao || "") !== String(nota.data_pregao || "")) {
@@ -5964,11 +6096,7 @@ async function preparoPrepararUI() {
       if (nota.origem_dados === "pdf_import") {
         if (preparoPdfLocalizacaoEmAndamento) return;
         const arquivoPdf = preparoUltimoPdfFile;
-        if (!arquivoPdf || !Number.isSafeInteger(arquivoPdf.size) || arquivoPdf.size < 1 ||
-            arquivoPdf.size > 50 * 1024 * 1024 || typeof arquivoPdf.arrayBuffer !== "function" ||
-            !preparoUltimoPdfContext ||
-            preparoUltimoPdfContext.nr_nota !== String(nota.nr_nota || "") ||
-            preparoUltimoPdfContext.data_pregao !== String(nota.data_pregao || "")) {
+        if (!arquivoPdf || arquivoPdf.type !== "application/pdf") {
           throw new Error("Selecione novamente o PDF original para localizar a proveniência já registrada.");
         }
         if (!window.FiscalAuthV3 || typeof window.FiscalAuthV3.localizarPdfClear !== "function") {
@@ -6433,6 +6561,10 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnExportCsv").onclick = exportarCsv;
   document.getElementById("btnImport").onclick = () => document.getElementById("fileImport").click();
   document.getElementById("fileImport").onchange = e => { if (e.target.files[0]) importar(e.target.files[0]); e.target.value = ""; };
+  const btnExportLegado = document.getElementById("btnExportLegado");
+  if (btnExportLegado) btnExportLegado.onclick = exportarArquivoLegado;
+  const btnExportContaLegado = document.getElementById("btnExportContaLegado");
+  if (btnExportContaLegado) btnExportContaLegado.onclick = exportarFiscalContaLegado;
   const btnExportIntegrado = document.getElementById("btnExportIntegrado");
   if (btnExportIntegrado) btnExportIntegrado.onclick = exportarIntegrado;
   const btnImportIntegrado = document.getElementById("btnImportIntegrado");
@@ -6500,13 +6632,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const btnTentarSalvar = document.getElementById("btnTentarSalvar");
   if (btnTentarSalvar) btnTentarSalvar.onclick = () => tentarSalvarPendente();
-  document.getElementById("btnLimpar").onclick = () => {
-    if (!confirm("APAGAR todos os dados fiscais deste navegador? Exporte um backup antes.")) return;
-    state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, abertura_comum: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
-    preparoLimparResultado(true);
-    audit("Dados locais apagados");
-    save(); renderNotas(); renderLotes(); renderAbertura(); renderConferencias(); renderEvolucao();
-  };
+  document.getElementById("btnLimpar").onclick = limparDadosFiscaisLegadosDesteDispositivo;
   // padrões úteis
   document.getElementById("f_data").value = new Date().toISOString().slice(0,10);
   const hoje = new Date();

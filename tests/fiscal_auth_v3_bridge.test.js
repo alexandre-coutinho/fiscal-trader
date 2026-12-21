@@ -653,7 +653,7 @@ test("ponte PDF: upload autenticado e registro atomico usam owner validado e has
   });
   await h.iniciar();
   const file = {
-    name: "nota-clear.pdf", size: 5, type: "",
+    name: "nota-clear.pdf", size: 5, type: "application/pdf",
     arrayBuffer: function () { return Promise.resolve(Uint8Array.from([37,80,68,70,45]).buffer); }
   };
   const result = await h.FiscalAuthV3.registrarPdfClear({
@@ -749,7 +749,7 @@ function pdfClearDadosConsulta() {
   const file = {
     name: "nota-clear.pdf",
     size: 5,
-    type: "application/octet-stream",
+    type: "application/pdf",
     arrayBuffer: function () {
       return Promise.resolve(Uint8Array.from([37,80,68,70,45]).buffer);
     }
