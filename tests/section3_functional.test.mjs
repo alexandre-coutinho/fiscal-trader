@@ -506,7 +506,7 @@ test("prejuízo de ano anterior reduz o DARF e aparece no card separado", () => 
   assert.equal(ap.darfDt, 0);
 
   valorContexto(contexto, "apurar();");
-  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 0,00");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 3.000,00");
   assert.equal(valorContexto(contexto, 'document.getElementById("painelPrejuizoAnterior").textContent'), "R$ 7.000,00");
   const html = valorContexto(contexto, 'document.getElementById("apuraRes").innerHTML');
   assert.ok(html.includes("Prejuízo de anos anteriores utilizado"));
@@ -958,7 +958,7 @@ test("backup preserva lote remoto com ano de origem desconhecido", () => {
   `), /mês de origem exige ano de origem/);
 });
 
-test("painel-resumo exibe DARF e saldo acumulado", () => {
+test("painel-resumo exibe DARF e resultado Day Trade anual", () => {
   const { contexto } = criarContexto();
 
   valorContexto(contexto, `
@@ -986,7 +986,7 @@ test("painel-resumo exibe DARF e saldo acumulado", () => {
   valorContexto(contexto, "atualizarPainelApuracao();");
 
   assert.equal(valorContexto(contexto, 'document.getElementById("painelDarf").textContent'), "R$ 0,00");
-  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 2.000,00");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 5.000,00");
   assert.equal(valorContexto(contexto, 'document.getElementById("painelPrejuizoAnterior").textContent'), "R$ 3.000,00");
   assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Vencimento: 30\/04\/2026/);
   assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /código 6015/);
@@ -1038,7 +1038,7 @@ test("painel-resumo atualiza após inclusão de nota", () => {
   assert.equal(valorContexto(contexto, "state.notas[0].linhas[0].tax_modality"), "day_trade");
   assert.equal(valorContexto(contexto, "state.notas[0].linhas[0].operational_strategy"), "nao_informada");
   assert.equal(valorContexto(contexto, 'document.getElementById("painelDarf").textContent'), "R$ 19,00");
-  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 0,00");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 100,00");
   assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Vencimento: 27\/02\/2026/);
 });
 
@@ -1204,7 +1204,27 @@ test("painel: calcularApuracao repetido não altera estado nem movimentos", () =
   assert.equal((a.sim.saldos.abertura || 0) + a.sim.pool, 3160813);
 });
 
-test("painel: dezembro separa o saldo do ano e o prejuízo de anos anteriores", () => {
+test("painel: resultado anual Day Trade corresponde à soma líquida usada no Risco", () => {
+  const { contexto } = criarContexto();
+
+  valorContexto(contexto, `
+    const ano = String(new Date().getFullYear());
+    const anoAnterior = String(new Date().getFullYear() - 1);
+    state.notas = [
+      { id: "dt-positivo", modo: "day_trade_futuros", data_pregao: ano + "-01-10", total_liquido: 12500 },
+      { id: "dt-negativo", modo: "day_trade_futuros", data_pregao: ano + "-02-10", total_liquido: -2500 },
+      { id: "avista", modo: "acoes_a_vista", data_pregao: ano + "-03-10", total_liquido: 90000 },
+      { id: "dt-anterior", modo: "day_trade_futuros", data_pregao: anoAnterior + "-12-10", total_liquido: 70000 }
+    ];
+    document.getElementById("f_mes").value = "";
+  `);
+
+  valorContexto(contexto, "atualizarPainelApuracao();");
+
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 100,00");
+});
+
+test("painel: dezembro separa o saldo do ano e o saldo de prejuízo acumulado", () => {
   const { contexto } = criarContexto();
 
   valorContexto(contexto, `
@@ -1225,8 +1245,10 @@ test("painel: dezembro separa o saldo do ano e o prejuízo de anos anteriores", 
   valorContexto(contexto, "atualizarPainelApuracao();");
 
   assert.equal(valorContexto(contexto, 'document.getElementById("painelDarf").textContent'), "R$ 0,00");
-  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ 18,76");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ -18,76");
   assert.equal(valorContexto(contexto, 'document.getElementById("painelPrejuizoAnterior").textContent'), "R$ 31.589,37");
+  assert.match(fs.readFileSync(INDEX, "utf8"), /<div class="k">Saldo de prejuízo acumulado<\/div>/);
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelPrejuizoAnteriorInfo").textContent'), "Saldo consolidado homologado em 31/12/2025, disponível para compensação nos períodos seguintes.");
   assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Nenhum DARF a pagar/);
 });
 

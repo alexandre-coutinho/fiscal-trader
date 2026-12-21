@@ -431,14 +431,14 @@ footer a{color:var(--accent)}
       <div class="muted" id="painelDarfInfo">Vencimento: — · calendário de feriados nacionais ainda não incluído</div>
     </div>
     <div class="card">
-      <div class="k">Saldo acumulado no ano</div>
+      <div class="k">Resultado Day Trade/Futuros</div>
       <div class="v" id="painelSaldo">R$ 0,00</div>
-      <div class="muted">Prejuízo de Day Trade gerado no ano corrente</div>
+      <div class="muted">Resultado de Day Trade gerado no ano corrente</div>
     </div>
     <div class="card">
-      <div class="k">Prejuízo de anos anteriores</div>
+      <div class="k">Saldo de prejuízo acumulado</div>
       <div class="v" id="painelPrejuizoAnterior">R$ 0,00</div>
-      <div class="muted" id="painelPrejuizoAnteriorInfo">Prejuízo Day Trade homologado ainda disponível para compensação</div>
+      <div class="muted" id="painelPrejuizoAnteriorInfo">Saldo consolidado homologado em 31/12/2025, disponível para compensação nos períodos seguintes.</div>
     </div>
   </div>
   <div id="painelApuracaoAviso" class="info" hidden></div>
@@ -2989,6 +2989,20 @@ function calcularApuracao(mes){
   };
 }
 
+function resultadoDtAnoCorrente(){
+  const prefixo = String(new Date().getFullYear()) + "-";
+  if (!state || !Array.isArray(state.notas)) return null;
+  let total = 0;
+  for (const nota of state.notas) {
+    if (!nota || nota.modo !== "day_trade_futuros" ||
+        typeof nota.data_pregao !== "string" || !nota.data_pregao.startsWith(prefixo)) continue;
+    if (!Number.isSafeInteger(nota.total_liquido)) return null;
+    total += nota.total_liquido;
+    if (!Number.isSafeInteger(total)) return null;
+  }
+  return total;
+}
+
 function atualizarPainelApuracao(){
   const mes = document.getElementById("f_mes").value;
   const elDarf = document.getElementById("painelDarf");
@@ -3010,10 +3024,11 @@ function atualizarPainelApuracao(){
     }
     return;
   }
+  const resultadoAno = resultadoDtAnoCorrente();
+  if (elSaldo) elSaldo.textContent = resultadoAno === null ? "n/c" : "R$ " + fmt(resultadoAno);
   if (!mes) {
     if (elDarf) elDarf.textContent = "R$ 0,00";
     if (elInfo) elInfo.textContent = "Selecione a competência.";
-    if (elSaldo) elSaldo.textContent = "R$ 0,00";
     if (elPrejuizoAnterior) elPrejuizoAnterior.textContent = "R$ 0,00";
     if (elPrejuizoAnteriorInfo) elPrejuizoAnteriorInfo.textContent = "Selecione a competência.";
     if (elAviso) { elAviso.hidden = true; elAviso.innerHTML = ""; }
@@ -3022,18 +3037,17 @@ function atualizarPainelApuracao(){
   const ap = calcularApuracao(mes);
   const saldoAnterior = Object.values(ap.sim.saldos).reduce((s, v) => s + v, 0);
   if (elDarf) elDarf.textContent = "R$ " + fmt(ap.totalDarf);
-  if (elSaldo) elSaldo.textContent = "R$ " + fmt(ap.sim.pool);
   if (elPrejuizoAnterior) elPrejuizoAnterior.textContent = "R$ " + fmt(saldoAnterior);
   if (elPrejuizoAnteriorInfo) {
     if (state.abertura && state.abertura.status !== "homologado") {
-      elPrejuizoAnteriorInfo.textContent = "Saldo de abertura pendente de homologação — não utilizado";
+      elPrejuizoAnteriorInfo.textContent = "Saldo de prejuízo acumulado pendente de homologação — não utilizado";
     } else if (state.abertura && state.abertura.status === "homologado") {
-      elPrejuizoAnteriorInfo.textContent = "Saldo consolidado homologado em 31/12/2025";
+      elPrejuizoAnteriorInfo.textContent = "Saldo consolidado homologado em 31/12/2025, disponível para compensação nos períodos seguintes.";
     } else {
       const qtdLotes = creditosAnterioresHomologados(mes).length;
       elPrejuizoAnteriorInfo.textContent = qtdLotes
-        ? qtdLotes + " lote(s) legado(s) homologado(s)"
-        : "Nenhum prejuízo anterior homologado cadastrado";
+        ? qtdLotes + " lote(s) de prejuízo acumulado homologado(s)"
+        : "Nenhum saldo de prejuízo acumulado homologado cadastrado";
     }
   }
   if (elInfo) {
