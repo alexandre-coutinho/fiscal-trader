@@ -874,6 +874,47 @@ function pdfjsFalso(senhaCorreta, maxTentativas) {
   };
 }
 
+test("lerPdf valida o conteúdo e não depende do nome ou MIME do arquivo", async () => {
+  const casos = [
+    { name: "nota-sem-extensao", type: "" },
+    { name: "nota.PDF", type: "application/octet-stream" },
+    { name: "documento", type: "application/x-pdf" }
+  ];
+
+  for (const metadados of casos) {
+    const file = { ...arquivoPdfFalso(), ...metadados };
+    const layout = await pdf.lerPdf(file, {
+      pdfjs: pdfjsFalso("senha-certa"),
+      solicitarSenha: async () => "senha-certa"
+    });
+    assert.equal(layout.totalPaginas, 1, metadados.name);
+  }
+});
+
+test("lerPdf rejeita arquivo sem assinatura PDF mesmo com nome e MIME de PDF", async () => {
+  let tentouAbrir = false;
+  const file = {
+    ...arquivoPdfFalso(),
+    name: "nota.pdf",
+    type: "application/pdf",
+    arrayBuffer: async () => new TextEncoder().encode("Isto não é um PDF")
+  };
+
+  await assert.rejects(
+    pdf.lerPdf(file, {
+      pdfjs: {
+        getDocument: () => {
+          tentouAbrir = true;
+          throw new Error("não deveria iniciar o leitor");
+        }
+      }
+    }),
+    (erro) => erro.code === "invalido" &&
+      erro.message.includes("assinatura %PDF")
+  );
+  assert.equal(tentouAbrir, false);
+});
+
 test("lerPdf pede senha e abre com a senha correta", async () => {
   const pedidos = [];
   const layout = await pdf.lerPdf(arquivoPdfFalso(), {
