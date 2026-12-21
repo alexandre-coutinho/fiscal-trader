@@ -1248,7 +1248,7 @@ test("painel: dezembro separa o saldo do ano e o saldo de prejuízo acumulado", 
   assert.equal(valorContexto(contexto, 'document.getElementById("painelSaldo").textContent'), "R$ -18,76");
   assert.equal(valorContexto(contexto, 'document.getElementById("painelPrejuizoAnterior").textContent'), "R$ 31.589,37");
   assert.match(fs.readFileSync(INDEX, "utf8"), /<div class="k">Saldo de prejuízo acumulado<\/div>/);
-  assert.equal(valorContexto(contexto, 'document.getElementById("painelPrejuizoAnteriorInfo").textContent'), "Saldo consolidado homologado em 31/12/2025, disponível para compensação nos períodos seguintes.");
+  assert.equal(valorContexto(contexto, 'document.getElementById("painelPrejuizoAnteriorInfo").textContent'), "Saldo disponível para compensação nos períodos seguintes.");
   assert.match(valorContexto(contexto, 'document.getElementById("painelDarfInfo").textContent'), /Nenhum DARF a pagar/);
 });
 

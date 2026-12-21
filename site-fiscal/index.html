@@ -416,11 +416,7 @@ footer a{color:var(--accent)}
 <section>
   <details class="section-details">
     <summary>2. Apuração mensal e DARF</summary>
-  <div class="grid">
-    <label>Competência <input id="f_mes" type="month"></label>
-    <label style="justify-content:flex-end"><span>&nbsp;</span>
-      <button id="btnApurar" class="primary">Apurar mês</button></label>
-  </div>
+  <input id="f_mes" type="month" hidden>
   <div id="apuraRes"></div>
 
   <h3>Painel-resumo da competência</h3>
@@ -438,7 +434,7 @@ footer a{color:var(--accent)}
     <div class="card">
       <div class="k">Saldo de prejuízo acumulado</div>
       <div class="v" id="painelPrejuizoAnterior">R$ 0,00</div>
-      <div class="muted" id="painelPrejuizoAnteriorInfo">Saldo consolidado homologado em 31/12/2025, disponível para compensação nos períodos seguintes.</div>
+      <div class="muted" id="painelPrejuizoAnteriorInfo">Saldo disponível para compensação nos períodos seguintes.</div>
     </div>
   </div>
   <div id="painelApuracaoAviso" class="info" hidden></div>
@@ -3042,7 +3038,7 @@ function atualizarPainelApuracao(){
     if (state.abertura && state.abertura.status !== "homologado") {
       elPrejuizoAnteriorInfo.textContent = "Saldo de prejuízo acumulado pendente de homologação — não utilizado";
     } else if (state.abertura && state.abertura.status === "homologado") {
-      elPrejuizoAnteriorInfo.textContent = "Saldo consolidado homologado em 31/12/2025, disponível para compensação nos períodos seguintes.";
+      elPrejuizoAnteriorInfo.textContent = "Saldo disponível para compensação nos períodos seguintes.";
     } else {
       const qtdLotes = creditosAnterioresHomologados(mes).length;
       elPrejuizoAnteriorInfo.textContent = qtdLotes
@@ -6563,9 +6559,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnSalvarNota").onclick = salvarNota;
   document.getElementById("btnNovaNotaManual").onclick = iniciarNovaNotaManualUI;
   atualizarStatusOrigemNota();
-  document.getElementById("btnApurar").onclick = apurar;
-  document.getElementById("f_mes").addEventListener("change", atualizarPainelApuracao);
-  document.getElementById("f_mes").addEventListener("input", atualizarPainelApuracao);
+  // A competência é definida automaticamente; controles manuais foram removidos do módulo 2.
   document.getElementById("btnAddLote").onclick = addLote;
   document.getElementById("btnConfirmarAbertura").onclick = cadastrarAbertura;
   const btnImportarSaldosHistoricos = document.getElementById("btnImportarSaldosHistoricos");
