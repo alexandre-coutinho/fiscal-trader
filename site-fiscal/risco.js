@@ -1143,6 +1143,11 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao, seman
     const inicial = saldo;
     saldo = inicial + fluxo.resultado - fluxo.retirada - fluxo.taxa + fluxo.deposito;
     if (!Number.isSafeInteger(saldo)) return { ok: false, erro: "Saldo semanal excede o limite seguro." };
+    // Alcançado mede o resultado do período sem distorção por retiradas ou aportes.
+    const saldoAjustado = saldo + fluxo.retirada - fluxo.deposito;
+    if (!Number.isSafeInteger(saldoAjustado)) {
+      return { ok: false, erro: "Saldo ajustado semanal excede o limite seguro." };
+    }
     semanas.push({
       chave,
       semana: Number(chave.slice(6, 8)),
@@ -1155,7 +1160,7 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao, seman
       taxa_centavos: fluxo.taxa,
       deposito_centavos: fluxo.deposito,
       saldo_centavos: saldo,
-      alcancado_percentual: inicial > 0 ? ((saldo / inicial) - 1) * 100 : null,
+      alcancado_percentual: inicial > 0 ? ((saldoAjustado / inicial) - 1) * 100 : null,
       fator_lucro: riscoFatorLucroResumo(fiscalInfo, [chave])
     });
     totalResultado += fluxo.resultado;
@@ -1170,6 +1175,10 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao, seman
   const ultima = semanas[semanas.length - 1];
   const inicialGeral = primeira.inicial_centavos;
   const finalGeral = ultima.saldo_centavos;
+  const saldoAjustadoGeral = finalGeral + totalRetirada - totalDeposito;
+  if (!Number.isSafeInteger(saldoAjustadoGeral)) {
+    return { ok: false, erro: "Saldo ajustado geral excede o limite seguro." };
+  }
   return {
     ok: true,
     semanas,
@@ -1182,7 +1191,7 @@ function riscoCalcularPainelSemanal(state, fiscalInfo, semanaVisualizacao, seman
       taxa_centavos: totalTaxa,
       deposito_centavos: totalDeposito,
       saldo_centavos: finalGeral,
-      alcancado_percentual: inicialGeral > 0 ? ((finalGeral / inicialGeral) - 1) * 100 : null,
+      alcancado_percentual: inicialGeral > 0 ? ((saldoAjustadoGeral / inicialGeral) - 1) * 100 : null,
       fator_lucro: riscoFatorLucroResumo(fiscalInfo, semanas.map(w => w.chave))
     }
   };

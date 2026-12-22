@@ -907,6 +907,31 @@ test("risco: demonstrativo semanal preserva configuração existente e transport
   assert.equal(demo.geral.saldo_centavos, 206167);
 });
 
+test("risco: Alcançado mede o resultado líquido sem distorção por retiradas e depósitos", () => {
+  const { contexto } = criarContexto();
+  valor(contexto, "riscoDefinirNotasFiscaisBanco(" + JSON.stringify(notasSemanaisObservadas()) + ");");
+  valor(contexto, "riscoAplicarPainelSemanalPadrao(riscoState);");
+  valor(contexto, "riscoDefinirSaldoInicial(riscoState, 2000.16);");
+  valor(contexto, "riscoRetirar(riscoState, 50, '2026-W49');");
+  valor(contexto, "riscoDepositar(riscoState, 100, '2026-W50');");
+  valor(contexto, "riscoRegistrarTaxa(riscoState, 10, '2026-W51');");
+  const demo = valor(contexto, "riscoCalcularPainelSemanal(riscoState, riscoLerDadosFiscais(), '2026-W49', '2026-W51');");
+
+  assert.equal(demo.ok, true);
+  assert.equal(demo.semanas[0].saldo_centavos, 202837);
+  assert.equal(demo.semanas[0].alcancado_percentual, ((207837 / 200016) - 1) * 100);
+  assert.equal(demo.semanas[1].saldo_centavos, 214833);
+  assert.equal(demo.semanas[1].alcancado_percentual, ((204833 / 202837) - 1) * 100);
+  assert.equal(demo.semanas[2].saldo_centavos, 206167);
+  assert.equal(demo.semanas[2].alcancado_percentual, ((206167 / 214833) - 1) * 100);
+
+  assert.equal(demo.geral.saldo_centavos, 206167);
+  assert.equal(demo.geral.retirada_centavos, 5000);
+  assert.equal(demo.geral.deposito_centavos, 10000);
+  assert.equal(demo.geral.taxa_centavos, 1000);
+  assert.equal(demo.geral.alcancado_percentual, ((201167 / 200016) - 1) * 100);
+});
+
 test("risco: demonstrativo semanal respeita virada do ano e CW53", () => {
   const { contexto } = criarContexto();
   const linhas = [
