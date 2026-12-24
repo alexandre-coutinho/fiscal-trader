@@ -22,3 +22,6 @@ htmlcov/
 *.dump
 *.backup
 *.bak
+
+# Backups locais de seguranca
+/_safety/
