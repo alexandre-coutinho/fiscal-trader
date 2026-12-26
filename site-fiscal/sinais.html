@@ -61,7 +61,7 @@ header .alertas .err{background:#3b1313;color:#fecaca}
 header .alertas .ok{background:#0f2a1a;color:#bbf7d0}
 header .alertas .warn{background:#2a1f0a;color:#fde68a}
 .nav a{color:var(--accent);text-decoration:none}
-main{max-width:1100px;margin:auto;padding:18px 16px 48px}
+main{width:100%;max-width:1150px;margin:0 auto;padding:8px 15px 60px}
 section{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin:14px 0}
 h2{font-size:18px;margin:0 0 8px}
 h3{font-size:15px;margin:0 0 6px}
@@ -84,7 +84,7 @@ th{color:var(--muted)}
 .snapshot-detail{min-width:300px;max-width:520px;white-space:normal}
 .snapshot-detail p{margin:8px 0}
 #status{margin-top:12px;white-space:pre-wrap}
-footer{max-width:1100px;margin:auto;padding:14px 16px;border-top:1px solid var(--border);color:var(--muted);font-size:12px}
+footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border-top:1px solid var(--border);color:var(--muted);font-size:.8rem}
 [hidden]{display:none!important}
 </style></head>
 <body>
@@ -128,7 +128,6 @@ footer{max-width:1100px;margin:auto;padding:14px 16px;border-top:1px solid var(-
  <section><div class="grid">
   <div class="filebox"><h3>Diário — D1</h3><p class="muted">8 campos por linha. Um arquivo por ativo.</p><input id="filesD1" type="file" accept=".csv,text/csv" multiple></div>
   <div class="filebox"><h3>60 minutos — H1</h3><p class="muted">9 campos por linha. Um arquivo por ativo.</p><input id="filesH1" type="file" accept=".csv,text/csv" multiple></div>
-  <div class="filebox"><h3>30 minutos — M30</h3><p class="muted">9 campos por linha. Não é convertido automaticamente para H1.</p><input id="filesM30" type="file" accept=".csv,text/csv" multiple></div>
  </div>
  <div class="actions"><button id="btnImport" type="button" disabled>Validar e importar para esta sessão</button><button id="btnClear" class="ghost" type="button">Limpar dados da sessão</button><span id="fileCount" class="muted">Nenhum arquivo selecionado.</span></div>
  <div id="status" class="muted" role="status" aria-live="polite"></div></section>
@@ -136,7 +135,7 @@ footer{max-width:1100px;margin:auto;padding:14px 16px;border-top:1px solid var(-
   <div class="table-wrap"><table><thead><tr><th>Ativo</th><th>Timeframe</th><th>Candles fechados</th><th>Período</th><th>Ctrl+J / Ctrl+K</th><th>Disponibilidade</th></tr></thead><tbody id="seriesRows"><tr><td colspan="6" class="muted">Nenhuma série importada.</td></tr></tbody></table></div>
  </section>
  <section id="signalsSection"><h2>Gatilhos técnicos D-061 + dimensionamento D-070</h2>
-  <p class="muted">Análise do último candle H1 fechado, filtro direcional D1 e estrutura 2+2. O orçamento de cada sinal acompanha automaticamente o saldo disponível da página Risco. O Stop Gain é calculado em +1R. M30 permanece independente e não é convertido em H1.</p>
+  <p class="muted">Análise do último candle H1 fechado, filtro direcional D1 e estrutura 2+2. O orçamento de cada sinal acompanha automaticamente o saldo disponível da página Risco. O Stop Gain é calculado em +1R.</p>
   <p class="warning">Os valores são referências informativas, não ordens. Custos, encargos e slippage não foram aprovados e não são presumidos como zero. A qualidade MPQS permanece pendente de calibração.</p>
   <p><b>Orçamento automático (saldo disponível da página Risco):</b> <span id="riskBudgetValue">Indisponível</span></p>
   <p id="riskBudgetStatus" class="muted" role="status" aria-live="polite">Aguardando o saldo disponível da página Risco em outra aba.</p>
@@ -158,7 +157,7 @@ footer{max-width:1100px;margin:auto;padding:14px 16px;border-top:1px solid var(-
  "use strict";const $=id=>document.getElementById(id);let session=window.SinaisProfitProImport.createProfitProImportSession(),authenticated=false;
   let riskBudget=null,riskBudgetOwner=null,riskBudgetReceivedAt=0,riskBudgetReason="",riskBudgetChannel=null,lastBudgetRequestAt=0,budgetRequestSequence=0;
   const RISK_BUDGET_CHANNEL="fiscal-trader-risk-budget-v1";
- const inputs=[["D1","filesD1"],["H1","filesH1"],["M30","filesM30"]];
+ const inputs=[["D1","filesD1"],["H1","filesH1"]];
  function adjustments(){const a=$("adjDividends").value,b=$("adjSplits").value;if(!a||!b)return null;return{dividendsInterestBonifications:a==="true",splitsReverseSplits:b==="true"};}
  function adjustmentLabel(a){return(a.dividendsInterestBonifications?"Sim":"Não")+" / "+(a.splitsReverseSplits?"Sim":"Não");}
  function selectedCount(){return inputs.reduce((n,x)=>n+$(x[1]).files.length,0);}
@@ -169,7 +168,7 @@ footer{max-width:1100px;margin:auto;padding:14px 16px;border-top:1px solid var(-
   const rows=list.map(x=>{
    const p=groups.get(x.symbol),same=p.D1&&p.H1&&JSON.stringify(p.D1.adjustments)===JSON.stringify(p.H1.adjustments);
    const mixed=x.adjustments.dividendsInterestBonifications!==x.adjustments.splitsReverseSplits;
-   const availability=x.timeframe==="M30"?"Série alternativa":mixed?"Perfil misto — D-061 bloqueado":same?"Par D1 + H1 disponível":(p.D1&&p.H1?"Ajustes incompatíveis entre D1 e H1":"Aguardando "+(x.timeframe==="D1"?"H1":"D1"));
+   const availability=mixed?"Perfil misto — D-061 bloqueado":same?"Par D1 + H1 disponível":(p.D1&&p.H1?"Ajustes incompatíveis entre D1 e H1":"Aguardando "+(x.timeframe==="D1"?"H1":"D1"));
    return "<tr><td>"+x.symbol+"</td><td>"+x.timeframe+"</td><td>"+x.count+"</td><td>"+x.firstSessionDate+" a "+x.lastSessionDate+"</td><td>"+adjustmentLabel(x.adjustments)+"</td><td>"+availability+"</td></tr>";
   });
   $("seriesRows").innerHTML=rows.length?rows.join(""):'<tr><td colspan="6" class="muted">Nenhuma série importada.</td></tr>';
@@ -234,7 +233,7 @@ footer{max-width:1100px;margin:auto;padding:14px 16px;border-top:1px solid var(-
   const groups=new Map();
   for(const item of session.list()){if(!groups.has(item.symbol))groups.set(item.symbol,{});groups.get(item.symbol)[item.timeframe]=item;}
   const pairs=Array.from(groups.entries()).filter(([,pair])=>pair.D1&&pair.H1);
-  if(!pairs.length){signalStatus.textContent="Aguardando s\u00e9ries D1 e H1 do mesmo ativo. M30 n\u00e3o participa desta varredura.";target.innerHTML='<tr><td colspan="12" class="muted">Nenhum par D1 + H1 dispon\u00edvel.</td></tr>';return;}
+  if(!pairs.length){signalStatus.textContent="Aguardando s\u00e9ries D1 e H1 do mesmo ativo.";target.innerHTML='<tr><td colspan="12" class="muted">Nenhum par D1 + H1 dispon\u00edvel.</td></tr>';return;}
      if(riskBudget===null){signalStatus.textContent=riskBudgetReason||"Orçamento indisponível. Abra a página Risco em outra aba e mantenha-a aberta; nenhum orçamento fixo será usado.";target.innerHTML='<tr><td colspan="12" class="muted">Aguardando saldo disponível da página Risco.</td></tr>';return;}
    if(riskBudget<0){signalStatus.textContent="O saldo disponível da página Risco é negativo. O dimensionamento está bloqueado.";target.innerHTML='<tr><td colspan="12" class="muted">Saldo negativo: nenhum sinal dimensionado.</td></tr>';return;}
    const signals=[],diagnostics=[];
