@@ -674,6 +674,7 @@ def test_sinais_exibe_pl_atual_e_extremos_historicos_sem_bloquear_gatilho() -> N
     assert "indexedDB" not in parser
     assert "X-Api-Key" in exporter
     assert "Read-Host -Prompt" in exporter
+    assert 'ForEach-Object { $_ -split "[,;\\s]+" }' in exporter
     assert "fundamentals?mode=recent" in exporter
     assert "multiplos-historico?freq=quarterly" in exporter
     assert "pl_ratio" in exporter
