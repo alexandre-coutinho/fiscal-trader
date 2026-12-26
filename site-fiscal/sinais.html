@@ -4,31 +4,118 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/png" href="favicon.png"><title>Fiscal Trader — Sinais</title>
 <style>
-:root{--bg:#0f172a;--panel:#1e293b;--panel2:#0b1220;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--border)}.header-inner{max-width:1250px;margin:auto;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,520px) auto;gap:16px;align-items:center}
-.brand{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.brand h1{font-size:20px;margin:0}.badge{padding:2px 8px;border:1px solid var(--border);border-radius:20px;color:var(--muted);font-size:12px}
-#authSection{padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--panel);text-align:center}#loginForm{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}
-label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:13px}input,select,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:7px}button{cursor:pointer;background:#164e63}button:disabled{opacity:.45;cursor:not-allowed}.ghost{background:transparent}
-.nav{display:flex;gap:12px;white-space:nowrap}.nav a{color:var(--accent);text-decoration:none}main{max-width:1100px;margin:auto;padding:18px 16px 48px}
-section{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin:14px 0}h2{font-size:18px;margin:0 0 8px}h3{font-size:15px;margin:0 0 6px}
-.muted{color:var(--muted);font-size:13px}.warning{color:#fcd34d}.success{color:#86efac}.error{color:#fca5a5}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.filebox{border:1px dashed var(--border);border-radius:8px;padding:12px;min-width:0}.filebox input{width:100%;margin-top:8px}.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
-.adjust-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.adjust-grid label{display:flex;flex-direction:column}.table-wrap{overflow:auto}
-table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}th{color:var(--muted)}#signalRows details{min-width:220px;white-space:normal}#signalRows summary{cursor:pointer;color:var(--accent)}.snapshot-detail{min-width:300px;max-width:520px;white-space:normal}.snapshot-detail p{margin:8px 0}
-#status{margin-top:12px;white-space:pre-wrap}footer{max-width:1100px;margin:auto;padding:14px 16px;border-top:1px solid var(--border);color:var(--muted);font-size:12px}[hidden]{display:none!important}
-@media(max-width:850px){.header-inner{grid-template-columns:1fr auto}.header-inner #authSection{grid-column:1/-1;grid-row:2}#loginForm{grid-template-columns:1fr}.nav{grid-column:2;grid-row:1}}
-@media(max-width:520px){.header-inner{grid-template-columns:1fr}.nav{grid-column:1;grid-row:2}.header-inner #authSection{grid-row:3}.brand{justify-content:space-between}}
+:root{--bg:#0f172a;--card:#1e293b;--panel:#1e293b;--panel2:#0b1220;--border:#334155;--auth-panel:#171e26;--auth-border:#2c3846;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
+*{box-sizing:border-box}
+.badge{padding:.2rem .6rem;border-radius:999px;font-size:.75rem;background:#334155;color:#e2e8f0}
+.badge.conectado{background:#22c55e;color:#0f172a}
+.badge.local{background:#334155;color:#e2e8f0}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:1000;background:var(--bg);width:100%;margin:0;padding:0}
+header .header-inner,header .risk-header-inner{width:100%;max-width:none;margin:0 auto;padding:12px 15px;display:grid;grid-template-columns:max-content minmax(0,1120px) max-content;justify-content:space-between;align-items:center;gap:20px}
+header .header-brand,header .risk-brand{display:flex;align-items:center;gap:12px;min-width:0;white-space:nowrap}
+header .header-brand h1{margin:0;font-size:22px}
+header .risk-brand h1{margin:0;font-size:1.4rem}
+header .header-brand .authline,header .risk-brand .authline{margin:0}
+header #authSection{width:100%;max-width:1120px;min-width:0;justify-self:center;margin:0;padding:8px 10px;border:1px solid var(--auth-border);border-radius:8px;background:var(--auth-panel);min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+header #authSection #authHint[hidden]{display:none}
+header #authSection #loginForm{display:grid;width:100%;max-width:850px;grid-template-columns:minmax(150px,1fr) minmax(150px,1fr) auto;align-items:end;gap:8px;margin:0}
+header #authSection #loginForm label{min-width:0;font-size:12px}
+header #authSection #loginForm input{width:100%;min-width:0}
+header #authSection #authUser{display:flex;align-items:center;justify-content:center;min-width:0;white-space:nowrap}
+header #authSection #authUser p{margin:0;white-space:nowrap}
+header #authSection #authMsg{list-style:none;padding:0;margin:0}
+header #authSection #authMsg:empty{display:none}
+header #authSection #btnRetry{margin:0;white-space:nowrap}
+header .header-actions{display:flex;align-items:center;justify-content:flex-end;gap:16px;white-space:nowrap}
+header .header-actions .nav{display:flex;align-items:center;gap:1rem;margin:0}
+header .header-actions #authLogout{margin:0;padding:0;border:0;white-space:nowrap}
+header .header-actions #authLogout button{white-space:nowrap}
+@media(max-width:1800px){header .header-inner,header .risk-header-inner{grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:10px 15px}header #authSection{grid-column:1/-1;grid-row:2;justify-content:center}header #authSection #loginForm{max-width:100%}}
+@media(max-width:700px){header .header-brand h1{font-size:19px}header .risk-brand h1{font-size:1.15rem}header .header-actions{gap:10px}header .header-actions .nav{gap:.7rem}}
+@media(max-width:560px){header .header-inner,header .risk-header-inner{grid-template-columns:minmax(0,1fr);gap:8px;padding:8px 12px}header .header-brand,header .risk-brand{justify-content:space-between}header .header-actions{grid-row:2;justify-content:space-between}header #authSection{grid-row:3;grid-column:1}header #authSection #loginForm{grid-template-columns:minmax(0,1fr)}header #authSection .authactions button{width:100%}}
+h1{margin:0;font-size:1.4rem}
+header .risk-header-inner > .nav{display:flex;gap:1rem;margin:0;align-self:start;padding-top:8px}
+header #authSection{width:100%;max-width:1120px;min-width:0;justify-self:center;margin:0;padding:8px 10px;border:1px solid var(--auth-border);border-radius:8px;background:var(--auth-panel);min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+header #authSection #authHint[hidden]{display:none}
+header #authSection #loginForm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:8px;margin:0}
+header #authSection #loginForm label{min-width:0}
+header #authSection #loginForm input{width:100%;min-width:0}
+header #authSection #authUser{display:flex;align-items:center;justify-content:center;min-width:0;white-space:nowrap}
+header #authSection #authUser p{margin:0;white-space:nowrap}
+header #authSection #authMsg{list-style:none;padding:0;margin:0}
+header #authSection #authMsg:empty{display:none}
+header #authSection p{margin:8px 0}
+@media(max-width:900px){.risk-header-inner{grid-template-columns:minmax(0,1fr) auto;padding:10px 16px;gap:8px}header #authSection{grid-column:1/-1;justify-self:center;width:100%;max-width:1120px}header .risk-header-inner > .nav{grid-column:2;grid-row:1}}
+@media(max-width:700px){.risk-header-inner{padding:8px 12px}header .risk-header-inner > .nav{gap:.75rem}}
+@media(max-width:640px){header #authSection{padding:8px;min-height:0}header #authSection #loginForm{grid-template-columns:minmax(0,1fr)}header #authSection .authactions button{width:100%}}
+label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:13px}
+input,select,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:7px}
+button{cursor:pointer;background:#164e63}
+button:disabled{opacity:.45;cursor:not-allowed}
+.ghost{background:transparent}
+header button{background:var(--accent);color:#0f172a;border:none;border-radius:6px;padding:.45rem .8rem;cursor:pointer;font-weight:600}
+header button.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+header .alertas{list-style:none;padding:0;margin:.5rem 0}
+header .alertas li{padding:.4rem .6rem;border-radius:6px;margin:.25rem 0;font-size:.85rem}
+header .alertas .err{background:#3b1313;color:#fecaca}
+header .alertas .ok{background:#0f2a1a;color:#bbf7d0}
+header .alertas .warn{background:#2a1f0a;color:#fde68a}
+.nav a{color:var(--accent);text-decoration:none}
+main{max-width:1100px;margin:auto;padding:18px 16px 48px}
+section{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin:14px 0}
+h2{font-size:18px;margin:0 0 8px}
+h3{font-size:15px;margin:0 0 6px}
+.muted{color:var(--muted);font-size:13px}
+.warning{color:#fcd34d}
+.success{color:#86efac}
+.error{color:#fca5a5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.filebox{border:1px dashed var(--border);border-radius:8px;padding:12px;min-width:0}
+.filebox input{width:100%;margin-top:8px}
+.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.adjust-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.adjust-grid label{display:flex;flex-direction:column}
+.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+th{color:var(--muted)}
+#signalRows details{min-width:220px;white-space:normal}
+#signalRows summary{cursor:pointer;color:var(--accent)}
+.snapshot-detail{min-width:300px;max-width:520px;white-space:normal}
+.snapshot-detail p{margin:8px 0}
+#status{margin-top:12px;white-space:pre-wrap}
+footer{max-width:1100px;margin:auto;padding:14px 16px;border-top:1px solid var(--border);color:var(--muted);font-size:12px}
+[hidden]{display:none!important}
 </style></head>
 <body>
-<header><div class="header-inner">
- <div class="brand"><h1>Fiscal Trader — Sinais</h1><span id="authBadge" class="badge">Sem sessão</span></div>
- <section id="authSection"><p id="authHint" class="muted" hidden></p>
-  <form id="loginForm" novalidate><label>E-mail<input id="authEmail" type="email" autocomplete="username" required disabled></label><label>Senha<input id="authPassword" type="password" autocomplete="current-password" required disabled></label><button id="btnLogin" type="submit" disabled>Entrar</button></form>
-  <div id="authUser" hidden>Conectado como <b id="authEmailShow"></b></div><ul id="authMsg" aria-live="polite"></ul><button id="btnRetry" class="ghost" type="button" hidden>Recarregar</button>
- </section>
- <div class="nav"><a href="index.html">Fiscal</a><a href="risco.html" target="_blank" rel="noopener">Risco</a><a href="sinais.html" aria-current="page">Sinais</a><span id="authLogout" hidden><button id="btnLogout" class="ghost" type="button">Sair</button></span></div>
-</div></header>
+<header>
+ <div class="risk-header-inner">
+  <div class="risk-brand">
+   <h1>Fiscal Trader &mdash; Sinais</h1>
+   <div class="authline"><span id="authBadge" class="badge local">Sem sess&atilde;o</span></div>
+  </div>
+  <section id="authSection">
+   <p id="authHint" class="muted" hidden></p>
+   <form id="loginForm" class="grid authform" novalidate>
+    <label>E-mail
+     <input id="authEmail" type="email" autocomplete="username" spellcheck="false" placeholder="conta dedicada" required disabled>
+    </label>
+    <label>Senha
+     <input id="authPassword" type="password" autocomplete="current-password" required disabled>
+    </label>
+    <div class="authactions"><button id="btnLogin" class="primary" type="submit" disabled>Entrar</button></div>
+   </form>
+   <div id="authUser" hidden><p>Conectado como <b id="authEmailShow"></b></p></div>
+   <ul id="authMsg" class="alertas" aria-live="polite"></ul>
+   <noscript><p class="err">Ative o JavaScript para usar o login do Fiscal Trader.</p></noscript>
+   <button id="btnRetry" class="ghost" type="button" hidden>Recarregar</button>
+  </section>
+  <div class="header-actions">
+   <div class="nav"><a href="index.html">Fiscal</a> <a href="risco.html">Risco</a> <a href="sinais.html" aria-current="page">Sinais</a></div>
+   <p id="authLogout" hidden><button id="btnLogout" class="ghost" type="button">Sair da conta</button></p>
+  </div>
+ </div>
+</header>
 <main id="appContent" hidden>
  <section><h2>Importação manual — Profit Pro</h2>
   <p class="muted">Selecione os CSVs exportados manualmente. Os arquivos são lidos e processados nesta aba, somente em memória. Nenhum conteúdo é enviado ao Supabase, backend, Google Drive ou terceiros.</p>
