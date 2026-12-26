@@ -1,0 +1,1304 @@
+{
+  "schema": 1,
+  "reference": "trading_signals.engine.backtest.scan_last_closed Python reference; synthetic input with 14 neutral H1 bars to warm ATR14",
+  "dailyBars": [
+    {
+      "sessionDate": "2026-01-01",
+      "startAt": 1767236400000,
+      "endAt": 1767322800000,
+      "open": 19.9,
+      "high": 20.5,
+      "low": 19.5,
+      "close": 20.0
+    },
+    {
+      "sessionDate": "2026-01-02",
+      "startAt": 1767322800000,
+      "endAt": 1767409200000,
+      "open": 20.099999999999998,
+      "high": 20.7,
+      "low": 19.7,
+      "close": 20.2
+    },
+    {
+      "sessionDate": "2026-01-03",
+      "startAt": 1767409200000,
+      "endAt": 1767495600000,
+      "open": 20.299999999999997,
+      "high": 20.9,
+      "low": 19.9,
+      "close": 20.4
+    },
+    {
+      "sessionDate": "2026-01-04",
+      "startAt": 1767495600000,
+      "endAt": 1767582000000,
+      "open": 20.5,
+      "high": 21.1,
+      "low": 20.1,
+      "close": 20.6
+    },
+    {
+      "sessionDate": "2026-01-05",
+      "startAt": 1767582000000,
+      "endAt": 1767668400000,
+      "open": 20.7,
+      "high": 21.3,
+      "low": 20.3,
+      "close": 20.8
+    },
+    {
+      "sessionDate": "2026-01-06",
+      "startAt": 1767668400000,
+      "endAt": 1767754800000,
+      "open": 20.9,
+      "high": 21.5,
+      "low": 20.5,
+      "close": 21.0
+    },
+    {
+      "sessionDate": "2026-01-07",
+      "startAt": 1767754800000,
+      "endAt": 1767841200000,
+      "open": 21.099999999999998,
+      "high": 21.7,
+      "low": 20.7,
+      "close": 21.2
+    },
+    {
+      "sessionDate": "2026-01-08",
+      "startAt": 1767841200000,
+      "endAt": 1767927600000,
+      "open": 21.299999999999997,
+      "high": 21.9,
+      "low": 20.9,
+      "close": 21.4
+    },
+    {
+      "sessionDate": "2026-01-09",
+      "startAt": 1767927600000,
+      "endAt": 1768014000000,
+      "open": 21.5,
+      "high": 22.1,
+      "low": 21.1,
+      "close": 21.6
+    },
+    {
+      "sessionDate": "2026-01-10",
+      "startAt": 1768014000000,
+      "endAt": 1768100400000,
+      "open": 21.7,
+      "high": 22.3,
+      "low": 21.3,
+      "close": 21.8
+    },
+    {
+      "sessionDate": "2026-01-11",
+      "startAt": 1768100400000,
+      "endAt": 1768186800000,
+      "open": 21.9,
+      "high": 22.5,
+      "low": 21.5,
+      "close": 22.0
+    },
+    {
+      "sessionDate": "2026-01-12",
+      "startAt": 1768186800000,
+      "endAt": 1768273200000,
+      "open": 22.099999999999998,
+      "high": 22.7,
+      "low": 21.7,
+      "close": 22.2
+    },
+    {
+      "sessionDate": "2026-01-13",
+      "startAt": 1768273200000,
+      "endAt": 1768359600000,
+      "open": 22.299999999999997,
+      "high": 22.9,
+      "low": 21.9,
+      "close": 22.4
+    },
+    {
+      "sessionDate": "2026-01-14",
+      "startAt": 1768359600000,
+      "endAt": 1768446000000,
+      "open": 22.5,
+      "high": 23.1,
+      "low": 22.1,
+      "close": 22.6
+    },
+    {
+      "sessionDate": "2026-01-15",
+      "startAt": 1768446000000,
+      "endAt": 1768532400000,
+      "open": 22.7,
+      "high": 23.3,
+      "low": 22.3,
+      "close": 22.8
+    },
+    {
+      "sessionDate": "2026-01-16",
+      "startAt": 1768532400000,
+      "endAt": 1768618800000,
+      "open": 22.9,
+      "high": 23.5,
+      "low": 22.5,
+      "close": 23.0
+    },
+    {
+      "sessionDate": "2026-01-17",
+      "startAt": 1768618800000,
+      "endAt": 1768705200000,
+      "open": 23.099999999999998,
+      "high": 23.7,
+      "low": 22.7,
+      "close": 23.2
+    },
+    {
+      "sessionDate": "2026-01-18",
+      "startAt": 1768705200000,
+      "endAt": 1768791600000,
+      "open": 23.299999999999997,
+      "high": 23.9,
+      "low": 22.9,
+      "close": 23.4
+    },
+    {
+      "sessionDate": "2026-01-19",
+      "startAt": 1768791600000,
+      "endAt": 1768878000000,
+      "open": 23.5,
+      "high": 24.1,
+      "low": 23.1,
+      "close": 23.6
+    },
+    {
+      "sessionDate": "2026-01-20",
+      "startAt": 1768878000000,
+      "endAt": 1768964400000,
+      "open": 23.7,
+      "high": 24.3,
+      "low": 23.3,
+      "close": 23.8
+    },
+    {
+      "sessionDate": "2026-01-21",
+      "startAt": 1768964400000,
+      "endAt": 1769050800000,
+      "open": 23.9,
+      "high": 24.5,
+      "low": 23.5,
+      "close": 24.0
+    },
+    {
+      "sessionDate": "2026-01-22",
+      "startAt": 1769050800000,
+      "endAt": 1769137200000,
+      "open": 24.099999999999998,
+      "high": 24.7,
+      "low": 23.7,
+      "close": 24.2
+    },
+    {
+      "sessionDate": "2026-01-23",
+      "startAt": 1769137200000,
+      "endAt": 1769223600000,
+      "open": 24.299999999999997,
+      "high": 24.9,
+      "low": 23.9,
+      "close": 24.4
+    },
+    {
+      "sessionDate": "2026-01-24",
+      "startAt": 1769223600000,
+      "endAt": 1769310000000,
+      "open": 24.5,
+      "high": 25.1,
+      "low": 24.1,
+      "close": 24.6
+    },
+    {
+      "sessionDate": "2026-01-25",
+      "startAt": 1769310000000,
+      "endAt": 1769396400000,
+      "open": 24.7,
+      "high": 25.3,
+      "low": 24.3,
+      "close": 24.8
+    },
+    {
+      "sessionDate": "2026-01-26",
+      "startAt": 1769396400000,
+      "endAt": 1769482800000,
+      "open": 24.9,
+      "high": 25.5,
+      "low": 24.5,
+      "close": 25.0
+    },
+    {
+      "sessionDate": "2026-01-27",
+      "startAt": 1769482800000,
+      "endAt": 1769569200000,
+      "open": 25.099999999999998,
+      "high": 25.7,
+      "low": 24.7,
+      "close": 25.2
+    },
+    {
+      "sessionDate": "2026-01-28",
+      "startAt": 1769569200000,
+      "endAt": 1769655600000,
+      "open": 25.299999999999997,
+      "high": 25.9,
+      "low": 24.9,
+      "close": 25.4
+    },
+    {
+      "sessionDate": "2026-01-29",
+      "startAt": 1769655600000,
+      "endAt": 1769742000000,
+      "open": 25.5,
+      "high": 26.1,
+      "low": 25.1,
+      "close": 25.6
+    },
+    {
+      "sessionDate": "2026-01-30",
+      "startAt": 1769742000000,
+      "endAt": 1769828400000,
+      "open": 25.7,
+      "high": 26.3,
+      "low": 25.3,
+      "close": 25.8
+    },
+    {
+      "sessionDate": "2026-01-31",
+      "startAt": 1769828400000,
+      "endAt": 1769914800000,
+      "open": 25.9,
+      "high": 26.5,
+      "low": 25.5,
+      "close": 26.0
+    },
+    {
+      "sessionDate": "2026-02-01",
+      "startAt": 1769914800000,
+      "endAt": 1770001200000,
+      "open": 26.099999999999998,
+      "high": 26.7,
+      "low": 25.7,
+      "close": 26.2
+    },
+    {
+      "sessionDate": "2026-02-02",
+      "startAt": 1770001200000,
+      "endAt": 1770087600000,
+      "open": 26.299999999999997,
+      "high": 26.9,
+      "low": 25.9,
+      "close": 26.4
+    },
+    {
+      "sessionDate": "2026-02-03",
+      "startAt": 1770087600000,
+      "endAt": 1770174000000,
+      "open": 26.5,
+      "high": 27.1,
+      "low": 26.1,
+      "close": 26.6
+    },
+    {
+      "sessionDate": "2026-02-04",
+      "startAt": 1770174000000,
+      "endAt": 1770260400000,
+      "open": 26.7,
+      "high": 27.3,
+      "low": 26.3,
+      "close": 26.8
+    },
+    {
+      "sessionDate": "2026-02-05",
+      "startAt": 1770260400000,
+      "endAt": 1770346800000,
+      "open": 26.9,
+      "high": 27.5,
+      "low": 26.5,
+      "close": 27.0
+    },
+    {
+      "sessionDate": "2026-02-06",
+      "startAt": 1770346800000,
+      "endAt": 1770433200000,
+      "open": 27.099999999999998,
+      "high": 27.7,
+      "low": 26.7,
+      "close": 27.2
+    },
+    {
+      "sessionDate": "2026-02-07",
+      "startAt": 1770433200000,
+      "endAt": 1770519600000,
+      "open": 27.299999999999997,
+      "high": 27.9,
+      "low": 26.9,
+      "close": 27.4
+    },
+    {
+      "sessionDate": "2026-02-08",
+      "startAt": 1770519600000,
+      "endAt": 1770606000000,
+      "open": 27.5,
+      "high": 28.1,
+      "low": 27.1,
+      "close": 27.6
+    },
+    {
+      "sessionDate": "2026-02-09",
+      "startAt": 1770606000000,
+      "endAt": 1770692400000,
+      "open": 27.7,
+      "high": 28.3,
+      "low": 27.3,
+      "close": 27.8
+    },
+    {
+      "sessionDate": "2026-02-10",
+      "startAt": 1770692400000,
+      "endAt": 1770778800000,
+      "open": 27.9,
+      "high": 28.5,
+      "low": 27.5,
+      "close": 28.0
+    },
+    {
+      "sessionDate": "2026-02-11",
+      "startAt": 1770778800000,
+      "endAt": 1770865200000,
+      "open": 28.1,
+      "high": 28.700000000000003,
+      "low": 27.700000000000003,
+      "close": 28.200000000000003
+    },
+    {
+      "sessionDate": "2026-02-12",
+      "startAt": 1770865200000,
+      "endAt": 1770951600000,
+      "open": 28.299999999999997,
+      "high": 28.9,
+      "low": 27.9,
+      "close": 28.4
+    },
+    {
+      "sessionDate": "2026-02-13",
+      "startAt": 1770951600000,
+      "endAt": 1771038000000,
+      "open": 28.5,
+      "high": 29.1,
+      "low": 28.1,
+      "close": 28.6
+    },
+    {
+      "sessionDate": "2026-02-14",
+      "startAt": 1771038000000,
+      "endAt": 1771124400000,
+      "open": 28.7,
+      "high": 29.3,
+      "low": 28.3,
+      "close": 28.8
+    },
+    {
+      "sessionDate": "2026-02-15",
+      "startAt": 1771124400000,
+      "endAt": 1771210800000,
+      "open": 28.9,
+      "high": 29.5,
+      "low": 28.5,
+      "close": 29.0
+    },
+    {
+      "sessionDate": "2026-02-16",
+      "startAt": 1771210800000,
+      "endAt": 1771297200000,
+      "open": 29.1,
+      "high": 29.700000000000003,
+      "low": 28.700000000000003,
+      "close": 29.200000000000003
+    },
+    {
+      "sessionDate": "2026-02-17",
+      "startAt": 1771297200000,
+      "endAt": 1771383600000,
+      "open": 29.299999999999997,
+      "high": 29.9,
+      "low": 28.9,
+      "close": 29.4
+    },
+    {
+      "sessionDate": "2026-02-18",
+      "startAt": 1771383600000,
+      "endAt": 1771470000000,
+      "open": 29.5,
+      "high": 30.1,
+      "low": 29.1,
+      "close": 29.6
+    },
+    {
+      "sessionDate": "2026-02-19",
+      "startAt": 1771470000000,
+      "endAt": 1771556400000,
+      "open": 29.7,
+      "high": 30.3,
+      "low": 29.3,
+      "close": 29.8
+    },
+    {
+      "sessionDate": "2026-02-20",
+      "startAt": 1771556400000,
+      "endAt": 1771642800000,
+      "open": 29.9,
+      "high": 30.5,
+      "low": 29.5,
+      "close": 30.0
+    },
+    {
+      "sessionDate": "2026-02-21",
+      "startAt": 1771642800000,
+      "endAt": 1771729200000,
+      "open": 30.1,
+      "high": 30.700000000000003,
+      "low": 29.700000000000003,
+      "close": 30.200000000000003
+    },
+    {
+      "sessionDate": "2026-02-22",
+      "startAt": 1771729200000,
+      "endAt": 1771815600000,
+      "open": 30.299999999999997,
+      "high": 30.9,
+      "low": 29.9,
+      "close": 30.4
+    },
+    {
+      "sessionDate": "2026-02-23",
+      "startAt": 1771815600000,
+      "endAt": 1771902000000,
+      "open": 30.5,
+      "high": 31.1,
+      "low": 30.1,
+      "close": 30.6
+    },
+    {
+      "sessionDate": "2026-02-24",
+      "startAt": 1771902000000,
+      "endAt": 1771988400000,
+      "open": 30.7,
+      "high": 31.3,
+      "low": 30.3,
+      "close": 30.8
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "pullback_last_closed",
+      "h1Bars": [
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798286400000,
+          "endAt": 1798290000000,
+          "open": 1.5,
+          "high": 2.0,
+          "low": 1.0,
+          "close": 1.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798290000000,
+          "endAt": 1798293600000,
+          "open": 1.6,
+          "high": 2.1,
+          "low": 1.1,
+          "close": 1.6
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798293600000,
+          "endAt": 1798297200000,
+          "open": 1.7000000000000002,
+          "high": 2.2,
+          "low": 1.2,
+          "close": 1.7000000000000002
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798297200000,
+          "endAt": 1798300800000,
+          "open": 1.7999999999999998,
+          "high": 2.3,
+          "low": 1.3,
+          "close": 1.7999999999999998
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798300800000,
+          "endAt": 1798304400000,
+          "open": 1.9,
+          "high": 2.4,
+          "low": 1.4,
+          "close": 1.9
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798304400000,
+          "endAt": 1798308000000,
+          "open": 2.0,
+          "high": 2.5,
+          "low": 1.5,
+          "close": 2.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798308000000,
+          "endAt": 1798311600000,
+          "open": 2.1,
+          "high": 2.6,
+          "low": 1.6,
+          "close": 2.1
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798311600000,
+          "endAt": 1798315200000,
+          "open": 2.2,
+          "high": 2.7,
+          "low": 1.7000000000000002,
+          "close": 2.2
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798315200000,
+          "endAt": 1798318800000,
+          "open": 2.3,
+          "high": 2.8,
+          "low": 1.8,
+          "close": 2.3
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798318800000,
+          "endAt": 1798322400000,
+          "open": 2.4,
+          "high": 2.9,
+          "low": 1.9,
+          "close": 2.4
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798322400000,
+          "endAt": 1798326000000,
+          "open": 2.5,
+          "high": 3.0,
+          "low": 2.0,
+          "close": 2.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798326000000,
+          "endAt": 1798329600000,
+          "open": 2.5999999999999996,
+          "high": 3.1,
+          "low": 2.1,
+          "close": 2.5999999999999996
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798329600000,
+          "endAt": 1798333200000,
+          "open": 2.7,
+          "high": 3.2,
+          "low": 2.2,
+          "close": 2.7
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798333200000,
+          "endAt": 1798336800000,
+          "open": 2.8,
+          "high": 3.3,
+          "low": 2.3,
+          "close": 2.8
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798336800000,
+          "endAt": 1798340400000,
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798340400000,
+          "endAt": 1798344000000,
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798344000000,
+          "endAt": 1798347600000,
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798347600000,
+          "endAt": 1798351200000,
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798351200000,
+          "endAt": 1798354800000,
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798354800000,
+          "endAt": 1798358400000,
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798358400000,
+          "endAt": 1798362000000,
+          "open": 11.0,
+          "high": 12.0,
+          "low": 10.0,
+          "close": 11.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798362000000,
+          "endAt": 1798365600000,
+          "open": 10.0,
+          "high": 11.0,
+          "low": 9.0,
+          "close": 10.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798365600000,
+          "endAt": 1798369200000,
+          "open": 12.5,
+          "high": 15.0,
+          "low": 10.0,
+          "close": 12.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798369200000,
+          "endAt": 1798372800000,
+          "open": 11.5,
+          "high": 13.0,
+          "low": 10.0,
+          "close": 11.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798372800000,
+          "endAt": 1798376400000,
+          "open": 11.5,
+          "high": 12.0,
+          "low": 11.0,
+          "close": 11.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798376400000,
+          "endAt": 1798380000000,
+          "open": 14.0,
+          "high": 16.0,
+          "low": 12.0,
+          "close": 15.5
+        }
+      ],
+      "expected": [
+        {
+          "index": 25,
+          "setup": "pullback",
+          "level": 15.0,
+          "triggerClose": 15.5,
+          "confirmedIndex": 22,
+          "higherLowIndex": 21,
+          "higherLowPrice": 9.0,
+          "referencePrice": 15.5,
+          "atr14": 3.358409564655368,
+          "stopPrice": 7.320795217672316,
+          "riskPerShare": 8.179204782327684,
+          "d1FilterState": "aprovado"
+        }
+      ]
+    },
+    {
+      "name": "breakout_last_closed",
+      "h1Bars": [
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798286400000,
+          "endAt": 1798290000000,
+          "open": 1.5,
+          "high": 2.0,
+          "low": 1.0,
+          "close": 1.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798290000000,
+          "endAt": 1798293600000,
+          "open": 1.6,
+          "high": 2.1,
+          "low": 1.1,
+          "close": 1.6
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798293600000,
+          "endAt": 1798297200000,
+          "open": 1.7000000000000002,
+          "high": 2.2,
+          "low": 1.2,
+          "close": 1.7000000000000002
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798297200000,
+          "endAt": 1798300800000,
+          "open": 1.7999999999999998,
+          "high": 2.3,
+          "low": 1.3,
+          "close": 1.7999999999999998
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798300800000,
+          "endAt": 1798304400000,
+          "open": 1.9,
+          "high": 2.4,
+          "low": 1.4,
+          "close": 1.9
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798304400000,
+          "endAt": 1798308000000,
+          "open": 2.0,
+          "high": 2.5,
+          "low": 1.5,
+          "close": 2.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798308000000,
+          "endAt": 1798311600000,
+          "open": 2.1,
+          "high": 2.6,
+          "low": 1.6,
+          "close": 2.1
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798311600000,
+          "endAt": 1798315200000,
+          "open": 2.2,
+          "high": 2.7,
+          "low": 1.7000000000000002,
+          "close": 2.2
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798315200000,
+          "endAt": 1798318800000,
+          "open": 2.3,
+          "high": 2.8,
+          "low": 1.8,
+          "close": 2.3
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798318800000,
+          "endAt": 1798322400000,
+          "open": 2.4,
+          "high": 2.9,
+          "low": 1.9,
+          "close": 2.4
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798322400000,
+          "endAt": 1798326000000,
+          "open": 2.5,
+          "high": 3.0,
+          "low": 2.0,
+          "close": 2.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798326000000,
+          "endAt": 1798329600000,
+          "open": 2.5999999999999996,
+          "high": 3.1,
+          "low": 2.1,
+          "close": 2.5999999999999996
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798329600000,
+          "endAt": 1798333200000,
+          "open": 2.7,
+          "high": 3.2,
+          "low": 2.2,
+          "close": 2.7
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798333200000,
+          "endAt": 1798336800000,
+          "open": 2.8,
+          "high": 3.3,
+          "low": 2.3,
+          "close": 2.8
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798336800000,
+          "endAt": 1798340400000,
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798340400000,
+          "endAt": 1798344000000,
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798344000000,
+          "endAt": 1798347600000,
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798347600000,
+          "endAt": 1798351200000,
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798351200000,
+          "endAt": 1798354800000,
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798354800000,
+          "endAt": 1798358400000,
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798358400000,
+          "endAt": 1798362000000,
+          "open": 13.5,
+          "high": 17.0,
+          "low": 10.0,
+          "close": 13.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798362000000,
+          "endAt": 1798365600000,
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798365600000,
+          "endAt": 1798369200000,
+          "open": 12.5,
+          "high": 15.0,
+          "low": 10.0,
+          "close": 12.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798369200000,
+          "endAt": 1798372800000,
+          "open": 12.0,
+          "high": 14.0,
+          "low": 10.0,
+          "close": 12.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798372800000,
+          "endAt": 1798376400000,
+          "open": 11.5,
+          "high": 12.0,
+          "low": 11.0,
+          "close": 11.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798376400000,
+          "endAt": 1798380000000,
+          "open": 16.5,
+          "high": 21.0,
+          "low": 12.0,
+          "close": 20.5
+        }
+      ],
+      "expected": [
+        {
+          "index": 25,
+          "setup": "breakout",
+          "level": 20.0,
+          "triggerClose": 20.5,
+          "confirmedIndex": 18,
+          "higherLowIndex": 21,
+          "higherLowPrice": 9.0,
+          "referencePrice": 20.5,
+          "atr14": 4.190599622581912,
+          "stopPrice": 6.904700188709044,
+          "riskPerShare": 13.595299811290957,
+          "d1FilterState": "aprovado"
+        }
+      ]
+    },
+    {
+      "name": "retest_last_closed",
+      "h1Bars": [
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798286400000,
+          "endAt": 1798290000000,
+          "open": 1.5,
+          "high": 2.0,
+          "low": 1.0,
+          "close": 1.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798290000000,
+          "endAt": 1798293600000,
+          "open": 1.6,
+          "high": 2.1,
+          "low": 1.1,
+          "close": 1.6
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798293600000,
+          "endAt": 1798297200000,
+          "open": 1.7000000000000002,
+          "high": 2.2,
+          "low": 1.2,
+          "close": 1.7000000000000002
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798297200000,
+          "endAt": 1798300800000,
+          "open": 1.7999999999999998,
+          "high": 2.3,
+          "low": 1.3,
+          "close": 1.7999999999999998
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798300800000,
+          "endAt": 1798304400000,
+          "open": 1.9,
+          "high": 2.4,
+          "low": 1.4,
+          "close": 1.9
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798304400000,
+          "endAt": 1798308000000,
+          "open": 2.0,
+          "high": 2.5,
+          "low": 1.5,
+          "close": 2.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798308000000,
+          "endAt": 1798311600000,
+          "open": 2.1,
+          "high": 2.6,
+          "low": 1.6,
+          "close": 2.1
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798311600000,
+          "endAt": 1798315200000,
+          "open": 2.2,
+          "high": 2.7,
+          "low": 1.7000000000000002,
+          "close": 2.2
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798315200000,
+          "endAt": 1798318800000,
+          "open": 2.3,
+          "high": 2.8,
+          "low": 1.8,
+          "close": 2.3
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798318800000,
+          "endAt": 1798322400000,
+          "open": 2.4,
+          "high": 2.9,
+          "low": 1.9,
+          "close": 2.4
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798322400000,
+          "endAt": 1798326000000,
+          "open": 2.5,
+          "high": 3.0,
+          "low": 2.0,
+          "close": 2.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798326000000,
+          "endAt": 1798329600000,
+          "open": 2.5999999999999996,
+          "high": 3.1,
+          "low": 2.1,
+          "close": 2.5999999999999996
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798329600000,
+          "endAt": 1798333200000,
+          "open": 2.7,
+          "high": 3.2,
+          "low": 2.2,
+          "close": 2.7
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798333200000,
+          "endAt": 1798336800000,
+          "open": 2.8,
+          "high": 3.3,
+          "low": 2.3,
+          "close": 2.8
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798336800000,
+          "endAt": 1798340400000,
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798340400000,
+          "endAt": 1798344000000,
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798344000000,
+          "endAt": 1798347600000,
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798347600000,
+          "endAt": 1798351200000,
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798351200000,
+          "endAt": 1798354800000,
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798354800000,
+          "endAt": 1798358400000,
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798358400000,
+          "endAt": 1798362000000,
+          "open": 13.5,
+          "high": 17.0,
+          "low": 10.0,
+          "close": 13.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798362000000,
+          "endAt": 1798365600000,
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798365600000,
+          "endAt": 1798369200000,
+          "open": 15.5,
+          "high": 21.0,
+          "low": 10.0,
+          "close": 20.5
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798369200000,
+          "endAt": 1798372800000,
+          "open": 19.9,
+          "high": 20.8,
+          "low": 19.0,
+          "close": 20.3
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798372800000,
+          "endAt": 1798376400000,
+          "open": 20.7,
+          "high": 20.9,
+          "low": 20.5,
+          "close": 20.7
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798376400000,
+          "endAt": 1798380000000,
+          "open": 20.7,
+          "high": 21.0,
+          "low": 20.4,
+          "close": 20.7
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798380000000,
+          "endAt": 1798383600000,
+          "open": 20.6,
+          "high": 21.1,
+          "low": 20.1,
+          "close": 20.6
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798383600000,
+          "endAt": 1798387200000,
+          "open": 20.9,
+          "high": 21.2,
+          "low": 20.6,
+          "close": 20.9
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798387200000,
+          "endAt": 1798390800000,
+          "open": 21.0,
+          "high": 21.3,
+          "low": 20.7,
+          "close": 21.0
+        },
+        {
+          "sessionDate": "2026-12-26",
+          "startAt": 1798390800000,
+          "endAt": 1798394400000,
+          "open": 21.15,
+          "high": 21.5,
+          "low": 20.8,
+          "close": 21.0
+        }
+      ],
+      "expected": [
+        {
+          "index": 29,
+          "setup": "breakout_retest",
+          "level": 20.8,
+          "triggerClose": 21.0,
+          "confirmedIndex": 23,
+          "higherLowIndex": 26,
+          "higherLowPrice": 20.1,
+          "referencePrice": 21.0,
+          "atr14": 2.9615269935723845,
+          "stopPrice": 18.61923650321381,
+          "riskPerShare": 2.380763496786191,
+          "d1FilterState": "aprovado"
+        }
+      ]
+    }
+  ]
+}

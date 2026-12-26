@@ -2,15 +2,17 @@
 
 Módulo Fiscal independente para registro, organização e apuração de operações de renda variável. Este repositório contém o núcleo Python, as migrations e evidências do schema Supabase, os testes e a interface web estática.
 
-O projeto foi extraído do Robô Trader Sinais B3 em 04/12/2026. Seu desenvolvimento é independente: o motor de sinais não é dependência do Fiscal e não faz parte deste repositório.
+O núcleo fiscal permanece independente. A página Sinais passa a ser desenvolvida aqui; seu núcleo técnico D-061 foi extraído seletivamente do robo-swing-trade-sinais-piloto para src/trading_signals, com proveniência em docs/trading/PROVENIENCIA_NUCLEO_D061.md. O piloto original permanece preservado como histórico de backtests e experimentos; não há dependência em tempo de execução entre os repositórios.
 
 ## Estrutura
 
 - `src/fiscal/` — núcleo fiscal Python, créditos históricos e caminhos locais.
+- src/trading_signals/ — núcleo técnico D-061 extraído e isolado (modelos, indicadores, estrutura, setups, sinais, dimensionamento e scanner).
 - `src/robo_swing_trade_b3/` e `src/daytrade_swingtrade/` — shims antigos de compatibilidade, sem importação do motor de sinais.
 - `fiscal/supabase/` — migrations, snapshots aplicados, propostas, rascunhos, SQL administrativo, diagnósticos e testes.
 - `fiscal/scripts/` — execução controlada de migrations, verificação, backup/restauração e leitura de credenciais locais.
 - `docs/fiscal/` — arquitetura, banco, contratos, decisões e evidências de homologação/aplicação.
+- docs/trading/ — proveniência, escopo e evidências da extração do módulo técnico para a página Sinais.
 - `site-fiscal/` — interface HTML/CSS/JavaScript, autenticação e integração com as APIs do Supabase.
 - `tests/` — testes unitários, de integração simulada e de schema.
 

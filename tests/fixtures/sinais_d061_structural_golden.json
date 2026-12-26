@@ -1,0 +1,1290 @@
+{
+  "schema": 1,
+  "reference": "trading_signals.engine.setups Python functions; generated from deterministic D-034/D-035/D-036 fixtures",
+  "scenarios": [
+    {
+      "name": "pullback_positive",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "open": 11.0,
+          "high": 12.0,
+          "low": 10.0,
+          "close": 11.0
+        },
+        {
+          "open": 10.0,
+          "high": 11.0,
+          "low": 9.0,
+          "close": 10.0
+        },
+        {
+          "open": 12.5,
+          "high": 15.0,
+          "low": 10.0,
+          "close": 12.5
+        },
+        {
+          "open": 11.5,
+          "high": 13.0,
+          "low": 10.0,
+          "close": 11.5
+        },
+        {
+          "open": 11.5,
+          "high": 12.0,
+          "low": 11.0,
+          "close": 11.5
+        },
+        {
+          "open": 14.0,
+          "high": 16.0,
+          "low": 12.0,
+          "close": 15.5
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        }
+      ],
+      "expected": {
+        "pullback": [
+          {
+            "setup": "pullback",
+            "level": 15.0,
+            "triggerIndex": 11,
+            "triggerClose": 15.5,
+            "confirmedIndex": 8,
+            "higherLowIndex": 7,
+            "higherLowPrice": 9.0
+          }
+        ],
+        "breakout": [],
+        "breakout_retest": []
+      }
+    },
+    {
+      "name": "pullback_equal_level",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "open": 11.0,
+          "high": 12.0,
+          "low": 10.0,
+          "close": 11.0
+        },
+        {
+          "open": 10.0,
+          "high": 11.0,
+          "low": 9.0,
+          "close": 10.0
+        },
+        {
+          "open": 12.5,
+          "high": 15.0,
+          "low": 10.0,
+          "close": 12.5
+        },
+        {
+          "open": 11.5,
+          "high": 13.0,
+          "low": 10.0,
+          "close": 11.5
+        },
+        {
+          "open": 11.5,
+          "high": 12.0,
+          "low": 11.0,
+          "close": 11.5
+        },
+        {
+          "open": 14.0,
+          "high": 16.0,
+          "low": 12.0,
+          "close": 15.0
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        }
+      ],
+      "expected": {
+        "pullback": [],
+        "breakout": [],
+        "breakout_retest": []
+      }
+    },
+    {
+      "name": "pullback_before_lh_confirmation",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 19.0
+        },
+        {
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "open": 11.0,
+          "high": 12.0,
+          "low": 10.0,
+          "close": 11.0
+        },
+        {
+          "open": 10.0,
+          "high": 11.0,
+          "low": 9.0,
+          "close": 10.0
+        },
+        {
+          "open": 12.5,
+          "high": 15.0,
+          "low": 10.0,
+          "close": 12.5
+        },
+        {
+          "open": 11.5,
+          "high": 13.0,
+          "low": 10.0,
+          "close": 11.5
+        },
+        {
+          "open": 11.5,
+          "high": 12.0,
+          "low": 11.0,
+          "close": 11.5
+        },
+        {
+          "open": 14.0,
+          "high": 16.0,
+          "low": 12.0,
+          "close": 14.0
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        }
+      ],
+      "expected": {
+        "pullback": [],
+        "breakout": [],
+        "breakout_retest": []
+      }
+    },
+    {
+      "name": "breakout_positive",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "open": 13.5,
+          "high": 17.0,
+          "low": 10.0,
+          "close": 13.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 12.5,
+          "high": 15.0,
+          "low": 10.0,
+          "close": 12.5
+        },
+        {
+          "open": 12.0,
+          "high": 14.0,
+          "low": 10.0,
+          "close": 12.0
+        },
+        {
+          "open": 11.5,
+          "high": 12.0,
+          "low": 11.0,
+          "close": 11.5
+        },
+        {
+          "open": 16.5,
+          "high": 21.0,
+          "low": 12.0,
+          "close": 20.5
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        }
+      ],
+      "expected": {
+        "pullback": [],
+        "breakout": [
+          {
+            "setup": "breakout",
+            "level": 20.0,
+            "triggerIndex": 11,
+            "triggerClose": 20.5,
+            "confirmedIndex": 4,
+            "higherLowIndex": 7,
+            "higherLowPrice": 9.0
+          }
+        ],
+        "breakout_retest": []
+      }
+    },
+    {
+      "name": "breakout_equal_resistance",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "open": 13.5,
+          "high": 17.0,
+          "low": 10.0,
+          "close": 13.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 12.5,
+          "high": 15.0,
+          "low": 10.0,
+          "close": 12.5
+        },
+        {
+          "open": 12.0,
+          "high": 14.0,
+          "low": 10.0,
+          "close": 12.0
+        },
+        {
+          "open": 11.5,
+          "high": 12.0,
+          "low": 11.0,
+          "close": 11.5
+        },
+        {
+          "open": 16.5,
+          "high": 21.0,
+          "low": 12.0,
+          "close": 20.0
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        }
+      ],
+      "expected": {
+        "pullback": [],
+        "breakout": [],
+        "breakout_retest": []
+      }
+    },
+    {
+      "name": "breakout_hl_before_resistance_confirmation",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.9,
+          "high": 16.0,
+          "low": 9.8,
+          "close": 12.9
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "open": 13.6,
+          "high": 18.0,
+          "low": 9.2,
+          "close": 13.6
+        },
+        {
+          "open": 13.5,
+          "high": 17.0,
+          "low": 10.0,
+          "close": 13.5
+        },
+        {
+          "open": 13.0,
+          "high": 16.0,
+          "low": 10.0,
+          "close": 13.0
+        },
+        {
+          "open": 12.5,
+          "high": 15.0,
+          "low": 10.0,
+          "close": 12.5
+        },
+        {
+          "open": 12.0,
+          "high": 14.0,
+          "low": 10.0,
+          "close": 12.0
+        },
+        {
+          "open": 11.5,
+          "high": 12.0,
+          "low": 11.0,
+          "close": 11.5
+        },
+        {
+          "open": 16.5,
+          "high": 21.0,
+          "low": 12.0,
+          "close": 20.5
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        },
+        {
+          "open": 14.5,
+          "high": 17.0,
+          "low": 12.0,
+          "close": 14.5
+        }
+      ],
+      "expected": {
+        "pullback": [],
+        "breakout": [],
+        "breakout_retest": []
+      }
+    },
+    {
+      "name": "retest_positive",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "open": 13.5,
+          "high": 17.0,
+          "low": 10.0,
+          "close": 13.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.5,
+          "high": 21.0,
+          "low": 10.0,
+          "close": 20.5
+        },
+        {
+          "open": 19.9,
+          "high": 20.8,
+          "low": 19.0,
+          "close": 20.3
+        },
+        {
+          "open": 20.7,
+          "high": 20.9,
+          "low": 20.5,
+          "close": 20.7
+        },
+        {
+          "open": 20.7,
+          "high": 21.0,
+          "low": 20.4,
+          "close": 20.7
+        },
+        {
+          "open": 20.6,
+          "high": 21.1,
+          "low": 20.1,
+          "close": 20.6
+        },
+        {
+          "open": 20.9,
+          "high": 21.2,
+          "low": 20.6,
+          "close": 20.9
+        },
+        {
+          "open": 21.0,
+          "high": 21.3,
+          "low": 20.7,
+          "close": 21.0
+        },
+        {
+          "open": 21.15,
+          "high": 21.5,
+          "low": 20.8,
+          "close": 21.0
+        }
+      ],
+      "expected": {
+        "pullback": [],
+        "breakout": [],
+        "breakout_retest": [
+          {
+            "setup": "breakout_retest",
+            "level": 20.8,
+            "triggerIndex": 15,
+            "triggerClose": 21.0,
+            "confirmedIndex": 9,
+            "higherLowIndex": 12,
+            "higherLowPrice": 20.1
+          }
+        ]
+      }
+    },
+    {
+      "name": "retest_without_touch",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "open": 13.5,
+          "high": 17.0,
+          "low": 10.0,
+          "close": 13.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.5,
+          "high": 21.0,
+          "low": 10.0,
+          "close": 20.5
+        },
+        {
+          "open": 20.65,
+          "high": 20.8,
+          "low": 20.5,
+          "close": 20.65
+        },
+        {
+          "open": 20.7,
+          "high": 20.9,
+          "low": 20.5,
+          "close": 20.7
+        },
+        {
+          "open": 20.7,
+          "high": 21.0,
+          "low": 20.4,
+          "close": 20.7
+        },
+        {
+          "open": 20.6,
+          "high": 21.1,
+          "low": 20.1,
+          "close": 20.6
+        },
+        {
+          "open": 20.9,
+          "high": 21.2,
+          "low": 20.6,
+          "close": 20.9
+        },
+        {
+          "open": 21.0,
+          "high": 21.3,
+          "low": 20.7,
+          "close": 21.0
+        },
+        {
+          "open": 21.15,
+          "high": 21.5,
+          "low": 20.8,
+          "close": 21.0
+        },
+        {
+          "open": 21.25,
+          "high": 21.6,
+          "low": 20.9,
+          "close": 21.25
+        }
+      ],
+      "expected": {
+        "pullback": [],
+        "breakout": [
+          {
+            "setup": "breakout",
+            "level": 21.0,
+            "triggerIndex": 16,
+            "triggerClose": 21.25,
+            "confirmedIndex": 8,
+            "higherLowIndex": 12,
+            "higherLowPrice": 20.1
+          }
+        ],
+        "breakout_retest": []
+      }
+    },
+    {
+      "name": "retest_invalidated_before_trigger",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "open": 13.5,
+          "high": 17.0,
+          "low": 10.0,
+          "close": 13.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.5,
+          "high": 21.0,
+          "low": 10.0,
+          "close": 20.5
+        },
+        {
+          "open": 19.9,
+          "high": 20.8,
+          "low": 19.0,
+          "close": 20.3
+        },
+        {
+          "open": 20.7,
+          "high": 20.9,
+          "low": 20.5,
+          "close": 20.7
+        },
+        {
+          "open": 20.7,
+          "high": 21.0,
+          "low": 20.4,
+          "close": 20.7
+        },
+        {
+          "open": 20.6,
+          "high": 21.1,
+          "low": 20.1,
+          "close": 20.6
+        },
+        {
+          "open": 20.9,
+          "high": 21.2,
+          "low": 20.6,
+          "close": 20.9
+        },
+        {
+          "open": 21.0,
+          "high": 21.3,
+          "low": 20.7,
+          "close": 21.0
+        },
+        {
+          "open": 20.5,
+          "high": 21.5,
+          "low": 19.5,
+          "close": 19.9
+        },
+        {
+          "open": 21.25,
+          "high": 21.6,
+          "low": 20.9,
+          "close": 21.0
+        }
+      ],
+      "expected": {
+        "pullback": [],
+        "breakout": [],
+        "breakout_retest": []
+      }
+    },
+    {
+      "name": "retest_hl_not_above_resistance",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "open": 13.5,
+          "high": 17.0,
+          "low": 10.0,
+          "close": 13.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.5,
+          "high": 21.0,
+          "low": 10.0,
+          "close": 20.5
+        },
+        {
+          "open": 19.9,
+          "high": 20.8,
+          "low": 19.0,
+          "close": 20.3
+        },
+        {
+          "open": 20.7,
+          "high": 20.9,
+          "low": 20.5,
+          "close": 20.7
+        },
+        {
+          "open": 20.7,
+          "high": 21.0,
+          "low": 20.4,
+          "close": 20.7
+        },
+        {
+          "open": 20.450000000000003,
+          "high": 21.1,
+          "low": 19.8,
+          "close": 20.450000000000003
+        },
+        {
+          "open": 20.9,
+          "high": 21.2,
+          "low": 20.6,
+          "close": 20.9
+        },
+        {
+          "open": 21.0,
+          "high": 21.3,
+          "low": 20.7,
+          "close": 21.0
+        },
+        {
+          "open": 21.15,
+          "high": 21.5,
+          "low": 20.8,
+          "close": 21.0
+        },
+        {
+          "open": 21.25,
+          "high": 21.6,
+          "low": 20.9,
+          "close": 21.25
+        }
+      ],
+      "expected": {
+        "pullback": [],
+        "breakout": [
+          {
+            "setup": "breakout",
+            "level": 21.0,
+            "triggerIndex": 16,
+            "triggerClose": 21.25,
+            "confirmedIndex": 8,
+            "higherLowIndex": 12,
+            "higherLowPrice": 19.8
+          }
+        ],
+        "breakout_retest": []
+      }
+    },
+    {
+      "name": "retest_without_initial_breakout",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "open": 13.5,
+          "high": 17.0,
+          "low": 10.0,
+          "close": 13.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.5,
+          "high": 21.0,
+          "low": 10.0,
+          "close": 15.5
+        },
+        {
+          "open": 19.9,
+          "high": 20.8,
+          "low": 19.0,
+          "close": 20.3
+        },
+        {
+          "open": 20.7,
+          "high": 20.9,
+          "low": 20.5,
+          "close": 20.7
+        },
+        {
+          "open": 20.7,
+          "high": 21.0,
+          "low": 20.4,
+          "close": 20.7
+        },
+        {
+          "open": 20.6,
+          "high": 21.1,
+          "low": 20.1,
+          "close": 20.6
+        },
+        {
+          "open": 20.9,
+          "high": 21.2,
+          "low": 20.6,
+          "close": 20.9
+        },
+        {
+          "open": 21.0,
+          "high": 21.3,
+          "low": 20.7,
+          "close": 21.0
+        },
+        {
+          "open": 21.15,
+          "high": 21.5,
+          "low": 20.8,
+          "close": 21.0
+        },
+        {
+          "open": 21.25,
+          "high": 21.6,
+          "low": 20.9,
+          "close": 21.25
+        }
+      ],
+      "expected": {
+        "pullback": [],
+        "breakout": [
+          {
+            "setup": "breakout",
+            "level": 21.0,
+            "triggerIndex": 16,
+            "triggerClose": 21.25,
+            "confirmedIndex": 8,
+            "higherLowIndex": 12,
+            "higherLowPrice": 20.1
+          }
+        ],
+        "breakout_retest": []
+      }
+    },
+    {
+      "name": "retest_close_equal_rejection_high",
+      "candles": [
+        {
+          "open": 10.0,
+          "high": 12.0,
+          "low": 8.0,
+          "close": 10.0
+        },
+        {
+          "open": 10.5,
+          "high": 13.0,
+          "low": 8.0,
+          "close": 10.5
+        },
+        {
+          "open": 10.5,
+          "high": 14.0,
+          "low": 7.0,
+          "close": 10.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.0,
+          "high": 20.0,
+          "low": 10.0,
+          "close": 15.0
+        },
+        {
+          "open": 14.0,
+          "high": 18.0,
+          "low": 10.0,
+          "close": 14.0
+        },
+        {
+          "open": 13.5,
+          "high": 17.0,
+          "low": 10.0,
+          "close": 13.5
+        },
+        {
+          "open": 12.5,
+          "high": 16.0,
+          "low": 9.0,
+          "close": 12.5
+        },
+        {
+          "open": 15.5,
+          "high": 21.0,
+          "low": 10.0,
+          "close": 20.5
+        },
+        {
+          "open": 19.9,
+          "high": 20.8,
+          "low": 19.0,
+          "close": 20.3
+        },
+        {
+          "open": 20.7,
+          "high": 20.9,
+          "low": 20.5,
+          "close": 20.7
+        },
+        {
+          "open": 20.7,
+          "high": 21.0,
+          "low": 20.4,
+          "close": 20.7
+        },
+        {
+          "open": 20.6,
+          "high": 21.1,
+          "low": 20.1,
+          "close": 20.6
+        },
+        {
+          "open": 20.9,
+          "high": 21.2,
+          "low": 20.6,
+          "close": 20.9
+        },
+        {
+          "open": 21.0,
+          "high": 21.3,
+          "low": 20.7,
+          "close": 21.0
+        },
+        {
+          "open": 21.15,
+          "high": 21.5,
+          "low": 20.8,
+          "close": 20.8
+        }
+      ],
+      "expected": {
+        "pullback": [],
+        "breakout": [],
+        "breakout_retest": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="favicon.png"><title>Fiscal Trader — Sinais</title>
+<style>
+:root{--bg:#0f172a;--panel:#1e293b;--panel2:#0b1220;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--border)}.header-inner{max-width:1250px;margin:auto;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,520px) auto;gap:16px;align-items:center}
+.brand{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.brand h1{font-size:20px;margin:0}.badge{padding:2px 8px;border:1px solid var(--border);border-radius:20px;color:var(--muted);font-size:12px}
+#authSection{padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--panel);text-align:center}#loginForm{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}
+label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:13px}input,select,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:7px}button{cursor:pointer;background:#164e63}button:disabled{opacity:.45;cursor:not-allowed}.ghost{background:transparent}
+.nav{display:flex;gap:12px;white-space:nowrap}.nav a{color:var(--accent);text-decoration:none}main{max-width:1100px;margin:auto;padding:18px 16px 48px}
+section{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin:14px 0}h2{font-size:18px;margin:0 0 8px}h3{font-size:15px;margin:0 0 6px}
+.muted{color:var(--muted);font-size:13px}.warning{color:#fcd34d}.success{color:#86efac}.error{color:#fca5a5}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.filebox{border:1px dashed var(--border);border-radius:8px;padding:12px;min-width:0}.filebox input{width:100%;margin-top:8px}.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.adjust-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.adjust-grid label{display:flex;flex-direction:column}.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}th{color:var(--muted)}#signalRows details{min-width:220px;white-space:normal}#signalRows summary{cursor:pointer;color:var(--accent)}.snapshot-detail{min-width:300px;max-width:520px;white-space:normal}.snapshot-detail p{margin:8px 0}
+#status{margin-top:12px;white-space:pre-wrap}footer{max-width:1100px;margin:auto;padding:14px 16px;border-top:1px solid var(--border);color:var(--muted);font-size:12px}[hidden]{display:none!important}
+@media(max-width:850px){.header-inner{grid-template-columns:1fr auto}.header-inner #authSection{grid-column:1/-1;grid-row:2}#loginForm{grid-template-columns:1fr}.nav{grid-column:2;grid-row:1}}
+@media(max-width:520px){.header-inner{grid-template-columns:1fr}.nav{grid-column:1;grid-row:2}.header-inner #authSection{grid-row:3}.brand{justify-content:space-between}}
+</style></head>
+<body>
+<header><div class="header-inner">
+ <div class="brand"><h1>Fiscal Trader — Sinais</h1><span id="authBadge" class="badge">Sem sessão</span></div>
+ <section id="authSection"><p id="authHint" class="muted" hidden></p>
+  <form id="loginForm" novalidate><label>E-mail<input id="authEmail" type="email" autocomplete="username" required disabled></label><label>Senha<input id="authPassword" type="password" autocomplete="current-password" required disabled></label><button id="btnLogin" type="submit" disabled>Entrar</button></form>
+  <div id="authUser" hidden>Conectado como <b id="authEmailShow"></b></div><ul id="authMsg" aria-live="polite"></ul><button id="btnRetry" class="ghost" type="button" hidden>Recarregar</button>
+ </section>
+ <div class="nav"><a href="index.html">Fiscal</a><a href="risco.html" target="_blank" rel="noopener">Risco</a><a href="sinais.html" aria-current="page">Sinais</a><span id="authLogout" hidden><button id="btnLogout" class="ghost" type="button">Sair</button></span></div>
+</div></header>
+<main id="appContent" hidden>
+ <section><h2>Importação manual — Profit Pro</h2>
+  <p class="muted">Selecione os CSVs exportados manualmente. Os arquivos são lidos e processados nesta aba, somente em memória. Nenhum conteúdo é enviado ao Supabase, backend, Google Drive ou terceiros.</p>
+  <p class="warning">O CSV não registra as opções de ajustes corporativos. Confira as opções marcadas em cada exportação e declare-as separadamente. Não use a configuração atual como prova de uma exportação anterior. A seleção abaixo vale para todos os arquivos do lote; se os arquivos tiverem perfis diferentes, importe-os em lotes separados.</p>
+  <div class="adjust-grid">
+   <label>Dividendos, juros e bonificações (Ctrl+J)<select id="adjDividends"><option value="">Selecione…</option><option value="true">Habilitado na exportação</option><option value="false">Desabilitado na exportação</option></select></label>
+   <label>Splits e grupamentos (Ctrl+K)<select id="adjSplits"><option value="">Selecione…</option><option value="true">Habilitado na exportação</option><option value="false">Desabilitado na exportação</option></select></label>
+  </div>
+ </section>
+ <section><div class="grid">
+  <div class="filebox"><h3>Diário — D1</h3><p class="muted">8 campos por linha. Um arquivo por ativo.</p><input id="filesD1" type="file" accept=".csv,text/csv" multiple></div>
+  <div class="filebox"><h3>60 minutos — H1</h3><p class="muted">9 campos por linha. Um arquivo por ativo.</p><input id="filesH1" type="file" accept=".csv,text/csv" multiple></div>
+  <div class="filebox"><h3>30 minutos — M30</h3><p class="muted">9 campos por linha. Não é convertido automaticamente para H1.</p><input id="filesM30" type="file" accept=".csv,text/csv" multiple></div>
+ </div>
+ <div class="actions"><button id="btnImport" type="button" disabled>Validar e importar para esta sessão</button><button id="btnClear" class="ghost" type="button">Limpar dados da sessão</button><span id="fileCount" class="muted">Nenhum arquivo selecionado.</span></div>
+ <div id="status" class="muted" role="status" aria-live="polite"></div></section>
+ <section><h2>Séries disponíveis nesta sessão</h2><p class="muted">D-061 exige D1 + H1 do mesmo ativo e perfil de ajuste compatível. Um perfil misto é preservado, mas não será habilitado automaticamente no motor.</p>
+  <div class="table-wrap"><table><thead><tr><th>Ativo</th><th>Timeframe</th><th>Candles fechados</th><th>Período</th><th>Ctrl+J / Ctrl+K</th><th>Disponibilidade</th></tr></thead><tbody id="seriesRows"><tr><td colspan="6" class="muted">Nenhuma série importada.</td></tr></tbody></table></div>
+ </section>
+ <section id="signalsSection"><h2>Gatilhos técnicos D-061 + dimensionamento D-070</h2>
+  <p class="muted">Análise do último candle H1 fechado, filtro direcional D1 e estrutura 2+2. O orçamento de cada sinal acompanha automaticamente o saldo disponível da página Risco. O Stop Gain é calculado em +1R. M30 permanece independente e não é convertido em H1.</p>
+  <p class="warning">Os valores são referências informativas, não ordens. Custos, encargos e slippage não foram aprovados e não são presumidos como zero. A qualidade MPQS permanece pendente de calibração.</p>
+  <p><b>Orçamento automático (saldo disponível da página Risco):</b> <span id="riskBudgetValue">Indisponível</span></p>
+  <p id="riskBudgetStatus" class="muted" role="status" aria-live="polite">Aguardando o saldo disponível da página Risco em outra aba.</p>
+  <p id="signalStatus" class="muted" role="status" aria-live="polite">Importe séries D1 e H1 do mesmo ativo para habilitar a análise.</p>
+  <div class="table-wrap"><table><thead><tr><th>Ativo</th><th>Setup</th><th>Candle H1</th><th>Entrada</th><th>Orçamento</th><th>Qtd.</th><th>Compra bruta</th><th>Stop Loss</th><th>Stop Gain (+1R)</th><th>Perda bruta</th><th>Ganho bruto</th><th>Retrato D-081</th></tr></thead><tbody id="signalRows"><tr><td colspan="12" class="muted">Aguardando séries D1 + H1.</td></tr></tbody></table></div>
+ </section>
+  <section><h2>Validações aplicadas</h2><ul class="muted">
+  <li>CSV nativo sem cabeçalho, separado por ponto e vírgula, decimal brasileiro, data DD/MM/AAAA e hora HH:MM:SS.</li>
+  <li>Validação de ticker, colunas, datas, horários, preços, OHLC, volumes, duplicidades e candles futuros.</li>
+  <li>Candle incompleto mais recente é descartado; candle incompleto anterior bloqueia o arquivo.</li>
+  <li>Não são sintetizados candles nem preenchidas lacunas.</li>
+  <li>Recarregar ou fechar esta página encerra a sessão e exige nova importação.</li>
+ </ul></section>
+</main>
+<footer id="appFooter" hidden>Importação local e temporária. Esta página não executa, envia ou simula ordens.</footer>
+<script src="config.js"></script><script src="vendor/supabase-js-2.120.0.js"></script><script src="auth.js"></script><script src="sinais-import.js"></script><script src="sinais-engine.js"></script>
+<script>
+(function(){
+ "use strict";const $=id=>document.getElementById(id);let session=window.SinaisProfitProImport.createProfitProImportSession(),authenticated=false;
+  let riskBudget=null,riskBudgetOwner=null,riskBudgetReceivedAt=0,riskBudgetReason="",riskBudgetChannel=null,lastBudgetRequestAt=0,budgetRequestSequence=0;
+  const RISK_BUDGET_CHANNEL="fiscal-trader-risk-budget-v1";
+ const inputs=[["D1","filesD1"],["H1","filesH1"],["M30","filesM30"]];
+ function adjustments(){const a=$("adjDividends").value,b=$("adjSplits").value;if(!a||!b)return null;return{dividendsInterestBonifications:a==="true",splitsReverseSplits:b==="true"};}
+ function adjustmentLabel(a){return(a.dividendsInterestBonifications?"Sim":"Não")+" / "+(a.splitsReverseSplits?"Sim":"Não");}
+ function selectedCount(){return inputs.reduce((n,x)=>n+$(x[1]).files.length,0);}
+ function updateControls(){$("fileCount").textContent=selectedCount()+" arquivo(s) selecionado(s).";$("btnImport").disabled=!authenticated||!adjustments()||selectedCount()===0;}
+ function status(message,kind){$("status").textContent=message;$("status").className=kind||"muted";}
+ function render(){
+  const list=session.list(),groups=new Map();for(const x of list){if(!groups.has(x.symbol))groups.set(x.symbol,{});groups.get(x.symbol)[x.timeframe]=x;}
+  const rows=list.map(x=>{
+   const p=groups.get(x.symbol),same=p.D1&&p.H1&&JSON.stringify(p.D1.adjustments)===JSON.stringify(p.H1.adjustments);
+   const mixed=x.adjustments.dividendsInterestBonifications!==x.adjustments.splitsReverseSplits;
+   const availability=x.timeframe==="M30"?"Série alternativa":mixed?"Perfil misto — D-061 bloqueado":same?"Par D1 + H1 disponível":(p.D1&&p.H1?"Ajustes incompatíveis entre D1 e H1":"Aguardando "+(x.timeframe==="D1"?"H1":"D1"));
+   return "<tr><td>"+x.symbol+"</td><td>"+x.timeframe+"</td><td>"+x.count+"</td><td>"+x.firstSessionDate+" a "+x.lastSessionDate+"</td><td>"+adjustmentLabel(x.adjustments)+"</td><td>"+availability+"</td></tr>";
+  });
+  $("seriesRows").innerHTML=rows.length?rows.join(""):'<tr><td colspan="6" class="muted">Nenhuma série importada.</td></tr>';
+ }
+ function fmtMoney(value){return value===null||value===undefined?"\u2014":new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(value);}
+ function fmtNumber(value,digits=2){return value===null||value===undefined?"Indispon\u00edvel":Number(value).toLocaleString("pt-BR",{minimumFractionDigits:digits,maximumFractionDigits:digits});}
+ function fmtPercent(value){if(value===null||value===undefined)return"Indispon\u00edvel";return(value>0?"+":"")+fmtNumber(value,2)+"%";}
+  function renderRiskBudget(){
+   const value=$("riskBudgetValue"),statusEl=$("riskBudgetStatus");
+   if(!value||!statusEl)return;
+   if(!riskBudgetChannel){value.textContent="Indisponível";statusEl.textContent="Este navegador não oferece comunicação temporária entre abas. O dimensionamento permanece bloqueado.";return;}
+   if(riskBudget===null){value.textContent="Indisponível";statusEl.textContent=riskBudgetReason||"Aguardando saldo disponível da página Risco. Abra Risco em outra aba e mantenha-a aberta.";return;}
+   value.textContent=fmtMoney(riskBudget);
+   if(riskBudget<0)statusEl.textContent="O saldo disponível da página Risco está negativo. O dimensionamento está bloqueado.";
+   else statusEl.textContent="Saldo recebido da página Risco e atualizado em tempo real enquanto a conexão entre as abas estiver ativa.";
+  }
+  function getAuthOwner(){return window.FiscalAuth&&typeof window.FiscalAuth.getUserId==="function"?window.FiscalAuth.getUserId():null;}
+  function requestRiskBudget(){
+   const owner=getAuthOwner();
+   if(!riskBudgetChannel||!authenticated||!owner)return;
+   lastBudgetRequestAt=Date.now();
+   riskBudgetChannel.postMessage({version:1,source:"sinais",type:"request-balance",owner,requestId:++budgetRequestSequence});
+  }
+  function receiveRiskBudget(event){
+   const data=event&&event.data,owner=getAuthOwner();
+   if(!data||data.version!==1||data.source!=="risco"||!owner||data.owner!==owner)return;
+   if(!Number.isFinite(data.emittedAt)||Date.now()-data.emittedAt>15000||data.emittedAt>Date.now()+5000)return;
+   riskBudgetReceivedAt=Date.now();
+   if(data.type==="balance"&&data.complete===true&&typeof data.balance==="number"&&Number.isFinite(data.balance)){
+    riskBudget=data.balance;riskBudgetOwner=owner;riskBudgetReason="";
+   }else if(data.type==="unavailable"){
+    riskBudget=null;riskBudgetOwner=null;riskBudgetReason=typeof data.reason==="string"?data.reason:"Saldo disponível indisponível na página Risco.";
+   }else{return;}
+   renderRiskBudget();renderSignals();
+  }
+  function checkRiskBudgetConnection(){
+   const now=Date.now();
+   if(riskBudget!==null&&now-riskBudgetReceivedAt>20000){
+    riskBudget=null;riskBudgetOwner=null;riskBudgetReason="A comunicação com a página Risco foi interrompida. Reabra Risco em outra aba para atualizar o orçamento.";renderRiskBudget();renderSignals();
+   }
+   if(authenticated&&riskBudgetChannel&&now-lastBudgetRequestAt>3000)requestRiskBudget();
+  }
+ function snapshotMarkup(s,x){
+  const d=s.d1,r=s.rsi_stochastic,t=s.structure;
+  const oversold=r.oversold_factor===null?"Indispon\u00edvel (aquecimento insuficiente)":r.oversold_factor?"Sim":"N\u00e3o";
+  const d1line=d.session===null?"Sem barra D1 eleg\u00edvel anterior \u00e0 confirma\u00e7\u00e3o.":"Sess\u00e3o "+d.session+" \u00b7 fechamento "+fmtMoney(d.close)+" \u00b7 EMA9 "+fmtNumber(d.ema9)+" \u00b7 EMA21 "+fmtNumber(d.ema21)+" \u00b7 EMA50 "+fmtNumber(d.ema50)+" \u00b7 inclina\u00e7\u00e3o EMA9 "+fmtNumber(d.ema9_slope)+" \u00b7 filtro "+d.filter_state;
+  const rsiLine="RSI14 "+fmtNumber(r.rsi14)+" \u00b7 Estoc\u00e1stico lento %K "+fmtNumber(r.stochastic_k_slow)+" \u00b7 %D "+fmtNumber(r.stochastic_d)+" \u00b7 fator de sobrevenda "+oversold;
+  const reason=r.reason?" Motivo: "+r.reason:"";
+  return '<details><summary>Ver retrato</summary><div class="snapshot-detail">'+
+   '<p><b>1. Alinhamento D1</b><br>'+d1line+'</p>'+
+   '<p><b>2. Sobrevenda RSI/Estoc\u00e1stico</b><br>'+rsiLine+reason+'</p>'+
+   '<p><b>3. Setup estrutural</b><br>'+s.setup.kind+' \u2014 '+s.setup.conditions+'</p>'+
+   '<p><b>4. Estrutura e risco</b><br>'+t.condition+' \u00b7 n\u00edvel '+fmtMoney(t.level)+' \u00b7 data do piv\u00f4/resist\u00eancia '+(t.confirmed_at||'Indisponivel')+' \u00b7 HL em '+(t.higher_low_at||'Indisponivel')+' \u00b7 fechamento do gatilho '+fmtMoney(t.trigger_close)+' \u00b7 HL '+fmtMoney(t.higher_low_price)+' \u00b7 ATR14 '+fmtMoney(t.atr14)+' \u00b7 refer\u00eancia '+fmtMoney(x.referencePrice)+' \u00b7 Stop Loss '+fmtMoney(x.stopPrice)+' \u00b7 Stop Gain '+fmtMoney(x.stopGainPrice)+'</p>'+
+   '<p><b>Dimensionamento D-070</b><br>Or\u00e7amento '+fmtMoney(x.budget)+' \u00b7 quantidade '+(x.quantity===null?"N\u00e3o cabe no or\u00e7amento":x.quantity)+' \u00b7 compra bruta '+fmtMoney(x.grossValue)+' \u00b7 saldo n\u00e3o utilizado '+fmtMoney(x.unusedBalance)+' \u00b7 risco por a\u00e7\u00e3o '+fmtMoney(x.riskPerShare)+' \u00b7 perda bruta '+fmtMoney(x.lossAmount)+' \u00b7 ganho bruto '+fmtMoney(x.gainAmount)+' \u00b7 varia\u00e7\u00e3o Stop '+fmtPercent(x.stopLossPercent)+' \u00b7 varia\u00e7\u00e3o alvo '+fmtPercent(x.stopGainPercent)+'</p>'+
+   '<p><b>Indisponibilidades</b><br>Custos e encargos: n\u00e3o aprovados. Slippage: n\u00e3o aprovado. Qualidade MPQS: '+x.qualityLabel+'.</p>'+
+   '<p class="muted">Vers\u00e3o '+s.version+' \u00b7 captura UTC '+s.captured_at+' \u00b7 origem '+s.source_id+' \u00b7 ajuste declarado '+s.price_adjustment+'. O retrato usa apenas dados conhecidos no candle de confirma\u00e7\u00e3o.</p>'+
+   '</div></details>';
+ }
+ function renderSignals(){
+  const target=$("signalRows"),signalStatus=$("signalStatus");
+  if(!authenticated){signalStatus.textContent="Entre com sua conta para acessar a an\u00e1lise.";target.innerHTML='<tr><td colspan="12" class="muted">Acesso restrito.</td></tr>';return;}
+  const groups=new Map();
+  for(const item of session.list()){if(!groups.has(item.symbol))groups.set(item.symbol,{});groups.get(item.symbol)[item.timeframe]=item;}
+  const pairs=Array.from(groups.entries()).filter(([,pair])=>pair.D1&&pair.H1);
+  if(!pairs.length){signalStatus.textContent="Aguardando s\u00e9ries D1 e H1 do mesmo ativo. M30 n\u00e3o participa desta varredura.";target.innerHTML='<tr><td colspan="12" class="muted">Nenhum par D1 + H1 dispon\u00edvel.</td></tr>';return;}
+     if(riskBudget===null){signalStatus.textContent=riskBudgetReason||"Orçamento indisponível. Abra a página Risco em outra aba e mantenha-a aberta; nenhum orçamento fixo será usado.";target.innerHTML='<tr><td colspan="12" class="muted">Aguardando saldo disponível da página Risco.</td></tr>';return;}
+   if(riskBudget<0){signalStatus.textContent="O saldo disponível da página Risco é negativo. O dimensionamento está bloqueado.";target.innerHTML='<tr><td colspan="12" class="muted">Saldo negativo: nenhum sinal dimensionado.</td></tr>';return;}
+   const signals=[],diagnostics=[];
+
+  for(const [symbol,pair] of pairs){
+   try{
+    const d1=window.SinaisD061Engine.normalizeDataset(pair.D1,"D1"),h1=window.SinaisD061Engine.normalizeDataset(pair.H1,"H1");
+    const filter=window.SinaisD061Engine.evaluateD1Filter(d1.bars,h1.bars[h1.bars.length-1]);
+    const found=window.SinaisD061Engine.scanLastClosed(pair.D1,pair.H1,{purchaseBudget:riskBudget});
+    signals.push(...found);
+    if(!found.length)diagnostics.push(symbol+": "+(filter==="reprovado"?"filtro D1 reprovado":filter==="indisponivel"?"dados D1 insuficientes ou n\u00e3o eleg\u00edveis":"nenhum setup confirmado no \u00faltimo H1 fechado"));
+   }catch(e){diagnostics.push(symbol+": "+(e&&e.message?e.message:"falha na an\u00e1lise"));}
+  }
+  if(!signals.length){signalStatus.textContent="Nenhum gatilho eleg\u00edvel. "+diagnostics.join("; ")+". Nenhum sinal \u00e9 inferido por ranking ou P/L.";target.innerHTML='<tr><td colspan="12" class="muted">Sem gatilho t\u00e9cnico eleg\u00edvel no \u00faltimo candle fechado.</td></tr>';return;}
+  const when=new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"});
+  const names={pullback:"Pullback",breakout:"Rompimento direto",breakout_retest:"Rompimento com reteste"};
+  target.innerHTML=signals.map(x=>'<tr><td>'+x.asset+'</td><td>'+(names[x.setup]||x.setup)+'</td><td>'+when.format(new Date(x.confirmationStartAt))+'</td><td>'+fmtMoney(x.referencePrice)+'</td><td>'+fmtMoney(x.budget)+'</td><td>'+(x.quantity===null?"N\u00e3o cabe":x.quantity)+'</td><td>'+fmtMoney(x.grossValue)+'</td><td>'+fmtMoney(x.stopPrice)+'</td><td>'+fmtMoney(x.stopGainPrice)+'</td><td>'+fmtMoney(x.lossAmount)+'</td><td>'+fmtMoney(x.gainAmount)+'</td><td>'+snapshotMarkup(x.snapshot,x)+'</td></tr>').join("");
+  signalStatus.textContent=signals.length+" rascunho(s) D-070/D-081 confirmado(s) no \u00faltimo H1 fechado. "+diagnostics.join("; ")+" Nenhum sinal envia ou simula ordens.";
+ }
+ async function importFiles(){
+  const adj=adjustments();if(!adj){status("Declare separadamente as duas opções de ajuste usadas em cada exportação.","error");return;}
+  $("btnImport").disabled=true;status("Lendo e validando arquivos localmente…");
+  try{
+   const staged=[];
+   for(const [timeframe,id] of inputs)for(const file of Array.from($(id).files))staged.push(window.SinaisProfitProImport.parseProfitProCsv(await file.text(),{timeframe,adjustments:adj}));
+   const keys=new Set(session.list().map(x=>x.symbol+":"+x.timeframe));
+   for(const x of staged){const key=x.symbol+":"+x.timeframe;if(keys.has(key))throw new Error("Já existe uma série "+x.timeframe+" para "+x.symbol+" nesta sessão.");keys.add(key);}
+   for(const x of staged)session.add(x);for(const [,id] of inputs)$(id).value="";
+   render();renderSignals();status(staged.length+" arquivo(s) validado(s) e importado(s). Os dados permanecem somente na memória desta aba.","success");
+  }catch(e){status("Lote cancelado; nenhum arquivo deste lote foi adicionado. "+(e&&e.message?e.message:"Erro desconhecido."),"error");}
+  finally{updateControls();}
+ }
+ function clearSession(){session.clear();for(const [,id] of inputs)$(id).value="";render();renderSignals();status("Dados e resultados em memória limpos.","success");updateControls();}
+ for(const [,id] of inputs)$(id).addEventListener("change",updateControls);
+ $("adjDividends").addEventListener("change",updateControls);$("adjSplits").addEventListener("change",updateControls);
+ $("btnImport").addEventListener("click",importFiles);$("btnClear").addEventListener("click",clearSession);
+ if(typeof BroadcastChannel==="function"){
+   try{riskBudgetChannel=new BroadcastChannel(RISK_BUDGET_CHANNEL);riskBudgetChannel.addEventListener("message",receiveRiskBudget);}catch(_){riskBudgetChannel=null;}
+  }
+  if(window.FiscalAuth&&typeof window.FiscalAuth.onAuthChange==="function")window.FiscalAuth.onAuthChange(function(){
+   authenticated=!!window.FiscalAuth.getUserId();
+   if(!authenticated){riskBudget=null;riskBudgetOwner=null;riskBudgetReceivedAt=0;riskBudgetReason="Entre com sua conta e mantenha a página Risco aberta.";clearSession();}
+   else {if(riskBudgetOwner&&riskBudgetOwner!==getAuthOwner()){riskBudget=null;riskBudgetOwner=null;riskBudgetReceivedAt=0;}requestRiskBudget();}
+   renderRiskBudget();updateControls();renderSignals();
+  });
+  if(window.FiscalAuth&&typeof window.FiscalAuth.whenReady==="function")window.FiscalAuth.whenReady().then(function(){
+   authenticated=!!window.FiscalAuth.getUserId();updateControls();renderRiskBudget();renderSignals();requestRiskBudget();
+  }).catch(function(){authenticated=false;updateControls();renderRiskBudget();});
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)requestRiskBudget();});
+  window.setInterval(checkRiskBudgetConnection,1000);
+  window.addEventListener("pagehide",function(){if(riskBudgetChannel)riskBudgetChannel.close();});
+  updateControls();render();renderRiskBudget();requestRiskBudget();
+})();
+</script></body></html>
