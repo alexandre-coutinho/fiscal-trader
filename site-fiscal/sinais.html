@@ -157,6 +157,10 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  "use strict";const $=id=>document.getElementById(id);let session=window.SinaisProfitProImport.createProfitProImportSession(),authenticated=false;
   let riskBudget=null,riskBudgetOwner=null,riskBudgetReason="",riskBudgetUpdatedAt=null,budgetRefreshPromise=null,budgetGeneration=0,lastBudgetFetchAt=0;
   const RISK_BUDGET_REFRESH_MS=15000;
+  const moneyFormatter=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
+  const numberFormatter2=new Intl.NumberFormat("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const budgetDateFormatter=new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"});
+  const signalDateFormatter=new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"});
  const inputs=[["D1","filesD1"],["H1","filesH1"]];
  function adjustments(){const a=$("adjDividends").value,b=$("adjSplits").value;if(!a||!b)return null;return{dividendsInterestBonifications:a==="true",splitsReverseSplits:b==="true"};}
  function adjustmentLabel(a){return(a.dividendsInterestBonifications?"Sim":"Não")+" / "+(a.splitsReverseSplits?"Sim":"Não");}
@@ -173,8 +177,8 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   });
   $("seriesRows").innerHTML=rows.length?rows.join(""):'<tr><td colspan="6" class="muted">Nenhuma série importada.</td></tr>';
  }
- function fmtMoney(value){return value===null||value===undefined?"\u2014":new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(value);}
- function fmtNumber(value,digits=2){return value===null||value===undefined?"Indispon\u00edvel":Number(value).toLocaleString("pt-BR",{minimumFractionDigits:digits,maximumFractionDigits:digits});}
+ function fmtMoney(value){return value===null||value===undefined?"\u2014":moneyFormatter.format(value);}
+ function fmtNumber(value,digits=2){return value===null||value===undefined?"Indispon\u00edvel":(digits===2?numberFormatter2:new Intl.NumberFormat("pt-BR",{minimumFractionDigits:digits,maximumFractionDigits:digits})).format(value);}
  function fmtPercent(value){if(value===null||value===undefined)return"Indispon\u00edvel";return(value>0?"+":"")+fmtNumber(value,2)+"%";}
   function renderRiskBudget(){
     const value=$("riskBudgetValue"),statusEl=$("riskBudgetStatus");
@@ -184,7 +188,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
     value.textContent=fmtMoney(riskBudget);
     if(riskBudget<0){statusEl.textContent="O saldo disponível está negativo. O dimensionamento está bloqueado.";return;}
     if(riskBudgetReason==="updating"){statusEl.textContent="Atualizando o saldo diretamente no Risco.";return;}
-    const when=riskBudgetUpdatedAt?new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"}).format(new Date(riskBudgetUpdatedAt)):"";
+    const when=riskBudgetUpdatedAt?budgetDateFormatter.format(new Date(riskBudgetUpdatedAt)):"";
     statusEl.textContent="Saldo consultado diretamente do Risco no Supabase, somente para leitura."+(when?" Dados atualizados em "+when+".":"")+" Atualização automática a cada 15 segundos.";
   }
   function getAuthOwner(){return window.FiscalAuth&&typeof window.FiscalAuth.getUserId==="function"?window.FiscalAuth.getUserId():null;}
@@ -207,6 +211,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
     lastBudgetFetchAt=now;
     const generation=++budgetGeneration;
     if(riskBudgetOwner&&riskBudgetOwner!==owner){riskBudget=null;riskBudgetOwner=null;riskBudgetUpdatedAt=null;}
+    const previousBudget=riskBudget,previousBudgetOwner=riskBudgetOwner,previousReason=riskBudgetReason;
     riskBudgetReason=riskBudget===null?"Consultando diretamente o saldo disponível do Risco...":"updating";
     renderRiskBudget();
     const request=(async function(){
@@ -239,7 +244,12 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
     try{await request;}
     finally{
       if(budgetRefreshPromise===request)budgetRefreshPromise=null;
-      if(generation===budgetGeneration){if(riskBudgetReason==="updating")riskBudgetReason="";renderRiskBudget();renderSignals();}
+      if(generation===budgetGeneration){
+        if(riskBudgetReason==="updating")riskBudgetReason="";
+        renderRiskBudget();
+        const changed=previousBudget!==riskBudget||previousBudgetOwner!==riskBudgetOwner||previousReason!==riskBudgetReason;
+        if(changed)renderSignals();
+      }
     }
   }
   function snapshotMarkup(s,x){
@@ -271,15 +281,14 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
 
   for(const [symbol,pair] of pairs){
    try{
-    const d1=window.SinaisD061Engine.normalizeDataset(pair.D1,"D1"),h1=window.SinaisD061Engine.normalizeDataset(pair.H1,"H1");
-    const filter=window.SinaisD061Engine.evaluateD1Filter(d1.bars,h1.bars[h1.bars.length-1]);
-    const found=window.SinaisD061Engine.scanLastClosed(pair.D1,pair.H1,{purchaseBudget:riskBudget});
+    const analysis=window.SinaisD061Engine.analyzeLastClosed(pair.D1,pair.H1,{purchaseBudget:riskBudget});
+    const filter=analysis.filterState,found=analysis.signals;
     signals.push(...found);
     if(!found.length)diagnostics.push(symbol+": "+(filter==="reprovado"?"filtro D1 reprovado":filter==="indisponivel"?"dados D1 insuficientes ou n\u00e3o eleg\u00edveis":"nenhum setup confirmado no \u00faltimo H1 fechado"));
    }catch(e){diagnostics.push(symbol+": "+(e&&e.message?e.message:"falha na an\u00e1lise"));}
   }
   if(!signals.length){signalStatus.textContent="Nenhum gatilho eleg\u00edvel. "+diagnostics.join("; ")+". Nenhum sinal \u00e9 inferido por ranking ou P/L.";target.innerHTML='<tr><td colspan="12" class="muted">Sem gatilho t\u00e9cnico eleg\u00edvel no \u00faltimo candle fechado.</td></tr>';return;}
-  const when=new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"});
+  const when=signalDateFormatter;
   const names={pullback:"Pullback",breakout:"Rompimento direto",breakout_retest:"Rompimento com reteste"};
   target.innerHTML=signals.map(x=>'<tr><td>'+x.asset+'</td><td>'+(names[x.setup]||x.setup)+'</td><td>'+when.format(new Date(x.confirmationStartAt))+'</td><td>'+fmtMoney(x.referencePrice)+'</td><td>'+fmtMoney(x.budget)+'</td><td>'+(x.quantity===null?"N\u00e3o cabe":x.quantity)+'</td><td>'+fmtMoney(x.grossValue)+'</td><td>'+fmtMoney(x.stopPrice)+'</td><td>'+fmtMoney(x.stopGainPrice)+'</td><td>'+fmtMoney(x.lossAmount)+'</td><td>'+fmtMoney(x.gainAmount)+'</td><td>'+snapshotMarkup(x.snapshot,x)+'</td></tr>').join("");
   signalStatus.textContent=signals.length+" rascunho(s) D-070/D-081 confirmado(s) no \u00faltimo H1 fechado. "+diagnostics.join("; ")+" Nenhum sinal envia ou simula ordens.";

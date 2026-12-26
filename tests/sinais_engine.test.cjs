@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const engine=require('../site-fiscal/sinais-engine.js');
 const adj={dividendsInterestBonifications:false,splitsReverseSplits:false};
 function dataset(symbol,timeframe,bars,adjustments=adj){return{symbol,timeframe,sourceId:'profit-pro-windows-csv-v1',adjustments,bars};}
+function immutableDataset(value){const bars=Object.freeze(value.bars.map(x=>Object.freeze({...x})));return Object.freeze({...value,adjustments:Object.freeze({...value.adjustments}),bars});}
 function bar(symbol,timeframe,sessionDate,startAt,ohlc,complete=true){return{symbol,timeframe,sessionDate,startAt,endAt:startAt+(timeframe==='D1'?86400000:3600000),...ohlc,sourceId:'profit-pro-windows-csv-v1',complete};}
 function dailyBars(){const out=[];const start=Date.UTC(2026,0,1);for(let i=0;i<55;i++){const close=20+i*.2;const d=new Date(start+i*86400000).toISOString().slice(0,10);out.push(bar('TEST3','D1',d,start+i*86400000,{open:close-.1,high:close+.5,low:close-.5,close}));}return out;}
 function h1BarsWithPullback(){const lows=[11,10,8,10,10,10,9,10,11,10,11.2,11.3,11.4,11.5,11.6];const highs=[12,13,14,13,12,12.5,12.8,13.5,12.9,12.5,13,13.1,13.2,13.3,14];const closes=[11.5,12,13,12,11,12,12,13,12,12,12.5,12.6,12.7,13,13.8];const start=Date.UTC(2026,11,26,13);return lows.map((low,i)=>bar('TEST3','H1','2026-12-26',start+i*3600000,{open:closes[i]-.1,high:highs[i],low,close:closes[i]}));}
@@ -32,6 +33,16 @@ test('scanner confirma Pullback no último H1 fechado sem antecipar candle poste
  assert.ok(Math.abs(result[0].rawStopPrice-7.703826530612245)<1e-12);
  const later=[...h1,bar('TEST3','H1','2026-12-26',Date.UTC(2026,11,27,4),{open:14.1,high:15,low:14,close:14.8})];
  assert.deepEqual(engine.scanLastClosed(dataset('TEST3','D1',d1),dataset('TEST3','H1',later),{purchaseBudget:1000}),[]);
+});
+test('análise técnica é reutilizada em memória ao atualizar somente o orçamento',()=>{
+ const d1=immutableDataset(dataset('TEST3','D1',dailyBars())),h1=immutableDataset(dataset('TEST3','H1',h1BarsWithPullback()));
+ const first=engine.analyzeLastClosed(d1,h1,{purchaseBudget:1000}),second=engine.analyzeLastClosed(d1,h1,{purchaseBudget:500});
+ assert.equal(first.filterState,'aprovado');assert.equal(second.filterState,first.filterState);
+ assert.equal(first.signals.length,1);assert.equal(second.signals.length,1);
+ assert.deepEqual(second.signals[0].snapshot,first.signals[0].snapshot);
+ assert.equal(first.signals[0].budget,1000);assert.equal(second.signals[0].budget,500);
+ assert.notEqual(first.signals[0].quantity,second.signals[0].quantity);
+ assert.deepEqual(engine.scanLastClosed(d1,h1,{purchaseBudget:1000}),first.signals);
 });
 test('scanner bloqueia perfis mistos antes de calcular sinal',()=>{
  const mixed={dividendsInterestBonifications:true,splitsReverseSplits:false};

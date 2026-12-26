@@ -922,7 +922,7 @@ test("ponte Risco: consulta notas no schema fiscal, filtrada pelo owner e limita
   assert.deepEqual(chamada.filtros, [["owner_id", fixture.OWNER_ID]]);
   assert.equal(chamada.limite, 5000);
   assert.equal(chamada.ordem.coluna, "trade_date");
-  assert.deepEqual(Object.keys(h.FiscalAuthRisco).sort(), ["carregarEstado", "listarNotas", "listarTrades", "salvarEstado"]);
+  assert.deepEqual(Object.keys(h.FiscalAuthRisco).sort(), ["carregarEstado", "consultarSaldoDisponivel", "listarNotas", "listarTrades", "salvarEstado"]);
 });
 
 test("ponte Risco: consulta operações read-only no schema fiscal, filtradas pelo owner e limitadas", async function () {

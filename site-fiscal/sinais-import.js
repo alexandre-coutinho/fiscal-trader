@@ -1,6 +1,8 @@
 /* Importador local dos CSVs nativos do Profit Pro. Sem rede ou persistência. */
 const TIMEFRAMES=Object.freeze({D1:8,H1:9,M30:9});
 const SOURCE_ID="profit-pro-windows-csv-v1", BRT="America/Sao_Paulo";
+const BRT_PARTS_FORMATTER=new Intl.DateTimeFormat("en-CA",{timeZone:BRT,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+const BRT_DATE_FORMATTER=new Intl.DateTimeFormat("en-CA",{timeZone:BRT,year:"numeric",month:"2-digit",day:"2-digit"});
 function fail(message,line){const e=new Error(line?`Linha ${line}: ${message}`:message);e.name="ProfitProCsvError";e.line=line||null;throw e;}
 function parseNumber(raw,field,line,optional=false){
  const value=String(raw??"").trim();if(!value){if(optional)return null;fail(`${field} ausente.`,line);}
@@ -15,12 +17,12 @@ function parseDate(value,line){
 }
 function brtInstant(date,time="00:00:00"){
  const [h,m,s]=time.split(":").map(Number),guess=Date.UTC(date.year,date.month-1,date.day,h,m,s);
- const fmt=new Intl.DateTimeFormat("en-CA",{timeZone:BRT,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});let candidate=guess;
+ const fmt=BRT_PARTS_FORMATTER;let candidate=guess;
  for(let i=0;i<2;i++){const p=Object.fromEntries(fmt.formatToParts(new Date(candidate)).filter(x=>x.type!=="literal").map(x=>[x.type,Number(x.value)]));candidate+=guess-Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);}
  return candidate;
 }
 function parseTime(value,line){const m=/^(\d{2}):(\d{2}):(\d{2})$/.exec(String(value).trim());if(!m||+m[1]>23||+m[2]>59||+m[3]>59)fail("hora inválida; esperado HH:MM:SS.",line);return `${m[1]}:${m[2]}:${m[3]}`;}
-function todayBrt(ts){return new Intl.DateTimeFormat("en-CA",{timeZone:BRT,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ts));}
+function todayBrt(ts){return BRT_DATE_FORMATTER.format(new Date(ts));}
 function normalizeAdjustments(value){
  if(!value||typeof value.dividendsInterestBonifications!=="boolean"||typeof value.splitsReverseSplits!=="boolean")fail("informe separadamente as duas opções de ajustes corporativos do Profit Pro.");
  return Object.freeze({dividendsInterestBonifications:value.dividendsInterestBonifications,splitsReverseSplits:value.splitsReverseSplits});

@@ -16,6 +16,8 @@
   breakout:"resist\u00eancia por piv\u00f4 de topo 2+2, HL posterior confirmado e fechamento H1 acima da resist\u00eancia, sem reteste",
   breakout_retest:"rompimento fechado acima da resist\u00eancia, reteste com fechamento acima e HL posterior confirmado"
  });
+ // Cache exclusivamente em RAM, indexado pelos objetos imut\u00e1veis produzidos pelo importador.
+ const preparedLastClosedCache=new WeakMap();
  const fail=message=>{const e=new Error(message);e.name="SinaisD061Error";throw e;};
  function mapPriceAdjustment(adjustments){
   if(!adjustments||typeof adjustments.dividendsInterestBonifications!=="boolean"||typeof adjustments.splitsReverseSplits!=="boolean")fail("Perfil de ajustes corporativos incompleto.");
@@ -171,7 +173,7 @@
  }
  function isoUtc(timestamp){return new Date(timestamp).toISOString().replace(".000Z","+00:00");}
  function compactUtc(timestamp){return new Date(timestamp).toISOString().replace(/[-:]/g,"").replace(".000Z","Z").replace(/\.\d{3}Z$/,"Z");}
- function captureSnapshot(d1,h1,index,trigger,filterState,signalId){
+ function captureSnapshot(d1,h1,index,trigger,filterState,signalId,atrValue){
   const bar=h1.bars[index],prefix=h1.bars.slice(0,index+1),previousD1=d1.bars.filter(x=>x.complete&&x.sessionDate<bar.sessionDate);
   const eligible=[];for(let i=0;i<previousD1.length;i++)if(previousD1[i].sessionDate<bar.sessionDate&&previousD1[i].endAt<=bar.startAt)eligible.push(i);
   const ema9=ema(previousD1.map(x=>x.close),9),ema21=ema(previousD1.map(x=>x.close),21),ema50=ema(previousD1.map(x=>x.close),50);
@@ -181,27 +183,66 @@
   const rsiView={rsi14:rsi,stochastic_k_slow:slowK,stochastic_d:slowD,oversold_factor:insufficient?null:rsi<30&&slowK<20,reason:insufficient?"Indicador sem aquecimento suficiente no candle de confirma\u00e7\u00e3o.":null};
   const confirmedAt=trigger.confirmedIndex>=0&&trigger.confirmedIndex<h1.bars.length?h1.bars[trigger.confirmedIndex].sessionDate:null;
   const higherLowAt=trigger.higherLowIndex>=0&&trigger.higherLowIndex<h1.bars.length?h1.bars[trigger.higherLowIndex].sessionDate:null;
-  const structure={level:trigger.level,trigger_close:trigger.triggerClose,higher_low_price:trigger.higherLowPrice,atr14:atr14(prefix).at(-1)||0,confirmed_at:confirmedAt,higher_low_at:higherLowAt,condition:SETUP_CONDITIONS[trigger.setup]};
+  const snapshotAtr=Number.isFinite(atrValue)?atrValue:(atr14(prefix).at(-1)||0);
+  const structure={level:trigger.level,trigger_close:trigger.triggerClose,higher_low_price:trigger.higherLowPrice,atr14:snapshotAtr,confirmed_at:confirmedAt,higher_low_at:higherLowAt,condition:SETUP_CONDITIONS[trigger.setup]};
   return Object.freeze({asset:d1.symbol,signal_id:signalId,captured_at:isoUtc(bar.endAt),version:"d081-v1",source_id:bar.sourceId,price_adjustment:bar.priceAdjustment,d1:Object.freeze(d1View),rsi_stochastic:Object.freeze(rsiView),setup:Object.freeze({kind:SETUP_NAMES[trigger.setup],conditions:SETUP_CONDITIONS[trigger.setup]}),structure:Object.freeze(structure)});
  }
- function buildSignalDraft(d1,h1,index,trigger,filterState,options={}){
-  const bar=h1.bars[index],signalId=d1.symbol+"-"+trigger.setup+"-"+compactUtc(bar.startAt),snapshot=captureSnapshot(d1,h1,index,trigger,filterState,signalId);
-  const decision=buildRiskDecision({higherLowPrice:trigger.higherLowPrice,atr14:snapshot.structure.atr14,referencePrice:bar.close,purchaseBudget:options.purchaseBudget});
+ function buildSignalTemplate(d1,h1,index,trigger,filterState,atrValue){
+  const bar=h1.bars[index],signalId=d1.symbol+"-"+trigger.setup+"-"+compactUtc(bar.startAt),snapshot=captureSnapshot(d1,h1,index,trigger,filterState,signalId,atrValue);
   const rawStopPrice=trigger.higherLowPrice-.5*snapshot.structure.atr14,rawRiskPerShare=bar.close-rawStopPrice;
-  return Object.freeze({signalId,asset:bar.symbol,setup:trigger.setup,timeframe:"H1",confirmationStartAt:bar.startAt,confirmationEndAt:bar.endAt,d1FilterState:filterState,referencePrice:decision.referencePrice,stopPrice:decision.stopPrice,riskPerShare:decision.riskPerShare,budget:decision.budget,quantity:decision.quantity,grossValue:decision.grossValue,unusedBalance:decision.unusedBalance,stopGainPrice:decision.stopGainPrice,stopLossPercent:decision.stopLossPercent,stopGainPercent:decision.stopGainPercent,lossAmount:decision.lossAmount,gainAmount:decision.gainAmount,executable:decision.executable,qualityLabel:QUALITY_PENDING,criteria:Object.freeze([]),unavailable:decision.unavailable,snapshot,triggerIndex:index,triggerStartAt:bar.startAt,level:trigger.level,triggerClose:trigger.triggerClose,confirmedIndex:trigger.confirmedIndex,higherLowIndex:trigger.higherLowIndex,higherLowPrice:trigger.higherLowPrice,atr14:atr14(h1.bars)[index],rawStopPrice,rawRiskPerShare,priceAdjustment:h1.priceAdjustment,sourceId:h1.sourceId});
+  return Object.freeze({signalId,asset:bar.symbol,setup:trigger.setup,timeframe:"H1",confirmationStartAt:bar.startAt,confirmationEndAt:bar.endAt,d1FilterState:filterState,referencePrice:bar.close,qualityLabel:QUALITY_PENDING,criteria:Object.freeze([]),snapshot,triggerIndex:index,triggerStartAt:bar.startAt,level:trigger.level,triggerClose:trigger.triggerClose,confirmedIndex:trigger.confirmedIndex,higherLowIndex:trigger.higherLowIndex,higherLowPrice:trigger.higherLowPrice,atr14:atrValue,rawStopPrice,rawRiskPerShare,priceAdjustment:h1.priceAdjustment,sourceId:h1.sourceId});
  }
- function scanLastClosed(d1Dataset,h1Dataset,options={}){
+ function sizeSignalTemplate(template,purchaseBudget){
+  const decision=buildRiskDecision({higherLowPrice:template.higherLowPrice,atr14:template.snapshot.structure.atr14,referencePrice:template.referencePrice,purchaseBudget});
+  return Object.freeze({...template,referencePrice:decision.referencePrice,stopPrice:decision.stopPrice,riskPerShare:decision.riskPerShare,budget:decision.budget,quantity:decision.quantity,grossValue:decision.grossValue,unusedBalance:decision.unusedBalance,stopGainPrice:decision.stopGainPrice,stopLossPercent:decision.stopLossPercent,stopGainPercent:decision.stopGainPercent,lossAmount:decision.lossAmount,gainAmount:decision.gainAmount,executable:decision.executable,unavailable:decision.unavailable});
+ }
+ function buildSignalDraft(d1,h1,index,trigger,filterState,options={}){
+  const atrValue=atr14(h1.bars)[index],template=buildSignalTemplate(d1,h1,index,trigger,filterState,atrValue);
+  return sizeSignalTemplate(template,options.purchaseBudget);
+ }
+ function detectLastPullback(bars,analysis){
+  const index=bars.length-1,lh=lastConfirmed(analysis.highs,"lower_high",index);
+  if(!lh)return [];
+  const hl=lastConfirmed(analysis.lows,"higher_low",index,{beforeIndex:lh.index});
+  if(!hl||index<=lh.confirmationIndex||bars[index].close<=lh.price)return [];
+  const firstEligible=Math.max(lh.confirmationIndex,hl.confirmationIndex)+1;
+  for(let i=firstEligible;i<index;i++)if(bars[i].close>lh.price)return [];
+  return [{setup:SETUPS.PULLBACK,level:lh.price,triggerIndex:index,triggerClose:bars[index].close,confirmedIndex:lh.index,higherLowIndex:hl.index,higherLowPrice:hl.price}];
+ }
+ function detectLastBreakout(bars,analysis){
+  const index=bars.length-1,resistance=analysis.highs.at(-1);
+  if(!resistance)return [];
+  const hl=lastConfirmed(analysis.lows,"higher_low",index,{afterIndex:resistance.confirmationIndex});
+  if(!hl||index<=hl.confirmationIndex||bars[index].close<=resistance.price)return [];
+  const firstEligible=Math.max(resistance.confirmationIndex,hl.confirmationIndex)+1;
+  for(let i=firstEligible;i<index;i++)if(bars[i].close>resistance.price)return [];
+  return [{setup:SETUPS.BREAKOUT,level:resistance.price,triggerIndex:index,triggerClose:bars[index].close,confirmedIndex:resistance.index,higherLowIndex:hl.index,higherLowPrice:hl.price}];
+ }
+ function prepareLastClosed(d1Dataset,h1Dataset){
+  const canCache=!!d1Dataset&&!!h1Dataset&&Object.isFrozen(d1Dataset)&&Object.isFrozen(d1Dataset.bars)&&Object.isFrozen(h1Dataset)&&Object.isFrozen(h1Dataset.bars);
+  let byH1=canCache?preparedLastClosedCache.get(d1Dataset):null;
+  if(byH1&&byH1.has(h1Dataset))return byH1.get(h1Dataset);
   const d1=normalizeDataset(d1Dataset,TIMEFRAMES.D1),h1=normalizeDataset(h1Dataset,TIMEFRAMES.H1);
   if(d1.symbol!==h1.symbol)fail("D1 e H1 devem pertencer ao mesmo ativo.");
   if(d1.sourceId!==h1.sourceId||d1.priceAdjustment!==h1.priceAdjustment)fail("D1 e H1 precisam ter a mesma origem e o mesmo ajuste de pre\u00e7os.");
-  const purchaseBudget=nonNegativeFinite(options.purchaseBudget,"purchase_budget");
-   const bars=h1.bars,index=bars.length-1,atr=atr14(bars)[index];if(atr===null)return Object.freeze([]);
-  const structure=analyzeStructure(bars),found=[...detectPullback(bars,structure),...detectBreakout(bars,structure),...detectBreakoutRetest(bars,structure)];
-  const current=uniqueTriggers(found.filter(t=>t.triggerIndex===index));if(!current.length)return Object.freeze([]);
-  const state=evaluateD1Filter(d1.bars,bars[index]);if(state!=="aprovado")return Object.freeze([]);
-  const signals=[];for(const trigger of current){const rawStop=trigger.higherLowPrice-.5*atr;if(bars[index].close-rawStop<=0)continue;signals.push(buildSignalDraft(d1,h1,index,trigger,state,{...options,purchaseBudget}));}
-  return Object.freeze(signals);
+  const bars=h1.bars,index=bars.length-1,filterState=evaluateD1Filter(d1.bars,bars[index]),atrValues=atr14(bars),atrValue=atrValues[index];
+  let templates=[];
+  if(atrValue!==null){
+   const structure=analyzeStructure(bars);
+   const current=uniqueTriggers([...detectLastPullback(bars,structure),...detectLastBreakout(bars,structure),...detectBreakoutRetest(bars,structure).filter(t=>t.triggerIndex===index)]);
+   if(filterState==="aprovado")templates=current.filter(t=>bars[index].close-(t.higherLowPrice-.5*atrValue)>0).map(t=>buildSignalTemplate(d1,h1,index,t,filterState,atrValue));
+  }
+  const prepared=Object.freeze({filterState,templates:Object.freeze(templates)});
+  if(canCache){if(!byH1){byH1=new WeakMap();preparedLastClosedCache.set(d1Dataset,byH1);}byH1.set(h1Dataset,prepared);}
+  return prepared;
  }
- root.SinaisD061Engine=Object.freeze({mapPriceAdjustment,normalizeDataset,evaluateD1Filter,atr14,analyzeStructure,detectPullback,detectBreakout,detectBreakoutRetest,roundPrice,stopLossReference,buildRiskDecision,captureSnapshot,buildSignalDraft,scanLastClosed,SETUPS,QUALITY_PENDING});
+ function analyzeLastClosed(d1Dataset,h1Dataset,options={}){
+  const prepared=prepareLastClosed(d1Dataset,h1Dataset),purchaseBudget=nonNegativeFinite(options.purchaseBudget,"purchase_budget");
+  return Object.freeze({filterState:prepared.filterState,signals:Object.freeze(prepared.templates.map(t=>sizeSignalTemplate(t,purchaseBudget)))});
+ }
+ function scanLastClosed(d1Dataset,h1Dataset,options={}){
+  return analyzeLastClosed(d1Dataset,h1Dataset,options).signals;
+ }
+ root.SinaisD061Engine=Object.freeze({mapPriceAdjustment,normalizeDataset,evaluateD1Filter,atr14,analyzeStructure,detectPullback,detectBreakout,detectBreakoutRetest,roundPrice,stopLossReference,buildRiskDecision,captureSnapshot,buildSignalDraft,analyzeLastClosed,scanLastClosed,SETUPS,QUALITY_PENDING});
 })(typeof globalThis!=="undefined"?globalThis:this);
 if(typeof module!=="undefined"&&module.exports)module.exports=globalThis.SinaisD061Engine;
