@@ -575,6 +575,21 @@ def test_saldos_e_conferencias_usa_supabase_com_fallback_fail_closed() -> None:
     assert "FISCAL_CONFERENCE_CONFLICT" in auth
 
 
+def test_sinais_ordena_series_por_ativo_e_imprime_somente_tabela() -> None:
+    sinais = _texto(SITE / "sinais.html")
+    assert 'id="seriesTableWrap"' in sinais
+    assert 'id="btnPrintSeries"' in sinais
+    assert '$("btnPrintSeries").addEventListener("click",function(){window.print();});' in sinais
+    assert "const sortedList=[...list].sort" in sinais
+    assert 'a.symbol.localeCompare(b.symbol,"pt-BR")' in sinais
+    assert '(a.timeframe==="D1"?0:1)-(b.timeframe==="D1"?0:1)' in sinais
+    assert "@media print{" in sinais
+    assert "body *{visibility:hidden!important}" in sinais
+    assert "#seriesTableWrap,#seriesTableWrap *{visibility:visible!important}" in sinais
+    assert "#seriesTableWrap thead{display:table-header-group}" in sinais
+    assert "Na janela de impressão, escolha “Salvar como PDF”." in sinais
+
+
 def test_sinais_mostra_diagnostico_por_ativo_em_tabela() -> None:
     sinais = _texto(SITE / "sinais.html")
     assert 'id="diagnosticsPanel"' in sinais
