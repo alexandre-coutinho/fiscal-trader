@@ -573,3 +573,44 @@ def test_saldos_e_conferencias_usa_supabase_com_fallback_fail_closed() -> None:
     assert "FISCAL_DATA_INVALID" in auth
     assert "FISCAL_OPENING_CONFLICT" in auth
     assert "FISCAL_CONFERENCE_CONFLICT" in auth
+
+
+def test_sinais_consulta_somente_saldo_do_risco_sem_exigir_outra_aba() -> None:
+    sinais = _texto(SITE / "sinais.html")
+    auth = _texto(AUTH)
+    migration = (
+        RAIZ
+        / "fiscal"
+        / "supabase"
+        / "migrations"
+        / "20261226174137_fiscal_17_risk_budget_read_v1.sql"
+    )
+    sql = _texto(migration)
+
+    assert '<script src="auth.js"></script>' in sinais
+    assert "const api=window.FiscalAuthRisco" in sinais
+    assert "api.consultarSaldoDisponivel" in sinais
+    assert "RISK_BUDGET_REFRESH_MS=15000" in sinais
+    assert "saldo disponível do Risco" in sinais
+    assert "BroadcastChannel" not in sinais
+    assert "riskBudgetChannel" not in sinais
+    assert "RISK_BUDGET_CHANNEL" not in sinais
+    assert "localStorage" not in sinais
+    assert "sessionStorage" not in sinais
+    assert "indexedDB" not in sinais
+    assert "risk_state" not in sinais
+    assert '.rpc("get_risk_budget_v1")' in auth
+
+    assert "create or replace function fiscal.get_risk_budget_v1()" in sql.lower()
+    assert "security invoker" in sql.lower()
+    assert "auth.uid()" in sql
+    assert "revoke all on function fiscal.get_risk_budget_v1() from public, anon;" in sql.lower()
+    assert "grant execute on function fiscal.get_risk_budget_v1() to authenticated;" in sql.lower()
+    assert "returns table" in sql.lower()
+    assert "balance numeric" in sql.lower()
+    assert "complete boolean" in sql.lower()
+    assert "reason text" in sql.lower()
+    assert "updated_at timestamptz" in sql.lower()
+    assert "insert into fiscal." not in sql.lower()
+    assert "update fiscal." not in sql.lower()
+    assert "delete from fiscal." not in sql.lower()

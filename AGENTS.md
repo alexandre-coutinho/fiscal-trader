@@ -28,8 +28,9 @@
 - Manter a página protegida pelo fluxo de autenticação já existente no site. Não publicar dados personalizados ou snapshots privados em endpoints públicos sem autorização específica.
 
 ## Isolamento fiscal, dados e segurança
-- A página Sinais não deve alterar cálculos, telas, tabelas, RPCs, políticas RLS, migrations ou fluxos fiscais existentes.
-- Não armazenar sinais, rankings, cotações ou fundamentos nas tabelas fiscais do Supabase. Qualquer persistência, novo schema, API, credencial ou serviço dedicado exige decisão e autorização explícitas.
+- A página Sinais não deve alterar cálculos, telas, tabelas, RPCs, políticas RLS ou fluxos fiscais existentes.
+- Exceção explicitamente autorizada em 26/12/2026: a RPC `fiscal.get_risk_budget_v1()` é uma consulta estritamente read-only para retornar somente saldo disponível, completude, motivo e `updated_at` do usuário autenticado. Deve permanecer `SECURITY INVOKER`, usar `auth.uid()`/RLS e permitir execução apenas a `authenticated`. Não pode retornar `risk_state`, posições, movimentos ou notas, nem gravar/alterar dados. Esta exceção não autoriza outras leituras, persistências ou integrações de trading.
+- Não armazenar sinais, rankings, cotações ou fundamentos nas tabelas fiscais do Supabase. Qualquer persistência, novo schema, API, credencial ou serviço dedicado exige decisão e autorização explícitas, exceto a RPC de saldo exatamente delimitada acima.
 - Não gravar dados de trading em `localStorage` ou `sessionStorage`. A sessão de autenticação existente permanece sob as regras atuais.
 - Não introduzir chaves privadas, tokens, `service_role`, credenciais ou segredos no frontend ou no repositório.
 - Preservar o comportamento, a acessibilidade, a responsividade e os controles de segurança já existentes em `site-fiscal/`.

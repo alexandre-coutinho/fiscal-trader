@@ -1844,3 +1844,81 @@ test("FiscalAuthCredito atualiza apenas com CAS por owner, id e updated_at", asy
   assert.equal(resposta.error, null);
   assert.equal(resposta.data.status, "homologado");
 });
+
+
+test("FiscalAuthRisco consulta somente o saldo consolidado por RPC autenticada", async function () {
+  const updatedAt = "2026-12-23T09:51:53.834185Z";
+  const harness = await harnessAutenticado({
+    rpcHandler: function (funcao, args, estado) {
+      assert.equal(funcao, "get_risk_budget_v1");
+      assert.equal(args, undefined);
+      assert.equal(estado.schemaCalls[estado.schemaCalls.length - 1], "fiscal");
+      return Promise.resolve({
+        data: [{ balance: "1368.5600000000000000", complete: true, reason: null, updated_at: updatedAt }],
+        error: null,
+        status: 200
+      });
+    }
+  });
+
+  const resposta = await harness.FiscalAuthRisco.consultarSaldoDisponivel({ expectedUserId: USER_A });
+
+  assert.equal(resposta.error, null);
+  assert.equal(resposta.data.balance, 1368.56);
+  assert.equal(resposta.data.complete, true);
+  assert.equal(resposta.data.reason, null);
+  assert.equal(resposta.data.updated_at, updatedAt);
+  assert.equal(harness.estado.rpcCalls.length, 1);
+  assert.equal(harness.estado.rpcCalls[0].schema, "fiscal");
+  assert.equal(harness.estado.rpcCalls[0].funcao, "get_risk_budget_v1");
+  assert.equal(harness.estado.rpcCalls[0].args, undefined);
+});
+
+test("FiscalAuthRisco bloqueia consulta do saldo sem sessão ou com owner divergente", async function () {
+  const semSessao = criarHarness({ session: null, user: null });
+  await semSessao.iniciar();
+  const bloqueada = await semSessao.FiscalAuthRisco.consultarSaldoDisponivel({ expectedUserId: USER_A });
+  assert.equal(bloqueada.data, null);
+  assert.equal(bloqueada.error.code, "PGRST301");
+  assert.equal(semSessao.estado.rpcCalls.length, 0);
+
+  const outroOwner = await harnessAutenticado();
+  const divergente = await outroOwner.FiscalAuthRisco.consultarSaldoDisponivel({ expectedUserId: USER_B });
+  assert.equal(divergente.data, null);
+  assert.equal(divergente.error.code, "42501");
+  assert.equal(outroOwner.estado.rpcCalls.length, 0);
+});
+
+test("FiscalAuthRisco preserva bloqueio quando o saldo remoto está incompleto", async function () {
+  const harness = await harnessAutenticado({
+    rpcHandler: function () {
+      return Promise.resolve({
+        data: [{ balance: null, complete: false, reason: "posicao_sem_cotacao", updated_at: "2026-12-23T09:51:53.834Z" }],
+        error: null,
+        status: 200
+      });
+    }
+  });
+
+  const resposta = await harness.FiscalAuthRisco.consultarSaldoDisponivel({ expectedUserId: USER_A });
+  assert.equal(resposta.error, null);
+  assert.equal(resposta.data.balance, null);
+  assert.equal(resposta.data.complete, false);
+  assert.equal(resposta.data.reason, "posicao_sem_cotacao");
+});
+
+test("FiscalAuthRisco rejeita resposta ambígua ou malformada do saldo", async function () {
+  const harness = await harnessAutenticado({
+    rpcHandler: function () {
+      return Promise.resolve({
+        data: [{ balance: "1368,56", complete: true, reason: null, updated_at: "2026-12-23T09:51:53.834Z" }],
+        error: null,
+        status: 200
+      });
+    }
+  });
+
+  const resposta = await harness.FiscalAuthRisco.consultarSaldoDisponivel({ expectedUserId: USER_A });
+  assert.equal(resposta.data, null);
+  assert.equal(resposta.error.code, "RISCO_BUDGET_INVALID");
+});

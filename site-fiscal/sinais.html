@@ -135,10 +135,10 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   <div class="table-wrap"><table><thead><tr><th>Ativo</th><th>Timeframe</th><th>Candles fechados</th><th>Período</th><th>Ctrl+J / Ctrl+K</th><th>Disponibilidade</th></tr></thead><tbody id="seriesRows"><tr><td colspan="6" class="muted">Nenhuma série importada.</td></tr></tbody></table></div>
  </section>
  <section id="signalsSection"><h2>Gatilhos técnicos D-061 + dimensionamento D-070</h2>
-  <p class="muted">Análise do último candle H1 fechado, filtro direcional D1 e estrutura 2+2. O orçamento de cada sinal acompanha automaticamente o saldo disponível da página Risco. O Stop Gain é calculado em +1R.</p>
+  <p class="muted">Análise do último candle H1 fechado, filtro direcional D1 e estrutura 2+2. O orçamento de cada sinal consulta diretamente o saldo disponível do Risco, sem exigir outra aba. O Stop Gain é calculado em +1R.</p>
   <p class="warning">Os valores são referências informativas, não ordens. Custos, encargos e slippage não foram aprovados e não são presumidos como zero. A qualidade MPQS permanece pendente de calibração.</p>
-  <p><b>Orçamento automático (saldo disponível da página Risco):</b> <span id="riskBudgetValue">Indisponível</span></p>
-  <p id="riskBudgetStatus" class="muted" role="status" aria-live="polite">Aguardando o saldo disponível da página Risco em outra aba.</p>
+  <p><b>Orçamento automático (saldo disponível do Risco):</b> <span id="riskBudgetValue">Indisponível</span></p>
+  <p id="riskBudgetStatus" class="muted" role="status" aria-live="polite">Consultando o saldo disponível diretamente no Risco.</p>
   <p id="signalStatus" class="muted" role="status" aria-live="polite">Importe séries D1 e H1 do mesmo ativo para habilitar a análise.</p>
   <div class="table-wrap"><table><thead><tr><th>Ativo</th><th>Setup</th><th>Candle H1</th><th>Entrada</th><th>Orçamento</th><th>Qtd.</th><th>Compra bruta</th><th>Stop Loss</th><th>Stop Gain (+1R)</th><th>Perda bruta</th><th>Ganho bruto</th><th>Retrato D-081</th></tr></thead><tbody id="signalRows"><tr><td colspan="12" class="muted">Aguardando séries D1 + H1.</td></tr></tbody></table></div>
  </section>
@@ -155,8 +155,8 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
 <script>
 (function(){
  "use strict";const $=id=>document.getElementById(id);let session=window.SinaisProfitProImport.createProfitProImportSession(),authenticated=false;
-  let riskBudget=null,riskBudgetOwner=null,riskBudgetReceivedAt=0,riskBudgetReason="",riskBudgetChannel=null,lastBudgetRequestAt=0,budgetRequestSequence=0;
-  const RISK_BUDGET_CHANNEL="fiscal-trader-risk-budget-v1";
+  let riskBudget=null,riskBudgetOwner=null,riskBudgetReason="",riskBudgetUpdatedAt=null,budgetRefreshPromise=null,budgetGeneration=0,lastBudgetFetchAt=0;
+  const RISK_BUDGET_REFRESH_MS=15000;
  const inputs=[["D1","filesD1"],["H1","filesH1"]];
  function adjustments(){const a=$("adjDividends").value,b=$("adjSplits").value;if(!a||!b)return null;return{dividendsInterestBonifications:a==="true",splitsReverseSplits:b==="true"};}
  function adjustmentLabel(a){return(a.dividendsInterestBonifications?"Sim":"Não")+" / "+(a.splitsReverseSplits?"Sim":"Não");}
@@ -177,41 +177,72 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  function fmtNumber(value,digits=2){return value===null||value===undefined?"Indispon\u00edvel":Number(value).toLocaleString("pt-BR",{minimumFractionDigits:digits,maximumFractionDigits:digits});}
  function fmtPercent(value){if(value===null||value===undefined)return"Indispon\u00edvel";return(value>0?"+":"")+fmtNumber(value,2)+"%";}
   function renderRiskBudget(){
-   const value=$("riskBudgetValue"),statusEl=$("riskBudgetStatus");
-   if(!value||!statusEl)return;
-   if(!riskBudgetChannel){value.textContent="Indisponível";statusEl.textContent="Este navegador não oferece comunicação temporária entre abas. O dimensionamento permanece bloqueado.";return;}
-   if(riskBudget===null){value.textContent="Indisponível";statusEl.textContent=riskBudgetReason||"Aguardando saldo disponível da página Risco. Abra Risco em outra aba e mantenha-a aberta.";return;}
-   value.textContent=fmtMoney(riskBudget);
-   if(riskBudget<0)statusEl.textContent="O saldo disponível da página Risco está negativo. O dimensionamento está bloqueado.";
-   else statusEl.textContent="Saldo recebido da página Risco e atualizado em tempo real enquanto a conexão entre as abas estiver ativa.";
+    const value=$("riskBudgetValue"),statusEl=$("riskBudgetStatus");
+    if(!value||!statusEl)return;
+    if(!authenticated){value.textContent="Indisponível";statusEl.textContent="Entre na sua conta para consultar o saldo disponível.";return;}
+    if(riskBudget===null){value.textContent="Indisponível";statusEl.textContent=riskBudgetReason||"Aguardando consulta autenticada do saldo disponível do Risco.";return;}
+    value.textContent=fmtMoney(riskBudget);
+    if(riskBudget<0){statusEl.textContent="O saldo disponível está negativo. O dimensionamento está bloqueado.";return;}
+    if(riskBudgetReason==="updating"){statusEl.textContent="Atualizando o saldo diretamente no Risco.";return;}
+    const when=riskBudgetUpdatedAt?new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"}).format(new Date(riskBudgetUpdatedAt)):"";
+    statusEl.textContent="Saldo consultado diretamente do Risco no Supabase, somente para leitura."+(when?" Dados atualizados em "+when+".":"")+" Atualização automática a cada 15 segundos.";
   }
   function getAuthOwner(){return window.FiscalAuth&&typeof window.FiscalAuth.getUserId==="function"?window.FiscalAuth.getUserId():null;}
-  function requestRiskBudget(){
-   const owner=getAuthOwner();
-   if(!riskBudgetChannel||!authenticated||!owner)return;
-   lastBudgetRequestAt=Date.now();
-   riskBudgetChannel.postMessage({version:1,source:"sinais",type:"request-balance",owner,requestId:++budgetRequestSequence});
+  function riskBudgetReasonLabel(reason){
+    const labels={
+      saldo_inicial_nao_configurado:"Saldo inicial da corretora não configurado na página Risco.",
+      saldo_inconsistente:"Saldo indisponível: saldo inicial, caixa ou movimentações estão inconsistentes.",
+      posicao_sem_cotacao:"Saldo indisponível: existe posição sem cotação válida.",
+      notas_incompletas:"Saldo indisponível: as notas fiscais vigentes estão incompletas ou inconsistentes.",
+      saldo_indisponivel:"O Risco não conseguiu validar o saldo disponível."
+    };
+    return labels[reason]||"Saldo disponível indisponível ("+(reason||"motivo não informado")+").";
   }
-  function receiveRiskBudget(event){
-   const data=event&&event.data,owner=getAuthOwner();
-   if(!data||data.version!==1||data.source!=="risco"||!owner||data.owner!==owner)return;
-   if(!Number.isFinite(data.emittedAt)||Date.now()-data.emittedAt>15000||data.emittedAt>Date.now()+5000)return;
-   riskBudgetReceivedAt=Date.now();
-   if(data.type==="balance"&&data.complete===true&&typeof data.balance==="number"&&Number.isFinite(data.balance)){
-    riskBudget=data.balance;riskBudgetOwner=owner;riskBudgetReason="";
-   }else if(data.type==="unavailable"){
-    riskBudget=null;riskBudgetOwner=null;riskBudgetReason=typeof data.reason==="string"?data.reason:"Saldo disponível indisponível na página Risco.";
-   }else{return;}
-   renderRiskBudget();renderSignals();
+  async function refreshRiskBudget(force){
+    const owner=getAuthOwner();
+    if(!authenticated||!owner)return;
+    const now=Date.now();
+    if(budgetRefreshPromise)return budgetRefreshPromise;
+    if(!force&&now-lastBudgetFetchAt<RISK_BUDGET_REFRESH_MS)return;
+    lastBudgetFetchAt=now;
+    const generation=++budgetGeneration;
+    if(riskBudgetOwner&&riskBudgetOwner!==owner){riskBudget=null;riskBudgetOwner=null;riskBudgetUpdatedAt=null;}
+    riskBudgetReason=riskBudget===null?"Consultando diretamente o saldo disponível do Risco...":"updating";
+    renderRiskBudget();
+    const request=(async function(){
+      let result;
+      try{
+        const api=window.FiscalAuthRisco;
+        if(!api||typeof api.consultarSaldoDisponivel!=="function")throw new Error("Consulta autenticada do saldo não inicializada.");
+        result=await api.consultarSaldoDisponivel({expectedUserId:owner});
+      }catch(e){
+        if(generation!==budgetGeneration||owner!==getAuthOwner())return;
+        riskBudget=null;riskBudgetOwner=null;riskBudgetUpdatedAt=null;
+        riskBudgetReason="Não foi possível consultar o saldo do Risco: "+(e&&e.message?e.message:"erro desconhecido")+".";
+        return;
+      }
+      if(generation!==budgetGeneration||owner!==getAuthOwner())return;
+      if(!result||result.error||!result.data){
+        riskBudget=null;riskBudgetOwner=null;riskBudgetUpdatedAt=null;
+        riskBudgetReason="Não foi possível consultar o saldo do Risco: "+(result&&result.error&&result.error.message?result.error.message:"resposta ausente")+".";
+        return;
+      }
+      const data=result.data;
+      if(data.complete===true&&typeof data.balance==="number"&&Number.isFinite(data.balance)){
+        riskBudget=data.balance;riskBudgetOwner=owner;riskBudgetReason="";riskBudgetUpdatedAt=data.updated_at;
+      }else{
+        riskBudget=null;riskBudgetOwner=null;riskBudgetUpdatedAt=null;
+        riskBudgetReason=riskBudgetReasonLabel(data.reason);
+      }
+    })();
+    budgetRefreshPromise=request;
+    try{await request;}
+    finally{
+      if(budgetRefreshPromise===request)budgetRefreshPromise=null;
+      if(generation===budgetGeneration){if(riskBudgetReason==="updating")riskBudgetReason="";renderRiskBudget();renderSignals();}
+    }
   }
-  function checkRiskBudgetConnection(){
-   const now=Date.now();
-   if(riskBudget!==null&&now-riskBudgetReceivedAt>20000){
-    riskBudget=null;riskBudgetOwner=null;riskBudgetReason="A comunicação com a página Risco foi interrompida. Reabra Risco em outra aba para atualizar o orçamento.";renderRiskBudget();renderSignals();
-   }
-   if(authenticated&&riskBudgetChannel&&now-lastBudgetRequestAt>3000)requestRiskBudget();
-  }
- function snapshotMarkup(s,x){
+  function snapshotMarkup(s,x){
   const d=s.d1,r=s.rsi_stochastic,t=s.structure;
   const oversold=r.oversold_factor===null?"Indispon\u00edvel (aquecimento insuficiente)":r.oversold_factor?"Sim":"N\u00e3o";
   const d1line=d.session===null?"Sem barra D1 eleg\u00edvel anterior \u00e0 confirma\u00e7\u00e3o.":"Sess\u00e3o "+d.session+" \u00b7 fechamento "+fmtMoney(d.close)+" \u00b7 EMA9 "+fmtNumber(d.ema9)+" \u00b7 EMA21 "+fmtNumber(d.ema21)+" \u00b7 EMA50 "+fmtNumber(d.ema50)+" \u00b7 inclina\u00e7\u00e3o EMA9 "+fmtNumber(d.ema9_slope)+" \u00b7 filtro "+d.filter_state;
@@ -234,7 +265,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   for(const item of session.list()){if(!groups.has(item.symbol))groups.set(item.symbol,{});groups.get(item.symbol)[item.timeframe]=item;}
   const pairs=Array.from(groups.entries()).filter(([,pair])=>pair.D1&&pair.H1);
   if(!pairs.length){signalStatus.textContent="Aguardando s\u00e9ries D1 e H1 do mesmo ativo.";target.innerHTML='<tr><td colspan="12" class="muted">Nenhum par D1 + H1 dispon\u00edvel.</td></tr>';return;}
-     if(riskBudget===null){signalStatus.textContent=riskBudgetReason||"Orçamento indisponível. Abra a página Risco em outra aba e mantenha-a aberta; nenhum orçamento fixo será usado.";target.innerHTML='<tr><td colspan="12" class="muted">Aguardando saldo disponível da página Risco.</td></tr>';return;}
+     if(riskBudget===null){signalStatus.textContent=riskBudgetReason||"Orçamento indisponível. A consulta direta ao Risco precisa estar concluída; nenhum orçamento fixo será usado.";target.innerHTML='<tr><td colspan="12" class="muted">Aguardando saldo disponível do Risco.</td></tr>';return;}
    if(riskBudget<0){signalStatus.textContent="O saldo disponível da página Risco é negativo. O dimensionamento está bloqueado.";target.innerHTML='<tr><td colspan="12" class="muted">Saldo negativo: nenhum sinal dimensionado.</td></tr>';return;}
    const signals=[],diagnostics=[];
 
@@ -270,21 +301,18 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  for(const [,id] of inputs)$(id).addEventListener("change",updateControls);
  $("adjDividends").addEventListener("change",updateControls);$("adjSplits").addEventListener("change",updateControls);
  $("btnImport").addEventListener("click",importFiles);$("btnClear").addEventListener("click",clearSession);
- if(typeof BroadcastChannel==="function"){
-   try{riskBudgetChannel=new BroadcastChannel(RISK_BUDGET_CHANNEL);riskBudgetChannel.addEventListener("message",receiveRiskBudget);}catch(_){riskBudgetChannel=null;}
-  }
   if(window.FiscalAuth&&typeof window.FiscalAuth.onAuthChange==="function")window.FiscalAuth.onAuthChange(function(){
-   authenticated=!!window.FiscalAuth.getUserId();
-   if(!authenticated){riskBudget=null;riskBudgetOwner=null;riskBudgetReceivedAt=0;riskBudgetReason="Entre com sua conta e mantenha a página Risco aberta.";clearSession();}
-   else {if(riskBudgetOwner&&riskBudgetOwner!==getAuthOwner()){riskBudget=null;riskBudgetOwner=null;riskBudgetReceivedAt=0;}requestRiskBudget();}
-   renderRiskBudget();updateControls();renderSignals();
+    authenticated=!!window.FiscalAuth.getUserId();
+    if(!authenticated){budgetGeneration++;riskBudget=null;riskBudgetOwner=null;riskBudgetUpdatedAt=null;riskBudgetReason="Entre com sua conta para consultar o saldo disponível.";clearSession();}
+    else {if(riskBudgetOwner&&riskBudgetOwner!==getAuthOwner()){riskBudget=null;riskBudgetOwner=null;riskBudgetUpdatedAt=null;}refreshRiskBudget(true);}
+    renderRiskBudget();updateControls();renderSignals();
   });
   if(window.FiscalAuth&&typeof window.FiscalAuth.whenReady==="function")window.FiscalAuth.whenReady().then(function(){
-   authenticated=!!window.FiscalAuth.getUserId();updateControls();renderRiskBudget();renderSignals();requestRiskBudget();
-  }).catch(function(){authenticated=false;updateControls();renderRiskBudget();});
-  document.addEventListener("visibilitychange",function(){if(!document.hidden)requestRiskBudget();});
-  window.setInterval(checkRiskBudgetConnection,1000);
-  window.addEventListener("pagehide",function(){if(riskBudgetChannel)riskBudgetChannel.close();});
-  updateControls();render();renderRiskBudget();requestRiskBudget();
+    authenticated=!!window.FiscalAuth.getUserId();updateControls();renderRiskBudget();renderSignals();if(authenticated)refreshRiskBudget(true);
+  }).catch(function(){authenticated=false;riskBudget=null;riskBudgetReason="Autenticação indisponível.";updateControls();renderRiskBudget();});
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)refreshRiskBudget(true);});
+  window.setInterval(function(){if(authenticated)refreshRiskBudget(false);},RISK_BUDGET_REFRESH_MS);
+  window.addEventListener("pagehide",function(){budgetGeneration++;});
+  updateControls();render();renderRiskBudget();if(authenticated)refreshRiskBudget(true);
 })();
 </script></body></html>
