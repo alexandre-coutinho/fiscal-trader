@@ -1,7 +1,7 @@
 # Motor JavaScript D-061, dimensionamento D-070 e snapshot D-081
 
 ## Escopo implementado
-- Execucao exclusiva no navegador, em memoria, sem rede ou persistencia de dados de trading.
+- Execucao de importacao, candles, indicadores, analise e sinais exclusivamente no navegador e em memoria; os dados de trading nao sao enviados nem persistidos. A unica consulta remota adicional e o saldo agregado de Risco, por RPC separada e somente leitura.
 - Adaptacao dos datasets Profit Pro importados manualmente para o contrato D1/H1.
 - Mapeamento do ajuste: Ctrl+J e Ctrl+K ambos desligados = raw; ambos ligados = adjusted; perfil misto bloqueia a analise.
 - Filtro direcional D1 por EMA 9/21/50, com elegibilidade temporal estrita.
@@ -10,7 +10,7 @@
 - Detectores Pullback, Rompimento Direto e Rompimento com Reteste.
 - Varredura limitada ao ultimo H1 fechado e filtro D1 aprovado.
 - Dimensionamento D-070: preco e stop arredondados por half-up ao centavo; risco por acao; orcamento dinamico obrigatoriamente informado pelo saldo disponivel da pagina Risco (sem fallback fixo; saldo zero gera sinal nao executavel); quantidade inteira maxima via divisao decimal; compra bruta; saldo nao utilizado; Stop Gain +1R; variacoes percentuais e perda/ganho brutos.
-- A pagina Sinais recebe o saldo calculado de Risco por BroadcastChannel entre abas da mesma origem. O valor e transmitido somente em memoria; nao usa localStorage, sessionStorage, IndexedDB, URL, backend ou Supabase para dados de trading. Risco permanece aberto, publica atualizacoes/heartbeat e Sinais bloqueia o dimensionamento quando a comunicacao ou o saldo ficam indisponiveis. O acesso e filtrado pelo mesmo usuario autenticado.
+- Sinais consulta diretamente `fiscal.get_risk_budget_v1()` por `FiscalAuthRisco.consultarSaldoDisponivel`. A RPC usa `SECURITY INVOKER`, `auth.uid()` e RLS; somente `authenticated` pode executa-la. Retorna exclusivamente saldo, completude, motivo e `updated_at`, nunca `risk_state`, posicoes, movimentos ou notas. A tela atualiza a cada 15 segundos e bloqueia o dimensionamento se a consulta falhar ou o saldo estiver incompleto. Nao exige Risco aberto em outra aba. A consulta nao grava dados e nao persiste informacoes de trading.
 - Campos de custos, encargos e slippage permanecem indisponiveis. A qualidade MPQS permanece explicitamente pendente de calibracao.
 - Snapshot D-081 imutavel com alinhamento D1 (fechamento e EMAs), RSI/Estocastico, setup e estrutura, origem, ajuste e instante de captura.
 - A pagina apresenta o dimensionamento e permite expandir o retrato D-081. Nenhuma ordem e enviada ou simulada.
@@ -20,7 +20,7 @@
 - 3 cenarios golden ponta a ponta do scanner D-061, com os mesmos indices, ATR, stop bruto e risco bruto do Python.
 - 4 cenarios golden de dimensionamento D-070: base, arredondamento, quantidade nao executavel e orcamento personalizado.
 - 3 sinais golden com comparacao do rascunho D-070 e snapshot D-081 completos, campo a campo, incluindo os valores numericos.
-- node --test tests/sinais_engine.test.cjs tests/sinais_import.test.cjs: 18 testes aprovados.
+- Regressao direcionada atual (FiscalAuth RPC, Risco, motor e importador): 189 testes Node aprovados, sem falhas.
 - pytest -q tests/trading_signals: 356 aprovados, 3 ignorados.
 
 ## Verificacao com CSVs reais

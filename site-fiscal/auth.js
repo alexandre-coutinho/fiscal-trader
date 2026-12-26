@@ -1063,6 +1063,54 @@
     return { data: resposta.data, error: null };
   }
 
+  async function fiscalAuthRiscoConsultarSaldoDisponivel(opcoes) {
+    const ctx = fiscalAuthRiscoContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal.rpc("get_risk_budget_v1");
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a consulta do saldo disponivel.", 503);
+      }
+      return respostaErroPonte("RISCO_BUDGET_QUERY_FAILED", "Falha na consulta autenticada do saldo disponivel.", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a consulta do saldo disponivel.", 503);
+    }
+    if (resposta && resposta.error) return resposta;
+
+    const rows = Array.isArray(resposta && resposta.data)
+      ? resposta.data
+      : (resposta && resposta.data ? [resposta.data] : []);
+    if (rows.length !== 1 || !ehObjetoSimples(rows[0])) {
+      return respostaErroPonte("RISCO_BUDGET_INDETERMINATE", "A consulta nao confirmou uma unica resposta de saldo.", 503);
+    }
+
+    const row = rows[0];
+    const balance = typeof row.balance === "number"
+      ? row.balance
+      : (typeof row.balance === "string" && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(row.balance)
+        ? Number(row.balance)
+        : NaN);
+    if (typeof row.complete !== "boolean" ||
+        (row.complete && (!Number.isFinite(balance) || row.reason !== null)) ||
+        (!row.complete && row.balance !== null) ||
+        (row.reason !== null && typeof row.reason !== "string") ||
+        typeof row.updated_at !== "string" || Number.isNaN(Date.parse(row.updated_at))) {
+      return respostaErroPonte("RISCO_BUDGET_INVALID", "A resposta do saldo disponivel possui formato invalido.", 502);
+    }
+    return {
+      data: {
+        balance: row.complete ? balance : null,
+        complete: row.complete,
+        reason: row.reason,
+        updated_at: row.updated_at
+      },
+      error: null
+    };
+  }
+
   async function fiscalAuthRiscoCarregarEstado(opcoes) {
     const ctx = fiscalAuthRiscoContexto(opcoes);
     if (ctx.error) return ctx.error;
@@ -2848,6 +2896,7 @@
   });
 
   window.FiscalAuthRisco = Object.freeze({
+    consultarSaldoDisponivel: fiscalAuthRiscoConsultarSaldoDisponivel,
     listarNotas: fiscalAuthRiscoListarNotas,
     listarTrades: fiscalAuthRiscoListarTrades,
     carregarEstado: fiscalAuthRiscoCarregarEstado,

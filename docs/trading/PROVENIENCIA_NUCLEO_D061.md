@@ -56,9 +56,9 @@
 - Motor JavaScript D-061 integrado a pagina, com comparacao Python/JS em 12 cenarios estruturais e 3 cenarios ponta a ponta do scanner.
 - Dimensionamento D-070 integrado: orcamento automatico obtido do saldo disponivel calculado na pagina Risco, quantidade inteira, arredondamento comercial half-up, Stop Loss, Stop Gain +1R, valores brutos e indisponibilidades explicitas. Nao existe valor fixo de fallback; saldo zero produz sinal nao executavel.
 - Snapshot D-081 integrado na apresentacao: filtro D1/EMAs, RSI/Estocastico, setup e estrutura, origem e ajuste.
-- Ponte temporaria Risco -> Sinais por BroadcastChannel entre abas da mesma origem: somente saldo completo e usuario autenticado correspondente; atualizacao periodica e invalidacao quando a comunicacao ou o saldo ficam indisponiveis. O valor trafega apenas em memoria, sem persistencia ou backend para dados de trading.
+- Sinais consulta diretamente `fiscal.get_risk_budget_v1()` por RPC autenticada e somente leitura. A funcao usa `SECURITY INVOKER`, `auth.uid()` e RLS, permite execucao apenas a `authenticated` e retorna somente saldo, completude, motivo e `updated_at`. Nao expõe `risk_state`, posicoes, movimentos ou notas; nao altera tabelas nem persiste dados de trading. Sinais atualiza a cada 15 segundos e bloqueia o D-070 quando o saldo estiver incompleto. Nao exige manter Risco aberto em outra aba.
 - Fixture Python/JavaScript D-070/D-081 cobre quatro casos de dimensionamento e tres sinais completos; testes comparam todos os campos e valores.
-- Testes Node atuais: 18 aprovados. Testes Python em tests/trading_signals: 356 aprovados e 3 ignorados.
+- Regressao direcionada atual (FiscalAuth RPC, Risco, motor e importador): 189 testes Node aprovados, sem falhas. Suite Python previamente validada: 356 aprovados e 3 ignorados.
 - Chrome desktop e mobile verificados sem autenticacao real; a importacao apos login ainda requer teste manual em sessao autenticada.
 - CSVs reais de PETR4: 127 candles D1 e 923 H1 aceitos. A verificacao tecnica usou perfil uniforme ficticio (Ctrl+J/Ctrl+K ambos desligados); nao comprova a configuracao historica exportada.
 - Permanecem pendentes: teste autenticado, perfil de ajuste historico comprovado, relatorio diario A4 e camada fundamentalista/ranking point-in-time.
