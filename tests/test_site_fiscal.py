@@ -575,19 +575,29 @@ def test_saldos_e_conferencias_usa_supabase_com_fallback_fail_closed() -> None:
     assert "FISCAL_CONFERENCE_CONFLICT" in auth
 
 
-def test_sinais_ordena_series_por_ativo_e_imprime_somente_tabela() -> None:
+def test_sinais_ordena_series_por_ativo_e_imprime_diagnostico_completo_retrato() -> None:
     sinais = _texto(SITE / "sinais.html")
     assert 'id="seriesTableWrap"' in sinais
-    assert 'id="btnPrintSeries"' in sinais
-    assert '$("btnPrintSeries").addEventListener("click",function(){window.print();});' in sinais
+    assert 'id="btnPrintDiagnostics"' in sinais
+    assert '$("btnPrintDiagnostics").addEventListener("click",function(){window.print();});' in sinais
+    assert 'id="diagnosticPrintWrap"' in sinais
+    assert 'id="diagnosticSummary"' in sinais
+    assert 'id="diagnosticRows"' in sinais
     assert "const sortedList=[...list].sort" in sinais
     assert 'a.symbol.localeCompare(b.symbol,"pt-BR")' in sinais
     assert '(a.timeframe==="D1"?0:1)-(b.timeframe==="D1"?0:1)' in sinais
     assert "@media print{" in sinais
+    assert "@page{size:A4 portrait;margin:7mm}" in sinais
     assert "body *{visibility:hidden!important}" in sinais
-    assert "#seriesTableWrap,#seriesTableWrap *{visibility:visible!important}" in sinais
-    assert "#seriesTableWrap thead{display:table-header-group}" in sinais
-    assert "Na janela de impressão, escolha “Salvar como PDF”." in sinais
+    assert "#diagnosticPrintWrap,#diagnosticPrintWrap *{visibility:visible!important}" in sinais
+    assert "#diagnosticPrintWrap thead{display:table-header-group}" in sinais
+    assert "#diagnosticPrintWrap #diagnosticRows th{position:static!important" in sinais
+    assert "#diagnosticPrintWrap #diagnosticRows td:last-child{min-width:0!important}" in sinais
+    assert "#diagnosticSummary{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important" in sinais
+    assert "#diagnosticPrintWrap .diagnostic-table-wrap{max-height:none!important;overflow:visible!important" in sinais
+    assert "Imprimir diagnóstico completo / PDF" in sinais
+    assert "A4 retrato" in sinais
+    assert "#seriesTableWrap,#seriesTableWrap *{visibility:visible!important}" not in sinais
 
 
 def test_sinais_mostra_diagnostico_por_ativo_em_tabela() -> None:
@@ -677,6 +687,13 @@ def test_sinais_exibe_pl_atual_e_extremos_historicos_sem_bloquear_gatilho() -> N
     assert 'ForEach-Object { $_ -split "[,;\\s]+" }' in exporter
     assert "fundamentals?mode=recent" in exporter
     assert "multiplos-historico?freq=quarterly" in exporter
+    assert (
+        "$History = Invoke-RestMethod -Method Get -Uri $HistoryUrl "
+        "-Headers $Headers -TimeoutSec 30"
+    ) in exporter
+    assert "$History = @(Invoke-RestMethod" not in exporter
+    assert 'min_period = if ($null -ne $Minimum) { [string]$Minimum.periodo }' in exporter
+    assert 'max_period = if ($null -ne $Maximum) { [string]$Maximum.periodo }' in exporter
     assert "pl_ratio" in exporter
     assert "ZeroFreeBSTR" in exporter
     assert "FiscalTrader-Lummios-PL.json" in exporter

@@ -36,7 +36,8 @@ try {
             $HistoryUrl = $BaseUrl + "/v1/tickers/" + $EncodedTicker + "/multiplos-historico?freq=quarterly"
 
             $Fundamentals = Invoke-RestMethod -Method Get -Uri $FundamentalUrl -Headers $Headers -TimeoutSec 30
-            $History = @(Invoke-RestMethod -Method Get -Uri $HistoryUrl -Headers $Headers -TimeoutSec 30)
+            # A resposta histórica já é uma coleção; @() aqui criaria um array aninhado no Windows PowerShell.
+            $History = Invoke-RestMethod -Method Get -Uri $HistoryUrl -Headers $Headers -TimeoutSec 30
 
             $ValidHistory = @(
                 $History |
@@ -66,9 +67,9 @@ try {
                 current_period = [string]$Fundamentals.period
                 current_reference_date = [string]$Fundamentals.dt_refer
                 pl_min = if ($null -ne $Minimum) { [double]$Minimum.pl_ratio } else { $null }
-                min_period = if ($null -ne $Minimum) { [string]$Minimum.period } else { $null }
+                min_period = if ($null -ne $Minimum) { [string]$Minimum.periodo } else { $null }
                 pl_max = if ($null -ne $Maximum) { [double]$Maximum.pl_ratio } else { $null }
-                max_period = if ($null -ne $Maximum) { [string]$Maximum.period } else { $null }
+                max_period = if ($null -ne $Maximum) { [string]$Maximum.periodo } else { $null }
                 error = $null
             }
         }

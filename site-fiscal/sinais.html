@@ -96,16 +96,34 @@ th{color:var(--muted)}
 @media(max-width:600px){.diagnostic-table-wrap{max-height:420px}#diagnosticRows td:last-child{min-width:260px}}
 .series-actions{margin:0 0 10px}
 @media print{
- @page{size:A4 landscape;margin:12mm}
+ @page{size:A4 portrait;margin:7mm}
  body{background:#fff!important;color:#000!important}
  body *{visibility:hidden!important}
- #seriesTableWrap,#seriesTableWrap *{visibility:visible!important}
- #seriesTableWrap{position:absolute!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;border:0!important;border-radius:0!important;background:#fff!important}
- #seriesTableWrap table{width:100%!important;border-collapse:collapse!important;font-size:9pt!important}
- #seriesTableWrap thead{display:table-header-group}
- #seriesTableWrap tr{break-inside:avoid;page-break-inside:avoid}
- #seriesTableWrap th,#seriesTableWrap td{padding:5px!important;color:#000!important;background:#fff!important;border-bottom:1px solid #999!important}
- #seriesTableWrap th{font-weight:700!important}
+ #diagnosticPrintWrap,#diagnosticPrintWrap *{visibility:visible!important}
+ #diagnosticPrintWrap{position:absolute!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;border:0!important;border-radius:0!important;background:#fff!important;color:#000!important}
+ #diagnosticPrintWrap h3{margin:0 0 5px!important;color:#000!important;font-size:10pt!important}
+ #diagnosticSummary{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:3px!important;margin:0 0 6px!important}
+ #diagnosticSummary .diagnostic-metric{padding:4px!important;border:1px solid #999!important;border-radius:0!important;background:#fff!important;color:#000!important}
+ #diagnosticSummary .diagnostic-metric strong{font-size:10pt!important;line-height:1.1!important;color:#000!important}
+ #diagnosticSummary .diagnostic-metric span{font-size:6pt!important;color:#222!important}
+ #diagnosticPrintWrap .diagnostic-table-wrap{max-height:none!important;overflow:visible!important;border:0!important;border-radius:0!important}
+ #diagnosticPrintWrap table{width:100%!important;table-layout:fixed!important;border-collapse:collapse!important;font-size:5.8pt!important}
+ #diagnosticPrintWrap thead{display:table-header-group}
+ #diagnosticPrintWrap #diagnosticRows th{position:static!important;top:auto!important;z-index:auto!important}
+ #diagnosticPrintWrap tr{break-inside:avoid;page-break-inside:avoid}
+ #diagnosticPrintWrap th,#diagnosticPrintWrap td{padding:2px 2.5px!important;color:#000!important;background:#fff!important;border:1px solid #888!important;vertical-align:top!important;white-space:normal!important;overflow-wrap:anywhere!important}
+ #diagnosticPrintWrap #diagnosticRows td:last-child{min-width:0!important}
+ #diagnosticPrintWrap th{font-size:5.7pt!important;font-weight:700!important}
+ #diagnosticPrintWrap th:nth-child(1){width:8%}
+ #diagnosticPrintWrap th:nth-child(2){width:8%}
+ #diagnosticPrintWrap th:nth-child(3){width:13%}
+ #diagnosticPrintWrap th:nth-child(4){width:36%}
+ #diagnosticPrintWrap th:nth-child(5){width:11%}
+ #diagnosticPrintWrap th:nth-child(6){width:12%}
+ #diagnosticPrintWrap th:nth-child(7){width:12%}
+ #diagnosticPrintWrap td:nth-child(4){font-size:5.4pt!important;line-height:1.2!important}
+ #diagnosticPrintWrap td:nth-child(n+5){font-size:5.5pt!important;font-variant-numeric:tabular-nums}
+ #diagnosticPrintWrap td small{display:block!important;font-size:5pt!important;line-height:1.15!important;color:#222!important;white-space:normal!important}
 }
 .valuation-source{margin:12px 0 16px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--panel2)}
 .valuation-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;margin:12px 0}
@@ -167,7 +185,6 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  <div class="actions"><button id="btnImport" type="button" disabled>Validar e importar para esta sessão</button><button id="btnClear" class="ghost" type="button">Limpar dados da sessão</button><span id="fileCount" class="muted">Nenhum arquivo selecionado.</span></div>
  <div id="status" class="muted" role="status" aria-live="polite"></div></section>
  <section><h2>Séries disponíveis nesta sessão</h2><p class="muted">D-061 exige D1 + H1 do mesmo ativo e perfil de ajuste compatível. Um perfil misto é preservado, mas não será habilitado automaticamente no motor.</p>
-  <div class="actions series-actions"><button id="btnPrintSeries" class="ghost" type="button">Imprimir somente esta tabela / PDF</button><span class="muted">Na janela de impressão, escolha “Salvar como PDF”.</span></div>
   <div id="seriesTableWrap" class="table-wrap"><table><thead><tr><th>Ativo</th><th>Timeframe</th><th>Candles fechados</th><th>Período</th><th>Ctrl+J / Ctrl+K</th><th>Disponibilidade</th></tr></thead><tbody id="seriesRows"><tr><td colspan="6" class="muted">Nenhuma série importada.</td></tr></tbody></table></div>
  </section>
  <section id="signalsSection"><h2>Gatilhos técnicos D-061 + dimensionamento D-070</h2>
@@ -178,8 +195,8 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   <p id="signalStatus" class="muted" role="status" aria-live="polite">Importe séries D1 e H1 do mesmo ativo para habilitar a análise.</p>
   <div class="table-wrap"><table><thead><tr><th>Ativo</th><th>Setup</th><th>Candle H1</th><th>Entrada</th><th>Orçamento</th><th>Qtd.</th><th>Compra bruta</th><th>Stop Loss</th><th>Stop Gain (+1R)</th><th>Perda bruta</th><th>Ganho bruto</th><th>Retrato D-081</th></tr></thead><tbody id="signalRows"><tr><td colspan="12" class="muted">Aguardando séries D1 + H1.</td></tr></tbody></table></div>
   <div id="diagnosticsPanel" hidden>
-   <h3>Diagnóstico por ativo</h3>
    <p class="muted">Uma linha por par D1 + H1 avaliado. O filtro D1 exige fechamento acima da EMA50, EMA9 acima da EMA21, EMA21 acima da EMA50 e inclinação positiva da EMA9. O resultado H1 considera somente o último candle fechado.</p>
+   <div class="actions diagnostic-print-actions"><button id="btnPrintDiagnostics" class="ghost" type="button">Imprimir diagnóstico completo / PDF</button><span class="muted">A4 retrato · na janela de impressão, escolha “Salvar como PDF”.</span></div>
    <div class="valuation-source">
     <p class="muted">P/L é apenas informativo e não interfere nos gatilhos D1/H1. Para manter o Sinais sem backend e sem chamadas externas pelo navegador, consulte os tickers pelo script local <code>tools/lummios-pl-export.ps1</code> e importe o JSON abaixo. Somente os códigos dos ativos são enviados à Lummios; CSVs, candles, saldo do Risco e sinais não são enviados. A chave é solicitada de forma protegida pelo PowerShell e não é gravada.</p>
     <div class="valuation-steps" aria-label="Etapas para consultar e carregar o P/L">
@@ -203,8 +220,11 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
     <input id="filesValuation" type="file" accept=".json,application/json" hidden aria-label="Arquivo JSON de P/L gerado pelo script local">
     <p id="valuationStatus" class="muted" role="status" aria-live="polite">Siga os quatro botões na ordem. O segundo copia o comando, mas a execução do script e a digitação da chave são feitas por você no PowerShell.</p>
    </div>
-   <div id="diagnosticSummary" class="diagnostic-summary" aria-live="polite"></div>
-   <div class="diagnostic-table-wrap"><table><thead><tr><th>Ativo</th><th>Filtro D1</th><th>Resultado H1</th><th>Diagnóstico</th><th>P/L atual</th><th>P/L mínimo histórico</th><th>P/L máximo histórico</th></tr></thead><tbody id="diagnosticRows"><tr><td colspan="7" class="muted">Aguardando análise.</td></tr></tbody></table></div>
+   <div id="diagnosticPrintWrap">
+    <h3>Diagnóstico por ativo — resultados da sessão</h3>
+    <div id="diagnosticSummary" class="diagnostic-summary" aria-live="polite"></div>
+    <div class="diagnostic-table-wrap"><table><thead><tr><th>Ativo</th><th>Filtro D1</th><th>Resultado H1</th><th>Diagnóstico</th><th>P/L atual</th><th>P/L mínimo histórico</th><th>P/L máximo histórico</th></tr></thead><tbody id="diagnosticRows"><tr><td colspan="7" class="muted">Aguardando análise.</td></tr></tbody></table></div>
+   </div>
   </div>
  </section>
   <section><h2>Validações aplicadas</h2><ul class="muted">
@@ -469,7 +489,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  for(const [,id] of inputs)$(id).addEventListener("change",updateControls);
  $("adjDividends").addEventListener("change",updateControls);$("adjSplits").addEventListener("change",updateControls);
  $("btnImport").addEventListener("click",importFiles);$("btnClear").addEventListener("click",clearSession);
- $("btnPrintSeries").addEventListener("click",function(){window.print();});
+ $("btnPrintDiagnostics").addEventListener("click",function(){window.print();});
  $("btnValuationStep1").addEventListener("click",copyValuationTickers);
  $("btnValuationStep2").addEventListener("click",copyValuationCommand);
  $("btnValuationStep3").addEventListener("click",chooseValuationFile);
