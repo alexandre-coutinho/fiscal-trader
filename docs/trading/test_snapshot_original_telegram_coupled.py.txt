@@ -1,0 +1,261 @@
+"""Testes do retrato imutavel dos quatro componentes (D-081)."""
+
+from __future__ import annotations
+import pytest
+pytestmark = pytest.mark.skip(reason='Original test also covers Telegram formatting, excluded from this extraction.')
+
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from trading_signals.engine import (
+    D1FilterState,
+    MarketBar,
+    MarketTimeframe,
+    PriceAdjustment,
+)
+from trading_signals.engine.snapshot import (
+    SNAPSHOT_VERSION,
+    build_draft_with_snapshot,
+    capture_snapshot,
+)
+
+
+_BASE = datetime(2026, 11, 9, 13, 0, tzinfo=timezone.utc)
+_LOWS = [8, 8, 7, 9, 10, 10, 10, 9, 10, 10, 11, 12, 12, 12]
+_HIGHS = [12, 13, 14, 16, 20, 18, 12, 11, 15, 13, 12, 16, 17, 17]
+_INDEX = 31  # candle de gatilho na série de teste
+
+
+def _h1(index: int, low: float, high: float, close: float | None = None) -> MarketBar:
+    start = _BASE + timedelta(hours=index)
+    return MarketBar(
+        symbol="PETR4",
+        timeframe=MarketTimeframe.H1,
+        start_at=start,
+        end_at=start + timedelta(hours=1),
+        session_date=start.date(),
+        open=(low + high) / 2,
+        high=high,
+        low=low,
+        close=(low + high) / 2 if close is None else close,
+        financial_volume_brl=None,
+        quantity_volume_shares=None,
+        source_id="fixture",
+        price_adjustment=PriceAdjustment.ADJUSTED,
+        is_complete=True,
+    )
+
+
+def _h1_series() -> list[MarketBar]:
+    pattern = (
+        [(14.0, 15.0)] * 20
+        + list(zip(_LOWS, _HIGHS, strict=True))
+        + [(14.0, 15.0)] * 25
+    )
+    return [
+        _h1(index, low, high, 15.5 if index == _INDEX else None)
+        for index, (low, high) in enumerate(pattern)
+    ]
+
+
+def _d1_series(extra: MarketBar | None = None) -> tuple[MarketBar, ...]:
+    bars = []
+    for index in range(60):
+        day = date(2026, 8, 1) + timedelta(days=index)
+        start = datetime(day.year, day.month, day.day, 3, tzinfo=timezone.utc)
+        close = 10.0 + index * 0.5
+        bars.append(
+            MarketBar(
+                symbol="PETR4",
+                timeframe=MarketTimeframe.D1,
+                start_at=start,
+                end_at=start + timedelta(days=1),
+                session_date=day,
+                open=close - 0.1,
+                high=close + 0.5,
+                low=close - 0.5,
+                close=close,
+                financial_volume_brl=None,
+                quantity_volume_shares=None,
+                source_id="fixture",
+                price_adjustment=PriceAdjustment.ADJUSTED,
+                is_complete=True,
+            )
+        )
+    if extra is not None:
+        bars.append(extra)
+    return tuple(bars)
+
+
+def _trigger():
+    from trading_signals.engine import analyze_structure, detect_pullback_triggers
+
+    candles = tuple(bar.to_candle() for bar in _h1_series()[:_INDEX + 1])
+    return detect_pullback_triggers(candles, analyze_structure(candles))[-1]
+
+
+def _snapshot(h1=None, d1=None):
+    return capture_snapshot(
+        asset="PETR4",
+        signal_id="PETR4-pullback-20261110T200000Z",
+        h1_bars=_h1_series() if h1 is None else h1,
+        d1_bars=_d1_series() if d1 is None else d1,
+        index=_INDEX,
+        trigger=_trigger(),
+        filter_state=D1FilterState.APROVADO,
+    )
+
+
+def test_snapshot_records_version_origin_and_four_components() -> None:
+    snap = _snapshot()
+
+    assert snap.version == SNAPSHOT_VERSION
+    assert snap.source_id == "fixture"
+    assert snap.price_adjustment == "adjusted"
+    assert snap.d1.ema9 is not None and snap.d1.ema50 is not None
+    assert snap.rsi_stochastic.rsi14 is not None
+    assert "volume" not in snap.to_json().lower()
+    assert snap.setup.kind == "Pullback"
+    assert snap.structure.level > 0
+
+
+def test_snapshot_ignores_financial_and_quantity_volume() -> None:
+    from dataclasses import replace
+
+    baseline = _snapshot()
+    bars = _h1_series()
+    bars[_INDEX] = replace(
+        bars[_INDEX],
+        financial_volume_brl=987_654_321.0,
+        quantity_volume_shares=123_456_789,
+    )
+
+    with_volume = _snapshot(h1=bars)
+
+    assert baseline.to_json() == with_volume.to_json()
+
+
+def test_snapshot_does_not_change_with_later_h1_candles() -> None:
+    curto = _snapshot(h1=_h1_series()[:_INDEX + 1])
+    completo = _snapshot(h1=_h1_series())
+
+    assert curto.to_json() == completo.to_json()
+
+
+def test_snapshot_ignores_d1_bars_after_the_confirmation() -> None:
+    base = _snapshot()
+    futuro = MarketBar(
+        symbol="PETR4",
+        timeframe=MarketTimeframe.D1,
+        start_at=datetime(2026, 12, 1, 3, tzinfo=timezone.utc),
+        end_at=datetime(2026, 12, 2, 3, tzinfo=timezone.utc),
+        session_date=date(2026, 12, 1),
+        open=99.0, high=100.0, low=98.0, close=99.5,
+        financial_volume_brl=None,
+        quantity_volume_shares=None,
+        source_id="fixture",
+        price_adjustment=PriceAdjustment.ADJUSTED,
+        is_complete=True,
+    )
+
+    depois = _snapshot(d1=_d1_series(extra=futuro))
+
+    assert base.to_json() == depois.to_json()
+
+
+def test_draft_with_snapshot_preserves_d070_fields() -> None:
+    draft = build_draft_with_snapshot(
+        asset="PETR4",
+        h1_bars=_h1_series(),
+        d1_bars=_d1_series(),
+        index=_INDEX,
+        trigger=_trigger(),
+        filter_state=D1FilterState.APROVADO,
+    )
+
+    assert draft.budget == 1000.0
+    assert draft.quantity == int(1000.0 // draft.reference_price)
+    assert draft.stop_gain_price == pytest.approx(
+        draft.reference_price + draft.risk_per_share
+    )
+    assert draft.snapshot is not None
+    assert draft.snapshot.signal_id == draft.signal_id
+
+
+def test_message_shows_the_four_component_blocks_without_volume() -> None:
+    draft = build_draft_with_snapshot(
+        asset="PETR4",
+        h1_bars=_h1_series(),
+        d1_bars=_d1_series(),
+        index=_INDEX,
+        trigger=_trigger(),
+        filter_state=D1FilterState.APROVADO,
+    )
+
+    text = format_signal_message(draft, _BASE + timedelta(hours=1))
+
+    for titulo in (
+        "<b>1. ALINHAMENTO D1</b>",
+        "<b>2. SOBREVENDA RSI + ESTOCÁSTICO</b>",
+        "<b>3. SETUP</b>",
+        "<b>4. QUALIDADE ESTRUTURAL</b>",
+    ):
+        assert titulo in text
+    assert "VOLUME FINANCEIRO" not in text
+    assert "Qualidade: MPQS D-081 sem base real" in text
+
+
+def test_message_without_snapshot_says_it_is_unavailable() -> None:
+    from dataclasses import replace
+
+    draft = build_draft_with_snapshot(
+        asset="PETR4",
+        h1_bars=_h1_series(),
+        d1_bars=_d1_series(),
+        index=_INDEX,
+        trigger=_trigger(),
+        filter_state=D1FilterState.APROVADO,
+    )
+
+    texto = format_signal_message(replace(draft, snapshot=None), _BASE)
+
+    assert "retrato não disponível" in texto
+    assert "<b>1. ALINHAMENTO D1</b>" not in texto
+
+
+def test_dispatcher_persists_the_snapshot_once(tmp_path) -> None:
+     SignalDispatcher, SignalOutbox
+
+    draft = build_draft_with_snapshot(
+        asset="PETR4",
+        h1_bars=_h1_series(),
+        d1_bars=_d1_series(),
+        index=_INDEX,
+        trigger=_trigger(),
+        filter_state=D1FilterState.APROVADO,
+    )
+
+    class Recorder:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        def send_message(self, text: str) -> int:
+            self.sent.append(text)
+            return 7
+
+    snapshots = tmp_path / "snapshots"
+    dispatcher = SignalDispatcher(
+        Recorder(), SignalOutbox(tmp_path / "envios.json"), snapshots_dir=snapshots
+    )
+    dispatcher.deliver(draft, sent_at=_BASE)
+
+    arquivo = snapshots / f"{draft.signal_id}.json"
+    assert arquivo.exists()
+    conteudo = arquivo.read_text(encoding="utf-8")
+    assert draft.snapshot is not None
+    assert conteudo.strip() == draft.snapshot.to_json()
+    # Reentrega não reescreve nem duplica o retrato.
+    antes = arquivo.stat().st_mtime_ns
+    dispatcher.deliver(draft, sent_at=_BASE)
+    assert arquivo.stat().st_mtime_ns == antes

@@ -1,0 +1,205 @@
+{
+  "base": {
+    "asset": "PETR4",
+    "budget": 1000.0,
+    "confirmation_end_at": "2026-11-09 22:00:00+00:00",
+    "confirmation_start_at": "2026-11-09 21:00:00+00:00",
+    "criteria": [],
+    "d1_filter_state": "aprovado",
+    "executable": true,
+    "gain_amount": 237.5,
+    "gross_value": 997.5,
+    "loss_amount": 237.5,
+    "quality_label": "PENDENTE DE CALIBRA\u00c7\u00c3O",
+    "quantity": 95,
+    "reference_price": 10.5,
+    "risk_per_share": 2.5,
+    "setup": "pullback",
+    "signal_id": "PETR4-pullback-20261109T210000Z",
+    "stop_gain_percent": 23.809523809523807,
+    "stop_gain_price": 13.0,
+    "stop_loss_percent": -23.809523809523807,
+    "stop_price": 8.0,
+    "timeframe": "H1",
+    "unavailable": [
+      {
+        "field": "costs_per_share",
+        "reason": "Custos e encargos n\u00e3o aprovados; quando houver, informados \u00e0 parte."
+      },
+      {
+        "field": "slippage_per_share",
+        "reason": "Slippage n\u00e3o aprovado; n\u00e3o \u00e9 tratado como zero."
+      },
+      {
+        "field": "quality",
+        "reason": "MPQS D-081 sem base real, pesos e cortes calibrados; classifica\u00e7\u00e3o pendente."
+      }
+    ],
+    "unused_balance": 2.5
+  },
+  "criteria": {
+    "asset": "PETR4",
+    "budget": 1000.0,
+    "confirmation_end_at": "2026-11-09 22:00:00+00:00",
+    "confirmation_start_at": "2026-11-09 21:00:00+00:00",
+    "criteria": [
+      [
+        "TESTE",
+        "valor"
+      ]
+    ],
+    "d1_filter_state": "aprovado",
+    "executable": true,
+    "gain_amount": 237.5,
+    "gross_value": 997.5,
+    "loss_amount": 237.5,
+    "quality_label": "PENDENTE DE CALIBRA\u00c7\u00c3O",
+    "quantity": 95,
+    "reference_price": 10.5,
+    "risk_per_share": 2.5,
+    "setup": "pullback",
+    "signal_id": "PETR4-pullback-20261109T210000Z",
+    "stop_gain_percent": 23.809523809523807,
+    "stop_gain_price": 13.0,
+    "stop_loss_percent": -23.809523809523807,
+    "stop_price": 8.0,
+    "timeframe": "H1",
+    "unavailable": [
+      {
+        "field": "costs_per_share",
+        "reason": "Custos e encargos n\u00e3o aprovados; quando houver, informados \u00e0 parte."
+      },
+      {
+        "field": "slippage_per_share",
+        "reason": "Slippage n\u00e3o aprovado; n\u00e3o \u00e9 tratado como zero."
+      },
+      {
+        "field": "quality",
+        "reason": "MPQS D-081 sem base real, pesos e cortes calibrados; classifica\u00e7\u00e3o pendente."
+      }
+    ],
+    "unused_balance": 2.5
+  },
+  "extra_unavailable": {
+    "asset": "PETR4",
+    "budget": 1000.0,
+    "confirmation_end_at": "2026-11-09 22:00:00+00:00",
+    "confirmation_start_at": "2026-11-09 21:00:00+00:00",
+    "criteria": [],
+    "d1_filter_state": "aprovado",
+    "executable": true,
+    "gain_amount": 237.5,
+    "gross_value": 997.5,
+    "loss_amount": 237.5,
+    "quality_label": "PENDENTE DE CALIBRA\u00c7\u00c3O",
+    "quantity": 95,
+    "reference_price": 10.5,
+    "risk_per_share": 2.5,
+    "setup": "pullback",
+    "signal_id": "PETR4-pullback-20261109T210000Z",
+    "stop_gain_percent": 23.809523809523807,
+    "stop_gain_price": 13.0,
+    "stop_loss_percent": -23.809523809523807,
+    "stop_price": 8.0,
+    "timeframe": "H1",
+    "unavailable": [
+      {
+        "field": "costs_per_share",
+        "reason": "Custos e encargos n\u00e3o aprovados; quando houver, informados \u00e0 parte."
+      },
+      {
+        "field": "slippage_per_share",
+        "reason": "Slippage n\u00e3o aprovado; n\u00e3o \u00e9 tratado como zero."
+      },
+      {
+        "field": "quality",
+        "reason": "MPQS D-081 sem base real, pesos e cortes calibrados; classifica\u00e7\u00e3o pendente."
+      },
+      {
+        "field": "campo_extra",
+        "reason": "motivo de teste"
+      }
+    ],
+    "unused_balance": 2.5
+  },
+  "not_executable": {
+    "asset": "PETR4",
+    "budget": 1000.0,
+    "confirmation_end_at": "2026-11-09 22:00:00+00:00",
+    "confirmation_start_at": "2026-11-09 21:00:00+00:00",
+    "criteria": [],
+    "d1_filter_state": "aprovado",
+    "executable": false,
+    "gain_amount": null,
+    "gross_value": null,
+    "loss_amount": null,
+    "quality_label": "PENDENTE DE CALIBRA\u00c7\u00c3O",
+    "quantity": null,
+    "reference_price": 1200.0,
+    "risk_per_share": 1192.0,
+    "setup": "pullback",
+    "signal_id": "PETR4-pullback-20261109T210000Z",
+    "stop_gain_percent": 99.33333333333333,
+    "stop_gain_price": 2392.0,
+    "stop_loss_percent": -99.33333333333333,
+    "stop_price": 8.0,
+    "timeframe": "H1",
+    "unavailable": [
+      {
+        "field": "quantity",
+        "reason": "Nem uma a\u00e7\u00e3o cabe no or\u00e7amento de compra com este pre\u00e7o."
+      },
+      {
+        "field": "costs_per_share",
+        "reason": "Custos e encargos n\u00e3o aprovados; quando houver, informados \u00e0 parte."
+      },
+      {
+        "field": "slippage_per_share",
+        "reason": "Slippage n\u00e3o aprovado; n\u00e3o \u00e9 tratado como zero."
+      },
+      {
+        "field": "quality",
+        "reason": "MPQS D-081 sem base real, pesos e cortes calibrados; classifica\u00e7\u00e3o pendente."
+      }
+    ],
+    "unused_balance": null
+  },
+  "rounded": {
+    "asset": "PETR4",
+    "budget": 1000.0,
+    "confirmation_end_at": "2026-11-09 22:00:00+00:00",
+    "confirmation_start_at": "2026-11-09 21:00:00+00:00",
+    "criteria": [],
+    "d1_filter_state": "aprovado",
+    "executable": true,
+    "gain_amount": 722.7,
+    "gross_value": 990.0,
+    "loss_amount": 722.7,
+    "quality_label": "PENDENTE DE CALIBRA\u00c7\u00c3O",
+    "quantity": 33,
+    "reference_price": 30.0,
+    "risk_per_share": 21.9,
+    "setup": "pullback",
+    "signal_id": "PETR4-pullback-20261109T210000Z",
+    "stop_gain_percent": 73.0,
+    "stop_gain_price": 51.9,
+    "stop_loss_percent": -73.0,
+    "stop_price": 8.1,
+    "timeframe": "H1",
+    "unavailable": [
+      {
+        "field": "costs_per_share",
+        "reason": "Custos e encargos n\u00e3o aprovados; quando houver, informados \u00e0 parte."
+      },
+      {
+        "field": "slippage_per_share",
+        "reason": "Slippage n\u00e3o aprovado; n\u00e3o \u00e9 tratado como zero."
+      },
+      {
+        "field": "quality",
+        "reason": "MPQS D-081 sem base real, pesos e cortes calibrados; classifica\u00e7\u00e3o pendente."
+      }
+    ],
+    "unused_balance": 10.0
+  }
+}

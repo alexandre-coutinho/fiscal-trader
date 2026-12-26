@@ -1,0 +1,1 @@
+"""Isolated technical-signal package extracted for the Fiscal Trader Sinais page."""
