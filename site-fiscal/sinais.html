@@ -175,7 +175,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
      </div>
      <div class="valuation-step">
       <button id="btnValuationStep2" type="button" class="ghost" disabled><span class="valuation-step-number">2</span><span>Copiar comando PowerShell</span></button>
-      <small>Cole o comando no PowerShell, execute-o na pasta do repositório e informe a chave Lummios quando solicitada.</small>
+      <small>Cole o comando no PowerShell; ele entrará automaticamente na pasta do repositório, executará o script e solicitará a chave Lummios.</small>
      </div>
      <div class="valuation-step">
       <button id="btnValuationStep3" type="button" class="ghost" disabled><span class="valuation-step-number">3</span><span>Selecionar JSON gerado</span></button>
@@ -268,12 +268,12 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  async function copyValuationCommand(){
   const symbols=valuationSymbols(),statusEl=$("valuationStatus");
   if(!symbols.length){statusEl.textContent="Não há pares D1 + H1 avaliados para consultar.";return;}
-  const command="powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools/lummios-pl-export.ps1 -Tickers "+symbols.join(",");
+  const command="Set-Location \"C:\\Users\\User\\GitHub\\fiscal-trader\"; powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools\\lummios-pl-export.ps1 -Tickers "+symbols.join(",");
   try{
    if(!navigator.clipboard||typeof navigator.clipboard.writeText!=="function")throw new Error("Área de transferência indisponível neste navegador.");
    await navigator.clipboard.writeText(command);
-   statusEl.textContent="Etapa 2 concluída: comando copiado. Cole-o no PowerShell aberto na pasta do repositório, execute e informe sua chave Lummios. Aguarde o script gerar o JSON antes da etapa 3.";
-  }catch(e){statusEl.textContent="Etapa 2: copie e execute este comando no PowerShell, aberto na pasta do repositório:\n"+command+"\nDepois informe a chave Lummios e aguarde o JSON.";}
+   statusEl.textContent="Etapa 2 concluída: comando completo copiado. Cole-o no PowerShell; ele entrará automaticamente na pasta do repositório, executará o script e solicitará sua chave Lummios. Aguarde o JSON antes da etapa 3.";
+  }catch(e){statusEl.textContent="Etapa 2: copie e execute este comando no PowerShell. Ele entrará automaticamente na pasta do repositório:\n"+command+"\nDepois informe a chave Lummios e aguarde o JSON.";}
   valuationStep2Done=true;updateValuationStepButtons();
  }
  function chooseValuationFile(){
