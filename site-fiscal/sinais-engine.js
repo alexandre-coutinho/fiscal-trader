@@ -18,6 +18,7 @@
  });
  // Cache exclusivamente em RAM, indexado pelos objetos imut\u00e1veis produzidos pelo importador.
  const preparedLastClosedCache=new WeakMap();
+ const preparedLastSessionCache=new WeakMap();
  const fail=message=>{const e=new Error(message);e.name="SinaisD061Error";throw e;};
  function mapPriceAdjustment(adjustments){
   if(!adjustments||typeof adjustments.dividendsInterestBonifications!=="boolean"||typeof adjustments.splitsReverseSplits!=="boolean")fail("Perfil de ajustes corporativos incompleto.");
@@ -104,6 +105,40 @@
    let invalid=false;for(let i=rejection+1;i<trigger;i++)if(bars[i].close<resistance.price){invalid=true;break;}if(invalid)continue;
    out.push({setup:SETUPS.BREAKOUT_RETEST,level:bars[rejection].high,triggerIndex:trigger,triggerClose:bars[trigger].close,confirmedIndex:rejection,higherLowIndex:hl.index,higherLowPrice:hl.price});
   }return out.sort((a,b)=>a.triggerIndex-b.triggerIndex);
+ }
+ function detectBreakoutRetestAtIndex(bars,analysis,index){
+  const out=[],highs=confirmed(analysis.highs,index),lows=confirmed(analysis.lows,index);
+  for(const resistance of highs){
+   let breakout=null;
+   for(let i=resistance.confirmationIndex+1;i<=index;i++)if(bars[i].close>resistance.price){breakout=i;break;}
+   if(breakout===null)continue;
+   let rejection=null;
+   for(let i=breakout+1;i<=index;i++){
+    const b=bars[i];
+    if(b.close<resistance.price)break;
+    if(b.low<=resistance.price&&b.close>resistance.price){rejection=i;break;}
+   }
+   if(rejection===null)continue;
+   const hl=lows.find(p=>p.index>rejection&&p.label==="higher_low"&&p.price>resistance.price);
+   if(!hl)continue;
+   let trigger=null;
+   for(let i=hl.confirmationIndex+1;i<=index;i++)if(bars[i].close>bars[rejection].high){trigger=i;break;}
+   if(trigger===null||trigger!==index)continue;
+   let invalid=false;
+   for(let i=rejection+1;i<trigger;i++)if(bars[i].close<resistance.price){invalid=true;break;}
+   if(invalid)continue;
+   out.push({setup:SETUPS.BREAKOUT_RETEST,level:bars[rejection].high,triggerIndex:trigger,triggerClose:bars[trigger].close,confirmedIndex:rejection,higherLowIndex:hl.index,higherLowPrice:hl.price});
+  }
+  return out;
+ }
+ function uniqueSessionTriggers(items){
+  const seen=new Set(),out=[];
+  for(const t of items){
+   const key=t.setup+":"+t.triggerIndex;
+   if(seen.has(key))continue;
+   seen.add(key);out.push(t);
+  }
+  return out.sort((a,b)=>a.triggerIndex-b.triggerIndex||a.setup.localeCompare(b.setup)||a.confirmedIndex-b.confirmedIndex);
  }
  function uniqueTriggers(items){
   const seen=new Set(),out=[];for(const t of items){const key=t.setup+":"+t.triggerIndex;if(seen.has(key))continue;seen.add(key);out.push(t);}return out;
@@ -243,6 +278,53 @@
  function scanLastClosed(d1Dataset,h1Dataset,options={}){
   return analyzeLastClosed(d1Dataset,h1Dataset,options).signals;
  }
- root.SinaisD061Engine=Object.freeze({mapPriceAdjustment,normalizeDataset,evaluateD1Filter,atr14,analyzeStructure,detectPullback,detectBreakout,detectBreakoutRetest,roundPrice,stopLossReference,buildRiskDecision,captureSnapshot,buildSignalDraft,analyzeLastClosed,scanLastClosed,SETUPS,QUALITY_PENDING});
+ function prepareLastSession(d1Dataset,h1Dataset,requestedSessionDate){
+  const canCache=!!d1Dataset&&!!h1Dataset&&Object.isFrozen(d1Dataset)&&Object.isFrozen(d1Dataset.bars)&&Object.isFrozen(h1Dataset)&&Object.isFrozen(h1Dataset.bars);
+  let byH1=canCache?preparedLastSessionCache.get(d1Dataset):null;
+  let byDate=byH1&&byH1.get(h1Dataset);
+  const d1=normalizeDataset(d1Dataset,TIMEFRAMES.D1),h1=normalizeDataset(h1Dataset,TIMEFRAMES.H1);
+  if(d1.symbol!==h1.symbol)fail("D1 e H1 devem pertencer ao mesmo ativo.");
+  if(d1.sourceId!==h1.sourceId||d1.priceAdjustment!==h1.priceAdjustment)fail("D1 e H1 precisam ter a mesma origem e o mesmo ajuste de preços.");
+  const bars=h1.bars,latestDate=bars.reduce((latest,b)=>!latest||b.sessionDate>latest?b.sessionDate:latest,null);
+  const sessionDate=requestedSessionDate===undefined||requestedSessionDate===null?latestDate:requestedSessionDate;
+  if(typeof sessionDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate))fail("A data do pregão do relatório deve usar o formato AAAA-MM-DD.");
+  if(byDate&&byDate.has(sessionDate))return byDate.get(sessionDate);
+  const sessionIndexes=[];
+  for(let i=0;i<bars.length;i++)if(bars[i].sessionDate===sessionDate)sessionIndexes.push(i);
+  if(!sessionIndexes.length){
+   const unavailable=Object.freeze({sessionDate,available:false,filterState:"indisponivel",technicalTriggerCount:0,blockedByFilterCount:0,unavailableAtrCount:0,invalidRiskCount:0,templates:Object.freeze([])});
+   if(canCache){if(!byH1){byH1=new WeakMap();preparedLastSessionCache.set(d1Dataset,byH1);}if(!byDate){byDate=new Map();byH1.set(h1Dataset,byDate);}byDate.set(sessionDate,unavailable);}
+   return unavailable;
+  }
+  const structure=analyzeStructure(bars),atrValues=atr14(bars),sessionSet=new Set(sessionIndexes);
+  const candidates=uniqueSessionTriggers([
+   ...detectPullback(bars,structure).filter(t=>sessionSet.has(t.triggerIndex)),
+   ...detectBreakout(bars,structure).filter(t=>sessionSet.has(t.triggerIndex)),
+   ...sessionIndexes.flatMap(index=>detectBreakoutRetestAtIndex(bars,structure,index))
+  ]);
+  let filterState=evaluateD1Filter(d1.bars,bars[sessionIndexes[0]]);
+  let blockedByFilterCount=0,unavailableAtrCount=0,invalidRiskCount=0;
+  const templates=[];
+  for(const trigger of candidates){
+   const index=trigger.triggerIndex,bar=bars[index],eventFilter=evaluateD1Filter(d1.bars,bar);
+   if(eventFilter!=="aprovado"){blockedByFilterCount++;if(filterState==="aprovado")filterState=eventFilter;continue;}
+   const atrValue=atrValues[index];
+   if(atrValue===null){unavailableAtrCount++;continue;}
+   const stop=trigger.higherLowPrice-.5*atrValue;
+   if(!Number.isFinite(stop)||stop<=0||bar.close-stop<=0){invalidRiskCount++;continue;}
+   templates.push(buildSignalTemplate(d1,h1,index,trigger,eventFilter,atrValue));
+  }
+  const prepared=Object.freeze({sessionDate,available:true,filterState,technicalTriggerCount:candidates.length,blockedByFilterCount,unavailableAtrCount,invalidRiskCount,templates:Object.freeze(templates)});
+  if(canCache){if(!byH1){byH1=new WeakMap();preparedLastSessionCache.set(d1Dataset,byH1);}if(!byDate){byDate=new Map();byH1.set(h1Dataset,byDate);}byDate.set(sessionDate,prepared);}
+  return prepared;
+ }
+ function analyzeLastSession(d1Dataset,h1Dataset,options={}){
+  const prepared=prepareLastSession(d1Dataset,h1Dataset,options.sessionDate),purchaseBudget=nonNegativeFinite(options.purchaseBudget,"purchase_budget");
+  return Object.freeze({sessionDate:prepared.sessionDate,available:prepared.available,filterState:prepared.filterState,technicalTriggerCount:prepared.technicalTriggerCount,blockedByFilterCount:prepared.blockedByFilterCount,unavailableAtrCount:prepared.unavailableAtrCount,invalidRiskCount:prepared.invalidRiskCount,signals:Object.freeze(prepared.templates.map(t=>sizeSignalTemplate(t,purchaseBudget)))});
+ }
+ function scanLastSession(d1Dataset,h1Dataset,options={}){
+  return analyzeLastSession(d1Dataset,h1Dataset,options).signals;
+ }
+ root.SinaisD061Engine=Object.freeze({mapPriceAdjustment,normalizeDataset,evaluateD1Filter,atr14,analyzeStructure,detectPullback,detectBreakout,detectBreakoutRetest,roundPrice,stopLossReference,buildRiskDecision,captureSnapshot,buildSignalDraft,analyzeLastClosed,scanLastClosed,analyzeLastSession,scanLastSession,SETUPS,QUALITY_PENDING});
 })(typeof globalThis!=="undefined"?globalThis:this);
 if(typeof module!=="undefined"&&module.exports)module.exports=globalThis.SinaisD061Engine;

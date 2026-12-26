@@ -197,15 +197,20 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  <section><h2>Séries disponíveis nesta sessão</h2><p class="muted">D-061 exige D1 + H1 do mesmo ativo e perfil de ajuste compatível. Um perfil misto é preservado, mas não será habilitado automaticamente no motor.</p>
   <div id="seriesTableWrap" class="table-wrap"><table><thead><tr><th>Ativo</th><th>Timeframe</th><th>Candles fechados</th><th>Período</th><th>Ctrl+J / Ctrl+K</th><th>Disponibilidade</th></tr></thead><tbody id="seriesRows"><tr><td colspan="6" class="muted">Nenhuma série importada.</td></tr></tbody></table></div>
  </section>
- <section id="signalsSection"><h2>Gatilhos técnicos D-061 + dimensionamento D-070</h2>
-  <p class="muted">Análise do último candle H1 fechado, filtro direcional D1 e estrutura 2+2. O orçamento de cada sinal consulta diretamente o saldo disponível do Risco, sem exigir outra aba. O Stop Gain é calculado em +1R.</p>
+ <section id="signalsSection"><h2>Relatório de gatilhos técnicos D-061 + dimensionamento D-070</h2>
+  <p class="muted">Relatório retrospectivo de todas as confirmações Pullback, Rompimento Direto e Rompimento com Reteste ocorridas nas velas H1 fechadas do último pregão importado. O filtro direcional D1 é avaliado com dados já encerrados e disponíveis no horário de cada confirmação. O Stop Gain é calculado em +1R.</p>
   <p class="warning">Os valores são referências informativas, não ordens. Custos, encargos e slippage não foram aprovados e não são presumidos como zero. A qualidade MPQS permanece pendente de calibração.</p>
   <p><b>Orçamento automático (saldo disponível do Risco):</b> <span id="riskBudgetValue">Indisponível</span></p>
   <p id="riskBudgetStatus" class="muted" role="status" aria-live="polite">Consultando o saldo disponível diretamente no Risco.</p>
+  <p class="muted">D-070: o saldo disponível atual é usado como orçamento individual de referência em cada ocorrência. Os dimensionamentos são independentes e não cumulativos; não some as linhas como se representassem capital simultâneo.</p>
   <p id="signalStatus" class="muted" role="status" aria-live="polite">Importe séries D1 e H1 do mesmo ativo para habilitar a análise.</p>
-  <div class="table-wrap"><table><thead><tr><th>Ativo</th><th>Setup</th><th>Candle H1</th><th>Entrada</th><th>Orçamento</th><th>Qtd.</th><th>Compra bruta</th><th>Stop Loss</th><th>Stop Gain (+1R)</th><th>Perda bruta</th><th>Ganho bruto</th><th>Retrato D-081</th></tr></thead><tbody id="signalRows"><tr><td colspan="12" class="muted">Aguardando séries D1 + H1.</td></tr></tbody></table></div>
+  <div id="signalReportPrintWrap">
+   <h3>Gatilhos confirmados no último pregão</h3>
+   <p id="signalReportDate" class="muted">Aguardando séries H1.</p>
+   <div class="table-wrap"><table><thead><tr><th>Ativo</th><th>Setup</th><th>Confirmação H1</th><th>Preço confirmação / entrada</th><th>Nível técnico</th><th>Orçamento individual</th><th>Qtd.</th><th>Compra bruta</th><th>Stop Loss</th><th>Stop Gain (+1R)</th><th>Perda bruta</th><th>Ganho bruto</th><th>Retrato D-081</th></tr></thead><tbody id="signalRows"><tr><td colspan="13" class="muted">Aguardando séries D1 + H1.</td></tr></tbody></table></div>
+  </div>
   <div id="diagnosticsPanel" hidden>
-   <p class="muted">Uma linha por par D1 + H1 avaliado. O filtro D1 exige fechamento acima da EMA50, EMA9 acima da EMA21, EMA21 acima da EMA50 e inclinação positiva da EMA9. O resultado H1 considera somente o último candle fechado.</p>
+   <p class="muted">Uma linha por par D1 + H1 avaliado na data mais recente encontrada entre os arquivos H1 importados. Ativos sem candles H1 nessa data são marcados como indisponíveis, sem substituição pelo pregão anterior. O filtro D1 exige fechamento acima da EMA50, EMA9 acima da EMA21, EMA21 acima da EMA50 e inclinação positiva da EMA9. Cada confirmação é avaliada apenas com candles encerrados até aquele evento.</p>
    <div class="actions diagnostic-print-actions"><button id="btnPrintDiagnostics" class="ghost" type="button">Imprimir diagnóstico completo / PDF</button><span class="muted">A4 retrato · na janela de impressão, escolha “Salvar como PDF”.</span></div>
    <div class="valuation-source">
     <p class="muted">P/L é apenas informativo e não interfere nos gatilhos D1/H1. A consulta é executada pelo PowerShell local por uma ponte do Windows. Somente tickers e chave API são enviados à Lummios; CSVs, candles, saldo do Risco e sinais não são enviados. A chave é usada em memória, não é gravada e não passa pelo Supabase.</p>
@@ -452,7 +457,9 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   const panel=$("diagnosticsPanel"),summary=$("diagnosticSummary"),target=$("diagnosticRows");
   const counts={triggered:0,rejected:0,noSetup:0,unavailable:0,error:0};
   for(const row of rows)counts[row.result]=(counts[row.result]||0)+1;
-  const metrics=[[total,"Ativos avaliados"],[counts.triggered,"Com gatilho D-061"],[counts.rejected,"Filtro D1 reprovado"],[counts.noSetup,"D1 aprovado, sem gatilho"],[counts.unavailable,"Filtro D1 indisponível"],[counts.error,"Falhas de análise"]];
+  const eventCount=rows.reduce((sum,row)=>sum+(Number.isFinite(row.triggerCount)?row.triggerCount:0),0);
+  const eligibleEventCount=rows.reduce((sum,row)=>sum+(row.result==="triggered"&&Number.isFinite(row.triggerCount)?row.triggerCount:0),0);
+  const metrics=[[total,"Ativos avaliados"],[eligibleEventCount,"Gatilhos D-061 elegíveis"],[eventCount,"Estruturas H1 detectadas"],[counts.triggered,"Com gatilho D-061 (ativos)"],[counts.rejected,"Filtro D1 reprovado"],[counts.noSetup,"D1 aprovado, sem gatilho"],[counts.unavailable,"Filtro D1 indisponível / dados"],[counts.error,"Falhas de análise"]];
   summary.innerHTML=metrics.map(([value,label])=>'<div class="diagnostic-metric"><strong>'+value+'</strong><span>'+label+'</span></div>').join("");
   const sorted=rows.slice().sort((a,b)=>a.symbol.localeCompare(b.symbol,"pt-BR"));
   target.innerHTML=sorted.map(row=>{
@@ -553,40 +560,57 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
    '</div></details>';
  }
  function renderSignals(){
-  const target=$("signalRows"),signalStatus=$("signalStatus");
-  if(!authenticated){signalStatus.textContent="Entre com sua conta para acessar a an\u00e1lise.";target.innerHTML='<tr><td colspan="12" class="muted">Acesso restrito.</td></tr>';return;}
+  const target=$("signalRows"),signalStatus=$("signalStatus"),reportDateEl=$("signalReportDate");
+  const series=session.list(),h1Series=series.filter(item=>item.timeframe==="H1");
+  const reportSessionDate=h1Series.reduce((latest,item)=>item.bars.reduce((date,bar)=>!date||bar.sessionDate>date?bar.sessionDate:date,latest),null);
+  const sessionBarCount=reportSessionDate?h1Series.reduce((sum,item)=>sum+item.bars.filter(bar=>bar.sessionDate===reportSessionDate).length,0):0;
+  reportDateEl.textContent=reportSessionDate
+   ?"Pregão de referência: "+reportSessionDate+" · "+sessionBarCount+" candle(s) H1 fechado(s) nas séries importadas. O relatório considera somente essa data."
+   :"Nenhuma série H1 importada.";
+  if(!authenticated){signalStatus.textContent="Entre com sua conta para acessar a análise.";target.innerHTML='<tr><td colspan="13" class="muted">Acesso restrito.</td></tr>';return;}
   const groups=new Map();
-  for(const item of session.list()){if(!groups.has(item.symbol))groups.set(item.symbol,{});groups.get(item.symbol)[item.timeframe]=item;}
+  for(const item of series){if(!groups.has(item.symbol))groups.set(item.symbol,{});groups.get(item.symbol)[item.timeframe]=item;}
   const pairs=Array.from(groups.entries()).filter(([,pair])=>pair.D1&&pair.H1);
-  if(!pairs.length){hideDiagnostics();signalStatus.textContent="Aguardando s\u00e9ries D1 e H1 do mesmo ativo.";target.innerHTML='<tr><td colspan="12" class="muted">Nenhum par D1 + H1 dispon\u00edvel.</td></tr>';return;}
-     if(riskBudget===null){hideDiagnostics();signalStatus.textContent=riskBudgetReason||"Orçamento indisponível. A consulta direta ao Risco precisa estar concluída; nenhum orçamento fixo será usado.";target.innerHTML='<tr><td colspan="12" class="muted">Aguardando saldo disponível do Risco.</td></tr>';return;}
-   if(riskBudget<0){hideDiagnostics();signalStatus.textContent="O saldo disponível da página Risco é negativo. O dimensionamento está bloqueado.";target.innerHTML='<tr><td colspan="12" class="muted">Saldo negativo: nenhum sinal dimensionado.</td></tr>';return;}
-   const signals=[],diagnostics=[];
+  if(!pairs.length){hideDiagnostics();signalStatus.textContent="Aguardando séries D1 e H1 do mesmo ativo.";target.innerHTML='<tr><td colspan="13" class="muted">Nenhum par D1 + H1 disponível.</td></tr>';return;}
+  if(!reportSessionDate){hideDiagnostics();signalStatus.textContent="Não há data de pregão disponível nas séries H1 importadas.";target.innerHTML='<tr><td colspan="13" class="muted">Data H1 indisponível.</td></tr>';return;}
+  if(riskBudget===null){hideDiagnostics();signalStatus.textContent=riskBudgetReason||"Orçamento indisponível. A consulta direta ao Risco precisa estar concluída; nenhum orçamento fixo será usado.";target.innerHTML='<tr><td colspan="13" class="muted">Aguardando saldo disponível do Risco.</td></tr>';return;}
+  if(riskBudget<0){hideDiagnostics();signalStatus.textContent="O saldo disponível da página Risco é negativo. O dimensionamento está bloqueado.";target.innerHTML='<tr><td colspan="13" class="muted">Saldo negativo: nenhum sinal dimensionado.</td></tr>';return;}
+  const signals=[],diagnostics=[];
   const names={pullback:"Pullback",breakout:"Rompimento direto",breakout_retest:"Rompimento com reteste"};
   const rejectedDetail="Pelo menos uma condição não foi atendida: fechamento D1 acima da EMA50; EMA9 acima da EMA21; EMA21 acima da EMA50; EMA9 atual acima da EMA9 anterior.";
-
   for(const [symbol,pair] of pairs){
    try{
-    const analysis=window.SinaisD061Engine.analyzeLastClosed(pair.D1,pair.H1,{purchaseBudget:riskBudget});
+    if(!pair.H1.bars.some(bar=>bar.sessionDate===reportSessionDate)){
+     diagnostics.push({symbol,filterLabel:"Sem dados H1",result:"unavailable",resultLabel:"Sem candles no último pregão",triggerCount:0,detail:"A série H1 deste ativo não contém candles fechados em "+reportSessionDate+". O pregão anterior não será usado como substituto."});
+     continue;
+    }
+    const analysis=window.SinaisD061Engine.analyzeLastSession(pair.D1,pair.H1,{purchaseBudget:riskBudget,sessionDate:reportSessionDate});
     const filter=analysis.filterState,found=analysis.signals;
     signals.push(...found);
     if(found.length){
      const setups=[...new Set(found.map(item=>names[item.setup]||item.setup))];
-     diagnostics.push({symbol,filterLabel:"Aprovado",result:"triggered",resultLabel:"Gatilho confirmado ("+found.length+")",detail:"Setup(s) confirmado(s) no último H1 fechado: "+setups.join(", ")+ "."});
-    }else if(filter==="reprovado"){
-     diagnostics.push({symbol,filterLabel:"Reprovado",result:"rejected",resultLabel:"Bloqueado no filtro D1",detail:rejectedDetail});
+     diagnostics.push({symbol,filterLabel:"Aprovado",result:"triggered",triggerCount:found.length,resultLabel:found.length+" gatilho(s) confirmado(s)",detail:found.length+" confirmação(ões) no pregão "+reportSessionDate+": "+setups.join(", ")+". Cada ocorrência tem dimensionamento D-070 independente."});
+    }else if(filter==="reprovado"||analysis.blockedByFilterCount>0){
+     diagnostics.push({symbol,filterLabel:"Reprovado",result:"rejected",triggerCount:analysis.technicalTriggerCount,resultLabel:"Bloqueado no filtro D1",detail:(analysis.technicalTriggerCount?analysis.technicalTriggerCount+" gatilho(s) H1 identificado(s), mas bloqueado(s) pelo filtro D1. ":"")+rejectedDetail});
     }else if(filter==="indisponivel"){
-     diagnostics.push({symbol,filterLabel:"Indisponível",result:"unavailable",resultLabel:"Filtro D1 não concluído",detail:"Histórico D1 insuficiente ou dados ainda não elegíveis para calcular as EMAs e a inclinação até o horário do último H1 fechado."});
+     diagnostics.push({symbol,filterLabel:"Indisponível",result:"unavailable",triggerCount:analysis.technicalTriggerCount,resultLabel:"Filtro D1 não concluído",detail:"Histórico D1 insuficiente ou dados ainda não elegíveis para calcular EMAs e inclinação até cada horário de confirmação."});
+    }else if(analysis.unavailableAtrCount>0||analysis.invalidRiskCount>0){
+     diagnostics.push({symbol,filterLabel:"Indisponível",result:"unavailable",triggerCount:analysis.technicalTriggerCount,resultLabel:"Risco não dimensionável",detail:analysis.unavailableAtrCount+" evento(s) sem aquecimento suficiente para ATR14; "+analysis.invalidRiskCount+" evento(s) com referência de risco inválida. Nenhum valor foi inventado."});
     }else{
-     diagnostics.push({symbol,filterLabel:"Aprovado",result:"noSetup",resultLabel:"Sem gatilho confirmado",detail:"O filtro D1 foi aprovado, mas Pullback, Rompimento Direto ou Rompimento com Reteste não foi confirmado no último H1 fechado."});
+     diagnostics.push({symbol,filterLabel:"Aprovado",result:"noSetup",triggerCount:0,resultLabel:"Sem gatilho confirmado",detail:"O filtro D1 foi aprovado, mas Pullback, Rompimento Direto ou Rompimento com Reteste não foi confirmado durante o pregão "+reportSessionDate+"."});
     }
-   }catch(e){diagnostics.push({symbol,filterLabel:"Não concluído",result:"error",resultLabel:"Falha na análise",detail:e&&e.message?e.message:"Erro não identificado durante a análise deste par."});}
+   }catch(e){diagnostics.push({symbol,filterLabel:"Não concluído",result:"error",triggerCount:0,resultLabel:"Falha na análise",detail:e&&e.message?e.message:"Erro não identificado durante a análise deste par."});}
   }
   renderDiagnostics(diagnostics,pairs.length);
-  if(!signals.length){signalStatus.textContent="Nenhum gatilho elegível no último H1 fechado. Consulte o diagnóstico individual por ativo abaixo. Nenhum sinal é inferido por ranking ou P/L.";target.innerHTML='<tr><td colspan="12" class="muted">Sem gatilho técnico elegível no último candle fechado.</td></tr>';return;}
+  if(!signals.length){
+   signalStatus.textContent="Nenhum gatilho elegível foi confirmado no último pregão ("+reportSessionDate+"). Consulte o diagnóstico individual por ativo. Nenhum sinal é inferido por ranking ou P/L.";
+   target.innerHTML='<tr><td colspan="13" class="muted">Sem gatilho técnico elegível no último pregão.</td></tr>';
+   return;
+  }
   const when=signalDateFormatter;
-  target.innerHTML=signals.map(x=>'<tr><td>'+x.asset+'</td><td>'+(names[x.setup]||x.setup)+'</td><td>'+when.format(new Date(x.confirmationStartAt))+'</td><td>'+fmtMoney(x.referencePrice)+'</td><td>'+fmtMoney(x.budget)+'</td><td>'+(x.quantity===null?"N\u00e3o cabe":x.quantity)+'</td><td>'+fmtMoney(x.grossValue)+'</td><td>'+fmtMoney(x.stopPrice)+'</td><td>'+fmtMoney(x.stopGainPrice)+'</td><td>'+fmtMoney(x.lossAmount)+'</td><td>'+fmtMoney(x.gainAmount)+'</td><td>'+snapshotMarkup(x.snapshot,x)+'</td></tr>').join("");
-  signalStatus.textContent=signals.length+" rascunho(s) D-070/D-081 confirmado(s) no último H1 fechado. O diagnóstico individual está na tabela abaixo. Nenhum sinal envia ou simula ordens.";
+  signals.sort((a,b)=>a.confirmationEndAt-b.confirmationEndAt||a.asset.localeCompare(b.asset,"pt-BR")||a.setup.localeCompare(b.setup));
+  target.innerHTML=signals.map(x=>'<tr><td>'+escapeHtml(x.asset)+'</td><td>'+escapeHtml(names[x.setup]||x.setup)+'</td><td>'+when.format(new Date(x.confirmationEndAt))+'</td><td>'+fmtMoney(x.referencePrice)+'</td><td>'+fmtMoney(x.level)+'</td><td>'+fmtMoney(x.budget)+'</td><td>'+(x.quantity===null?"Não cabe":x.quantity)+'</td><td>'+fmtMoney(x.grossValue)+'</td><td>'+fmtMoney(x.stopPrice)+'</td><td>'+fmtMoney(x.stopGainPrice)+'</td><td>'+fmtMoney(x.lossAmount)+'</td><td>'+fmtMoney(x.gainAmount)+'</td><td>'+snapshotMarkup(x.snapshot,x)+'</td></tr>').join("");
+  signalStatus.textContent=signals.length+" gatilho(s) D-061 confirmado(s) no último pregão ("+reportSessionDate+"). Cada linha usa o saldo disponível atual como orçamento individual; os dimensionamentos não são cumulativos. Nenhum sinal envia ou simula ordens.";
  }
  async function importFiles(){
   const adj=adjustments();if(!adj){status("Declare separadamente as duas opções de ajuste usadas em cada exportação.","error");return;}

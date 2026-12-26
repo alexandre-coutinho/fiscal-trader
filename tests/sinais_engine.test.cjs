@@ -161,3 +161,67 @@ test('D-070/D-081 reproduzem o rascunho e o snapshot completo nos tr?s setups',(
   assertApproxTree(actual,scenario.expected,scenario.name);
  }
 });
+
+
+test('scanner retrospectivo identifica gatilhos do pregão inteiro nos três setups',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const golden=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures','sinais_d061_scanner_golden.json'),'utf8'));
+ for(const scenario of golden.scenarios){
+  const d1=dataset('TEST3','D1',golden.dailyBars.map(b=>({...b,symbol:'TEST3',timeframe:'D1',sourceId:'profit-pro-windows-csv-v1',complete:true})));
+  const h1=dataset('TEST3','H1',scenario.h1Bars.map(b=>({...b,symbol:'TEST3',timeframe:'H1',sourceId:'profit-pro-windows-csv-v1',complete:true})));
+  const result=engine.analyzeLastSession(d1,h1,{purchaseBudget:1000,sessionDate:'2026-12-26'});
+  assert.equal(result.available,true,scenario.name);
+  assert.equal(result.sessionDate,'2026-12-26',scenario.name);
+  assert.equal(result.filterState,'aprovado',scenario.name);
+  assert.ok(result.signals.some(x=>x.setup===scenario.expected[0].setup&&x.triggerIndex===scenario.expected[0].index),scenario.name);
+  for(const signal of result.signals){
+   assert.equal(signal.budget,1000,scenario.name+': orçamento individual');
+   assert.equal(signal.confirmationStartAt,h1.bars[signal.triggerIndex].startAt,scenario.name+': início da confirmação');
+   assert.equal(signal.confirmationEndAt,h1.bars[signal.triggerIndex].endAt,scenario.name+': fechamento da confirmação');
+  }
+ }
+});
+
+test('scanner retrospectivo limita o relatório à última sessão solicitada e recusa sessão ausente',()=>{
+ const d1=dataset('TEST3','D1',dailyBars());
+ const original=h1BarsWithPullback();
+ const last=original.at(-1),nextStart=last.endAt;
+ const next=bar('TEST3','H1','2026-12-29',nextStart,{open:14,high:14.5,low:13.5,close:14.2});
+ const h1=dataset('TEST3','H1',[...original,next]);
+ const latest=engine.analyzeLastSession(d1,h1,{purchaseBudget:1000});
+ assert.equal(latest.sessionDate,'2026-12-29');
+ assert.equal(latest.signals.length,0);
+ const requested=engine.analyzeLastSession(d1,h1,{purchaseBudget:1000,sessionDate:'2026-12-26'});
+ assert.equal(requested.available,true);
+ assert.equal(requested.signals.length,1);
+ assert.equal(requested.signals[0].triggerIndex,14);
+ const missing=engine.analyzeLastSession(d1,h1,{purchaseBudget:1000,sessionDate:'2026-12-30'});
+ assert.equal(missing.available,false);
+ assert.equal(missing.filterState,'indisponivel');
+ assert.deepEqual(missing.signals,[]);
+});
+
+test('rompimento com reteste é confirmado no tempo certo e não muda com candles futuros',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const golden=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures','sinais_d061_scanner_golden.json'),'utf8'));
+ const scenario=golden.scenarios.find(x=>x.name==='retest_last_closed');
+ const d1=dataset('TEST3','D1',golden.dailyBars.map(b=>({...b,symbol:'TEST3',timeframe:'D1',sourceId:'profit-pro-windows-csv-v1',complete:true})));
+ const bars=scenario.h1Bars.map(b=>({...b,symbol:'TEST3',timeframe:'H1',sourceId:'profit-pro-windows-csv-v1',complete:true}));
+ const expectedIndex=scenario.expected[0].index;
+ const before=engine.analyzeLastSession(d1,dataset('TEST3','H1',bars.slice(0,expectedIndex)),{purchaseBudget:1000,sessionDate:'2026-12-26'});
+ assert.equal(before.signals.some(x=>x.setup==='breakout_retest'),false);
+ const baseline=engine.analyzeLastSession(d1,dataset('TEST3','H1',bars),{purchaseBudget:1000,sessionDate:'2026-12-26'});
+ const last=bars.at(-1);
+ const future=Array.from({length:4},(_,i)=>{
+  const startAt=last.endAt+i*3600000,open=21+i;
+  return {...last,sessionDate:'2026-12-27',startAt,endAt:startAt+3600000,open,high:open+1,low:open-.5,close:open+.5};
+ });
+ const extended=engine.analyzeLastSession(d1,dataset('TEST3','H1',[...bars,...future]),{purchaseBudget:1000,sessionDate:'2026-12-26'});
+ const project=result=>result.signals.filter(x=>x.setup==='breakout_retest').map(x=>({
+  setup:x.setup,triggerIndex:x.triggerIndex,confirmedIndex:x.confirmedIndex,higherLowIndex:x.higherLowIndex,
+  referencePrice:x.referencePrice,stopPrice:x.stopPrice,budget:x.budget,snapshot:x.snapshot
+ }));
+ assert.equal(project(baseline).length,1);
+ assert.equal(project(baseline)[0].triggerIndex,expectedIndex);
+ assert.deepEqual(project(extended),project(baseline));
+});

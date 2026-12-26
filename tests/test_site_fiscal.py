@@ -619,7 +619,10 @@ def test_sinais_mostra_diagnostico_por_ativo_em_tabela() -> None:
     assert "D1 aprovado, sem gatilho" in sinais
     assert "Filtro D1 indisponível" in sinais
     assert "Falhas de análise" in sinais
-    assert "Nenhum gatilho elegível no último H1 fechado. Consulte o diagnóstico individual por ativo abaixo." in sinais
+    assert "Nenhum gatilho elegível foi confirmado no último pregão (" in sinais
+    assert "analyzeLastSession" in sinais
+    assert "Orçamento individual" in sinais
+    assert "não cumulativos" in sinais
     assert "diagnostics.join" not in sinais
     assert "escapeHtml(row.detail)" in sinais
     assert "Pelo menos uma condição não foi atendida" in sinais
