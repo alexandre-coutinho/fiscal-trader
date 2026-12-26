@@ -644,6 +644,8 @@ def test_sinais_exibe_pl_atual_e_extremos_historicos_sem_bloquear_gatilho() -> N
     assert 'id="filesValuation"' in html
     assert 'id="btnValuationStep1"' in html
     assert 'id="btnValuationStep2"' in html
+    assert r'Set-Location \"C:\\Users\\User\\GitHub\\fiscal-trader\"; powershell' in html
+    assert "entrará automaticamente na pasta do repositório" in html
     assert 'id="btnValuationStep3"' in html
     assert 'id="btnValuationStep4"' in html
     assert "valuationStep1Done" in html and "valuationStep2Done" in html
