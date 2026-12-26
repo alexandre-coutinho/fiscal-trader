@@ -82,6 +82,28 @@ th{color:var(--muted)}
 #signalRows details{min-width:220px;white-space:normal}
 #signalRows summary{cursor:pointer;color:var(--accent)}
 .snapshot-detail{min-width:300px;max-width:520px;white-space:normal}
+#diagnosticsPanel{margin-top:16px}
+.diagnostic-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0 16px}
+.diagnostic-metric{border:1px solid var(--border);border-radius:8px;background:var(--panel2);padding:10px;min-width:0}
+.diagnostic-metric strong{display:block;font-size:1.35rem;line-height:1.3;font-variant-numeric:tabular-nums}
+.diagnostic-metric span{display:block;color:var(--muted);font-size:12px}
+.diagnostic-table-wrap{max-height:520px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+#diagnosticRows tr[data-result="triggered"] td:first-child{color:#86efac}
+#diagnosticRows tr[data-result="rejected"] td:first-child{color:#fcd34d}
+#diagnosticRows tr[data-result="unavailable"] td:first-child,#diagnosticRows tr[data-result="error"] td:first-child{color:#fca5a5}
+#diagnosticRows td:last-child{min-width:360px}
+#diagnosticRows th{position:sticky;top:0;background:var(--panel2);z-index:1}
+@media(max-width:600px){.diagnostic-table-wrap{max-height:420px}#diagnosticRows td:last-child{min-width:260px}}
+.valuation-source{margin:12px 0 16px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--panel2)}
+.valuation-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;margin:12px 0}
+.valuation-step{display:flex;flex-direction:column;gap:5px;min-width:0}
+.valuation-step button{display:flex;align-items:center;gap:9px;min-height:54px;text-align:left;line-height:1.3}
+.valuation-step button:disabled{opacity:.42;cursor:not-allowed}
+.valuation-step small{color:var(--muted);font-size:12px;line-height:1.4}
+.valuation-step-number{display:inline-grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border:1px solid currentColor;border-radius:50%;font-weight:700}
+#valuationStatus{margin:8px 0 0;white-space:pre-wrap}
+#diagnosticRows td:nth-child(n+5){white-space:nowrap;font-variant-numeric:tabular-nums}
+#diagnosticRows td small{display:block;color:var(--muted);font-size:11px;white-space:normal}
 .snapshot-detail p{margin:8px 0}
 #status{margin-top:12px;white-space:pre-wrap}
 footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border-top:1px solid var(--border);color:var(--muted);font-size:.8rem}
@@ -118,7 +140,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
 </header>
 <main id="appContent" hidden>
  <section><h2>Importação manual — Profit Pro</h2>
-  <p class="muted">Selecione os CSVs exportados manualmente. Os arquivos são lidos e processados nesta aba, somente em memória. Nenhum conteúdo é enviado ao Supabase, backend, Google Drive ou terceiros.</p>
+  <p class="muted">Selecione os CSVs exportados manualmente. Os CSVs são lidos e processados nesta aba, somente em memória. Seus candles e resultados técnicos não são enviados ao Supabase, backend, Google Drive ou terceiros. A consulta fundamentalista opcional envia somente os códigos dos ativos à Lummios pelo script local.</p>
   <p class="warning">O CSV não registra as opções de ajustes corporativos. Confira as opções marcadas em cada exportação e declare-as separadamente. Não use a configuração atual como prova de uma exportação anterior. A seleção abaixo vale para todos os arquivos do lote; se os arquivos tiverem perfis diferentes, importe-os em lotes separados.</p>
   <div class="adjust-grid">
    <label>Dividendos, juros e bonificações (Ctrl+J)<select id="adjDividends"><option value="">Selecione…</option><option value="true">Habilitado na exportação</option><option value="false">Desabilitado na exportação</option></select></label>
@@ -141,6 +163,35 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   <p id="riskBudgetStatus" class="muted" role="status" aria-live="polite">Consultando o saldo disponível diretamente no Risco.</p>
   <p id="signalStatus" class="muted" role="status" aria-live="polite">Importe séries D1 e H1 do mesmo ativo para habilitar a análise.</p>
   <div class="table-wrap"><table><thead><tr><th>Ativo</th><th>Setup</th><th>Candle H1</th><th>Entrada</th><th>Orçamento</th><th>Qtd.</th><th>Compra bruta</th><th>Stop Loss</th><th>Stop Gain (+1R)</th><th>Perda bruta</th><th>Ganho bruto</th><th>Retrato D-081</th></tr></thead><tbody id="signalRows"><tr><td colspan="12" class="muted">Aguardando séries D1 + H1.</td></tr></tbody></table></div>
+  <div id="diagnosticsPanel" hidden>
+   <h3>Diagnóstico por ativo</h3>
+   <p class="muted">Uma linha por par D1 + H1 avaliado. O filtro D1 exige fechamento acima da EMA50, EMA9 acima da EMA21, EMA21 acima da EMA50 e inclinação positiva da EMA9. O resultado H1 considera somente o último candle fechado.</p>
+   <div class="valuation-source">
+    <p class="muted">P/L é apenas informativo e não interfere nos gatilhos D1/H1. Para manter o Sinais sem backend e sem chamadas externas pelo navegador, consulte os tickers pelo script local <code>tools/lummios-pl-export.ps1</code> e importe o JSON abaixo. Somente os códigos dos ativos são enviados à Lummios; CSVs, candles, saldo do Risco e sinais não são enviados. A chave é solicitada de forma protegida pelo PowerShell e não é gravada.</p>
+    <div class="valuation-steps" aria-label="Etapas para consultar e carregar o P/L">
+     <div class="valuation-step">
+      <button id="btnValuationStep1" type="button" class="ghost" disabled><span class="valuation-step-number">1</span><span>Copiar tickers desta análise</span></button>
+      <small>Copia a lista de ativos D1 + H1 avaliados nesta sessão.</small>
+     </div>
+     <div class="valuation-step">
+      <button id="btnValuationStep2" type="button" class="ghost" disabled><span class="valuation-step-number">2</span><span>Copiar comando PowerShell</span></button>
+      <small>Cole o comando no PowerShell, execute-o na pasta do repositório e informe a chave Lummios quando solicitada.</small>
+     </div>
+     <div class="valuation-step">
+      <button id="btnValuationStep3" type="button" class="ghost" disabled><span class="valuation-step-number">3</span><span>Selecionar JSON gerado</span></button>
+      <small>Disponível depois de executar o script e gerar o arquivo temporário.</small>
+     </div>
+     <div class="valuation-step">
+      <button id="btnValuationStep4" type="button" disabled><span class="valuation-step-number">4</span><span>Carregar P/L na sessão</span></button>
+      <small>Importa os valores somente para a memória desta aba.</small>
+     </div>
+    </div>
+    <input id="filesValuation" type="file" accept=".json,application/json" hidden aria-label="Arquivo JSON de P/L gerado pelo script local">
+    <p id="valuationStatus" class="muted" role="status" aria-live="polite">Siga os quatro botões na ordem. O segundo copia o comando, mas a execução do script e a digitação da chave são feitas por você no PowerShell.</p>
+   </div>
+   <div id="diagnosticSummary" class="diagnostic-summary" aria-live="polite"></div>
+   <div class="diagnostic-table-wrap"><table><thead><tr><th>Ativo</th><th>Filtro D1</th><th>Resultado H1</th><th>Diagnóstico</th><th>P/L atual</th><th>P/L mínimo histórico</th><th>P/L máximo histórico</th></tr></thead><tbody id="diagnosticRows"><tr><td colspan="7" class="muted">Aguardando análise.</td></tr></tbody></table></div>
+  </div>
  </section>
   <section><h2>Validações aplicadas</h2><ul class="muted">
   <li>CSV nativo sem cabeçalho, separado por ponto e vírgula, decimal brasileiro, data DD/MM/AAAA e hora HH:MM:SS.</li>
@@ -151,7 +202,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  </ul></section>
 </main>
 <footer id="appFooter" hidden>Importação local e temporária. Esta página não executa, envia ou simula ordens.</footer>
-<script src="config.js"></script><script src="vendor/supabase-js-2.120.0.js"></script><script src="auth.js"></script><script src="sinais-import.js"></script><script src="sinais-engine.js"></script>
+<script src="config.js"></script><script src="vendor/supabase-js-2.120.0.js"></script><script src="auth.js"></script><script src="sinais-import.js"></script><script src="sinais-engine.js"></script><script src="sinais-valuation-file.js"></script>
 <script>
 (function(){
  "use strict";const $=id=>document.getElementById(id);let session=window.SinaisProfitProImport.createProfitProImportSession(),authenticated=false;
@@ -161,6 +212,8 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   const numberFormatter2=new Intl.NumberFormat("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
   const budgetDateFormatter=new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"});
   const signalDateFormatter=new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"});
+  let valuationBySymbol=new Map(),lastDiagnostics=[],lastDiagnosticsTotal=0;
+  let valuationStep1Done=false,valuationStep2Done=false,valuationFileReady=false;
  const inputs=[["D1","filesD1"],["H1","filesH1"]];
  function adjustments(){const a=$("adjDividends").value,b=$("adjSplits").value;if(!a||!b)return null;return{dividendsInterestBonifications:a==="true",splitsReverseSplits:b==="true"};}
  function adjustmentLabel(a){return(a.dividendsInterestBonifications?"Sim":"Não")+" / "+(a.splitsReverseSplits?"Sim":"Não");}
@@ -180,6 +233,86 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  function fmtMoney(value){return value===null||value===undefined?"\u2014":moneyFormatter.format(value);}
  function fmtNumber(value,digits=2){return value===null||value===undefined?"Indispon\u00edvel":(digits===2?numberFormatter2:new Intl.NumberFormat("pt-BR",{minimumFractionDigits:digits,maximumFractionDigits:digits})).format(value);}
  function fmtPercent(value){if(value===null||value===undefined)return"Indispon\u00edvel";return(value>0?"+":"")+fmtNumber(value,2)+"%";}
+ function escapeHtml(value){return String(value??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+ function valuationCell(value,period,referenceDate){
+  if(typeof value!=="number"||!Number.isFinite(value)||value<=0)return '<span class="muted">N/D</span>';
+  const meta=[period,referenceDate].filter(Boolean).map(escapeHtml).join(" · ");
+  return '<b>'+fmtNumber(value,2)+'x</b>'+(meta?'<small>'+meta+'</small>':"");
+ }
+ function hideDiagnostics(){
+  const panel=$("diagnosticsPanel");if(panel)panel.hidden=true;
+  $("diagnosticSummary").innerHTML="";
+  $("diagnosticRows").innerHTML='<tr><td colspan="7" class="muted">Diagnóstico indisponível.</td></tr>';
+  valuationBySymbol.clear();lastDiagnostics=[];lastDiagnosticsTotal=0;
+ }
+ function valuationSymbols(){
+  return [...new Set(lastDiagnostics.map(row=>row.symbol))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+ }
+ function updateValuationStepButtons(){
+  $("btnValuationStep1").disabled=lastDiagnostics.length===0;
+  $("btnValuationStep2").disabled=!valuationStep1Done;
+  $("btnValuationStep3").disabled=!valuationStep2Done;
+  $("btnValuationStep4").disabled=!valuationFileReady;
+ }
+ async function copyValuationTickers(){
+  const symbols=valuationSymbols(),statusEl=$("valuationStatus");
+  if(!symbols.length){statusEl.textContent="Não há pares D1 + H1 avaliados para copiar.";return;}
+  const value=symbols.join(",");
+  try{
+   if(!navigator.clipboard||typeof navigator.clipboard.writeText!=="function")throw new Error("Área de transferência indisponível neste navegador.");
+   await navigator.clipboard.writeText(value);
+   statusEl.textContent="Etapa 1 concluída: "+symbols.length+" ticker(s) copiado(s): "+value;
+  }catch(e){statusEl.textContent="Etapa 1: copie manualmente esta lista: "+value;}
+  valuationStep1Done=true;updateValuationStepButtons();
+ }
+ async function copyValuationCommand(){
+  const symbols=valuationSymbols(),statusEl=$("valuationStatus");
+  if(!symbols.length){statusEl.textContent="Não há pares D1 + H1 avaliados para consultar.";return;}
+  const command="powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools/lummios-pl-export.ps1 -Tickers "+symbols.join(",");
+  try{
+   if(!navigator.clipboard||typeof navigator.clipboard.writeText!=="function")throw new Error("Área de transferência indisponível neste navegador.");
+   await navigator.clipboard.writeText(command);
+   statusEl.textContent="Etapa 2 concluída: comando copiado. Cole-o no PowerShell aberto na pasta do repositório, execute e informe sua chave Lummios. Aguarde o script gerar o JSON antes da etapa 3.";
+  }catch(e){statusEl.textContent="Etapa 2: copie e execute este comando no PowerShell, aberto na pasta do repositório:\n"+command+"\nDepois informe a chave Lummios e aguarde o JSON.";}
+  valuationStep2Done=true;updateValuationStepButtons();
+ }
+ function chooseValuationFile(){
+  if(!valuationStep2Done)return;
+  $("filesValuation").click();
+ }
+ async function importValuationFile(){
+  const input=$("filesValuation"),file=input.files&&input.files[0],statusEl=$("valuationStatus");
+  if(!file){statusEl.textContent="Selecione primeiro o JSON de P/L gerado pelo script local.";return;}
+  try{
+   const parsed=window.SinaisValuationFile.parse(await file.text());
+   valuationBySymbol=parsed.byTicker;
+   const active=new Set(lastDiagnostics.map(row=>row.symbol));
+   const matched=[...valuationBySymbol.keys()].filter(symbol=>active.has(symbol));
+   const generated=parsed.generatedAt?new Date(parsed.generatedAt).toLocaleString("pt-BR"):"data não informada";
+   renderDiagnostics(lastDiagnostics,lastDiagnosticsTotal);
+   statusEl.textContent="Dados Lummios carregados em memória: "+matched.length+"/"+active.size+" ativo(s) desta análise. Arquivo gerado em "+generated+". Ativos ausentes ou sem lucro positivo aparecem como N/D.";
+   input.value="";valuationFileReady=false;updateValuationStepButtons();
+  }catch(e){
+   statusEl.textContent="Arquivo de P/L não carregado: "+(e&&e.message?e.message:"formato inválido")+".";
+  }
+ }
+ function renderDiagnostics(rows,total){
+  lastDiagnostics=rows.slice();lastDiagnosticsTotal=total;updateValuationStepButtons();
+  const panel=$("diagnosticsPanel"),summary=$("diagnosticSummary"),target=$("diagnosticRows");
+  const counts={triggered:0,rejected:0,noSetup:0,unavailable:0,error:0};
+  for(const row of rows)counts[row.result]=(counts[row.result]||0)+1;
+  const metrics=[[total,"Ativos avaliados"],[counts.triggered,"Com gatilho D-061"],[counts.rejected,"Filtro D1 reprovado"],[counts.noSetup,"D1 aprovado, sem gatilho"],[counts.unavailable,"Filtro D1 indisponível"],[counts.error,"Falhas de análise"]];
+  summary.innerHTML=metrics.map(([value,label])=>'<div class="diagnostic-metric"><strong>'+value+'</strong><span>'+label+'</span></div>').join("");
+  const sorted=rows.slice().sort((a,b)=>a.symbol.localeCompare(b.symbol,"pt-BR"));
+  target.innerHTML=sorted.map(row=>{
+   const pl=valuationBySymbol.get(row.symbol);
+   return '<tr data-result="'+row.result+'"><td><b>'+escapeHtml(row.symbol)+'</b></td><td>'+escapeHtml(row.filterLabel)+'</td><td>'+escapeHtml(row.resultLabel)+'</td><td>'+escapeHtml(row.detail)+'</td>'+
+    '<td>'+valuationCell(pl&&pl.current,pl&&pl.currentPeriod,pl&&pl.currentReferenceDate)+'</td>'+
+    '<td>'+valuationCell(pl&&pl.minimum,pl&&pl.minimumPeriod)+'</td>'+
+    '<td>'+valuationCell(pl&&pl.maximum,pl&&pl.maximumPeriod)+'</td></tr>';
+  }).join("")||'<tr><td colspan="7" class="muted">Nenhum ativo foi avaliado.</td></tr>';
+  panel.hidden=false;
+ }
   function renderRiskBudget(){
     const value=$("riskBudgetValue"),statusEl=$("riskBudgetStatus");
     if(!value||!statusEl)return;
@@ -274,24 +407,35 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   const groups=new Map();
   for(const item of session.list()){if(!groups.has(item.symbol))groups.set(item.symbol,{});groups.get(item.symbol)[item.timeframe]=item;}
   const pairs=Array.from(groups.entries()).filter(([,pair])=>pair.D1&&pair.H1);
-  if(!pairs.length){signalStatus.textContent="Aguardando s\u00e9ries D1 e H1 do mesmo ativo.";target.innerHTML='<tr><td colspan="12" class="muted">Nenhum par D1 + H1 dispon\u00edvel.</td></tr>';return;}
-     if(riskBudget===null){signalStatus.textContent=riskBudgetReason||"Orçamento indisponível. A consulta direta ao Risco precisa estar concluída; nenhum orçamento fixo será usado.";target.innerHTML='<tr><td colspan="12" class="muted">Aguardando saldo disponível do Risco.</td></tr>';return;}
-   if(riskBudget<0){signalStatus.textContent="O saldo disponível da página Risco é negativo. O dimensionamento está bloqueado.";target.innerHTML='<tr><td colspan="12" class="muted">Saldo negativo: nenhum sinal dimensionado.</td></tr>';return;}
+  if(!pairs.length){hideDiagnostics();signalStatus.textContent="Aguardando s\u00e9ries D1 e H1 do mesmo ativo.";target.innerHTML='<tr><td colspan="12" class="muted">Nenhum par D1 + H1 dispon\u00edvel.</td></tr>';return;}
+     if(riskBudget===null){hideDiagnostics();signalStatus.textContent=riskBudgetReason||"Orçamento indisponível. A consulta direta ao Risco precisa estar concluída; nenhum orçamento fixo será usado.";target.innerHTML='<tr><td colspan="12" class="muted">Aguardando saldo disponível do Risco.</td></tr>';return;}
+   if(riskBudget<0){hideDiagnostics();signalStatus.textContent="O saldo disponível da página Risco é negativo. O dimensionamento está bloqueado.";target.innerHTML='<tr><td colspan="12" class="muted">Saldo negativo: nenhum sinal dimensionado.</td></tr>';return;}
    const signals=[],diagnostics=[];
+  const names={pullback:"Pullback",breakout:"Rompimento direto",breakout_retest:"Rompimento com reteste"};
+  const rejectedDetail="Pelo menos uma condição não foi atendida: fechamento D1 acima da EMA50; EMA9 acima da EMA21; EMA21 acima da EMA50; EMA9 atual acima da EMA9 anterior.";
 
   for(const [symbol,pair] of pairs){
    try{
     const analysis=window.SinaisD061Engine.analyzeLastClosed(pair.D1,pair.H1,{purchaseBudget:riskBudget});
     const filter=analysis.filterState,found=analysis.signals;
     signals.push(...found);
-    if(!found.length)diagnostics.push(symbol+": "+(filter==="reprovado"?"filtro D1 reprovado":filter==="indisponivel"?"dados D1 insuficientes ou n\u00e3o eleg\u00edveis":"nenhum setup confirmado no \u00faltimo H1 fechado"));
-   }catch(e){diagnostics.push(symbol+": "+(e&&e.message?e.message:"falha na an\u00e1lise"));}
+    if(found.length){
+     const setups=[...new Set(found.map(item=>names[item.setup]||item.setup))];
+     diagnostics.push({symbol,filterLabel:"Aprovado",result:"triggered",resultLabel:"Gatilho confirmado ("+found.length+")",detail:"Setup(s) confirmado(s) no último H1 fechado: "+setups.join(", ")+ "."});
+    }else if(filter==="reprovado"){
+     diagnostics.push({symbol,filterLabel:"Reprovado",result:"rejected",resultLabel:"Bloqueado no filtro D1",detail:rejectedDetail});
+    }else if(filter==="indisponivel"){
+     diagnostics.push({symbol,filterLabel:"Indisponível",result:"unavailable",resultLabel:"Filtro D1 não concluído",detail:"Histórico D1 insuficiente ou dados ainda não elegíveis para calcular as EMAs e a inclinação até o horário do último H1 fechado."});
+    }else{
+     diagnostics.push({symbol,filterLabel:"Aprovado",result:"noSetup",resultLabel:"Sem gatilho confirmado",detail:"O filtro D1 foi aprovado, mas Pullback, Rompimento Direto ou Rompimento com Reteste não foi confirmado no último H1 fechado."});
+    }
+   }catch(e){diagnostics.push({symbol,filterLabel:"Não concluído",result:"error",resultLabel:"Falha na análise",detail:e&&e.message?e.message:"Erro não identificado durante a análise deste par."});}
   }
-  if(!signals.length){signalStatus.textContent="Nenhum gatilho eleg\u00edvel. "+diagnostics.join("; ")+". Nenhum sinal \u00e9 inferido por ranking ou P/L.";target.innerHTML='<tr><td colspan="12" class="muted">Sem gatilho t\u00e9cnico eleg\u00edvel no \u00faltimo candle fechado.</td></tr>';return;}
+  renderDiagnostics(diagnostics,pairs.length);
+  if(!signals.length){signalStatus.textContent="Nenhum gatilho elegível no último H1 fechado. Consulte o diagnóstico individual por ativo abaixo. Nenhum sinal é inferido por ranking ou P/L.";target.innerHTML='<tr><td colspan="12" class="muted">Sem gatilho técnico elegível no último candle fechado.</td></tr>';return;}
   const when=signalDateFormatter;
-  const names={pullback:"Pullback",breakout:"Rompimento direto",breakout_retest:"Rompimento com reteste"};
   target.innerHTML=signals.map(x=>'<tr><td>'+x.asset+'</td><td>'+(names[x.setup]||x.setup)+'</td><td>'+when.format(new Date(x.confirmationStartAt))+'</td><td>'+fmtMoney(x.referencePrice)+'</td><td>'+fmtMoney(x.budget)+'</td><td>'+(x.quantity===null?"N\u00e3o cabe":x.quantity)+'</td><td>'+fmtMoney(x.grossValue)+'</td><td>'+fmtMoney(x.stopPrice)+'</td><td>'+fmtMoney(x.stopGainPrice)+'</td><td>'+fmtMoney(x.lossAmount)+'</td><td>'+fmtMoney(x.gainAmount)+'</td><td>'+snapshotMarkup(x.snapshot,x)+'</td></tr>').join("");
-  signalStatus.textContent=signals.length+" rascunho(s) D-070/D-081 confirmado(s) no \u00faltimo H1 fechado. "+diagnostics.join("; ")+" Nenhum sinal envia ou simula ordens.";
+  signalStatus.textContent=signals.length+" rascunho(s) D-070/D-081 confirmado(s) no último H1 fechado. O diagnóstico individual está na tabela abaixo. Nenhum sinal envia ou simula ordens.";
  }
  async function importFiles(){
   const adj=adjustments();if(!adj){status("Declare separadamente as duas opções de ajuste usadas em cada exportação.","error");return;}
@@ -306,10 +450,20 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   }catch(e){status("Lote cancelado; nenhum arquivo deste lote foi adicionado. "+(e&&e.message?e.message:"Erro desconhecido."),"error");}
   finally{updateControls();}
  }
- function clearSession(){session.clear();for(const [,id] of inputs)$(id).value="";render();renderSignals();status("Dados e resultados em memória limpos.","success");updateControls();}
+ function clearSession(){session.clear();for(const [,id] of inputs)$(id).value="";$("filesValuation").value="";valuationBySymbol.clear();valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;updateValuationStepButtons();$("valuationStatus").textContent="P/L e dados técnicos desta sessão foram limpos. Importe novamente as séries para reiniciar as etapas.";render();renderSignals();status("Dados e resultados em memória limpos.","success");updateControls();}
  for(const [,id] of inputs)$(id).addEventListener("change",updateControls);
  $("adjDividends").addEventListener("change",updateControls);$("adjSplits").addEventListener("change",updateControls);
  $("btnImport").addEventListener("click",importFiles);$("btnClear").addEventListener("click",clearSession);
+ $("btnValuationStep1").addEventListener("click",copyValuationTickers);
+ $("btnValuationStep2").addEventListener("click",copyValuationCommand);
+ $("btnValuationStep3").addEventListener("click",chooseValuationFile);
+ $("filesValuation").addEventListener("change",function(){
+  valuationFileReady=!!(this.files&&this.files.length);
+  updateValuationStepButtons();
+  if(valuationFileReady)$("valuationStatus").textContent="Etapa 3 concluída: arquivo selecionado (“"+this.files[0].name+"”). Clique no botão 4 para carregar o P/L.";
+ });
+ $("btnValuationStep4").addEventListener("click",importValuationFile);
+ updateValuationStepButtons();
   if(window.FiscalAuth&&typeof window.FiscalAuth.onAuthChange==="function")window.FiscalAuth.onAuthChange(function(){
     authenticated=!!window.FiscalAuth.getUserId();
     if(!authenticated){budgetGeneration++;riskBudget=null;riskBudgetOwner=null;riskBudgetUpdatedAt=null;riskBudgetReason="Entre com sua conta para consultar o saldo disponível.";clearSession();}

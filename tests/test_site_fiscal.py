@@ -575,6 +575,24 @@ def test_saldos_e_conferencias_usa_supabase_com_fallback_fail_closed() -> None:
     assert "FISCAL_CONFERENCE_CONFLICT" in auth
 
 
+def test_sinais_mostra_diagnostico_por_ativo_em_tabela() -> None:
+    sinais = _texto(SITE / "sinais.html")
+    assert 'id="diagnosticsPanel"' in sinais
+    assert 'id="diagnosticSummary"' in sinais
+    assert 'id="diagnosticRows"' in sinais
+    assert "<th>Ativo</th><th>Filtro D1</th><th>Resultado H1</th><th>Diagnóstico</th><th>P/L atual</th><th>P/L mínimo histórico</th><th>P/L máximo histórico</th>" in sinais
+    assert '["Filtro D1 reprovado"]' not in sinais
+    assert "renderDiagnostics(diagnostics,pairs.length)" in sinais
+    assert "Com gatilho D-061" in sinais
+    assert "D1 aprovado, sem gatilho" in sinais
+    assert "Filtro D1 indisponível" in sinais
+    assert "Falhas de análise" in sinais
+    assert "Nenhum gatilho elegível no último H1 fechado. Consulte o diagnóstico individual por ativo abaixo." in sinais
+    assert "diagnostics.join" not in sinais
+    assert "escapeHtml(row.detail)" in sinais
+    assert "Pelo menos uma condição não foi atendida" in sinais
+
+
 def test_sinais_consulta_somente_saldo_do_risco_sem_exigir_outra_aba() -> None:
     sinais = _texto(SITE / "sinais.html")
     auth = _texto(AUTH)
@@ -614,3 +632,35 @@ def test_sinais_consulta_somente_saldo_do_risco_sem_exigir_outra_aba() -> None:
     assert "insert into fiscal." not in sql.lower()
     assert "update fiscal." not in sql.lower()
     assert "delete from fiscal." not in sql.lower()
+
+
+def test_sinais_exibe_pl_atual_e_extremos_historicos_sem_bloquear_gatilho() -> None:
+    html = _texto(SITE / "sinais.html")
+    parser = _texto(SITE / "sinais-valuation-file.js")
+    exporter = _texto(RAIZ / "tools" / "lummios-pl-export.ps1")
+    assert "<th>P/L atual</th>" in html
+    assert "<th>P/L mínimo histórico</th>" in html
+    assert "<th>P/L máximo histórico</th>" in html
+    assert 'id="filesValuation"' in html
+    assert 'id="btnValuationStep1"' in html
+    assert 'id="btnValuationStep2"' in html
+    assert 'id="btnValuationStep3"' in html
+    assert 'id="btnValuationStep4"' in html
+    assert "valuationStep1Done" in html and "valuationStep2Done" in html
+    assert "valuationFileReady" in html
+    assert '$("filesValuation").click()' in html
+    assert "SinaisValuationFile.parse" in html
+    assert "carregados em memória" in html
+    assert "sinais-valuation-file.js" in html
+    assert "localStorage" not in parser
+    assert "sessionStorage" not in parser
+    assert "indexedDB" not in parser
+    assert "X-Api-Key" in exporter
+    assert "Read-Host -Prompt" in exporter
+    assert "fundamentals?mode=recent" in exporter
+    assert "multiplos-historico?freq=quarterly" in exporter
+    assert "pl_ratio" in exporter
+    assert "ZeroFreeBSTR" in exporter
+    assert "FiscalTrader-Lummios-PL.json" in exporter
+    assert "SUA_CHAVE" not in exporter
+    assert "Nenhum sinal é inferido por ranking ou P/L." in html
