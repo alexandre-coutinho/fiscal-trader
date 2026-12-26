@@ -14,13 +14,14 @@
 - Campos de custos, encargos e slippage permanecem indisponiveis. A qualidade MPQS permanece explicitamente pendente de calibracao.
 - Snapshot D-081 imutavel com alinhamento D1 (fechamento e EMAs), RSI/Estocastico, setup e estrutura, origem, ajuste e instante de captura.
 - A pagina apresenta o dimensionamento e permite expandir o retrato D-081. Nenhuma ordem e enviada ou simulada.
+- Otimizacao de desempenho (26/12/2026): a busca do ultimo gatilho evita percorrer historicamente todos os candles para os detectores Pullback e Rompimento Direto, preservando a regra de primeira emissao por par de pivôs; o resultado tecnico por par D1/H1 imutavel e preparado uma vez e mantido em `WeakMap` somente na memoria da aba. Alteracoes do saldo recalculam apenas o dimensionamento D-070; a consulta periodica nao re-renderiza sinais quando saldo, usuario e estado de disponibilidade nao mudam. A avaliacao D1 duplicada da interface foi removida. Os formatadores de data BRT do importador e os formatadores numericos/data da interface sao reutilizados. Nenhum cache de trading e persistido.
 
 ## Paridade e testes
 - 12 cenarios golden estruturais dos tres detectores, gerados pelo motor Python.
 - 3 cenarios golden ponta a ponta do scanner D-061, com os mesmos indices, ATR, stop bruto e risco bruto do Python.
 - 4 cenarios golden de dimensionamento D-070: base, arredondamento, quantidade nao executavel e orcamento personalizado.
 - 3 sinais golden com comparacao do rascunho D-070 e snapshot D-081 completos, campo a campo, incluindo os valores numericos.
-- Regressao direcionada atual (FiscalAuth RPC, Risco, motor e importador): 189 testes Node aprovados, sem falhas.
+- Regressao direcionada atual (FiscalAuth RPC, Risco, motor e importador): 190 testes Node aprovados, sem falhas.
 - pytest -q tests/trading_signals: 356 aprovados, 3 ignorados.
 
 ## Verificacao com CSVs reais
