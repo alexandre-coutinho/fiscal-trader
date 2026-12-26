@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory = $true)]
     [string[]]$Tickers,
-    [string]$OutputPath = (Join-Path $env:TEMP "FiscalTrader-Lummios-PL.json")
+    [string]$OutputPath = (Join-Path $env:TEMP "FiscalTrader-Lummios-PL.json"),
+    [System.Security.SecureString]$SecureApiKey
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,7 +20,10 @@ if ($TickerList.Count -eq 0) {
     throw "Informe ao menos um ticker B3 válido em -Tickers."
 }
 
-$SecureKey = Read-Host -Prompt "Chave API Lummios (não será salva)" -AsSecureString
+$SecureKey = $SecureApiKey
+if ($null -eq $SecureKey) {
+    $SecureKey = Read-Host -Prompt "Chave API Lummios (não será salva)" -AsSecureString
+}
 $KeyPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecureKey)
 $ApiKey = $null
 
