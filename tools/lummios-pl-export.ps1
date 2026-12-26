@@ -9,6 +9,7 @@ $ErrorActionPreference = "Stop"
 $BaseUrl = "https://developers.lummios.com.br"
 $TickerList = @(
     $Tickers |
+        ForEach-Object { $_ -split "[,;\s]+" } |
         ForEach-Object { $_.Trim().ToUpperInvariant() } |
         Where-Object { $_ -match "^[A-Z0-9]{4,6}$" } |
         Sort-Object -Unique
