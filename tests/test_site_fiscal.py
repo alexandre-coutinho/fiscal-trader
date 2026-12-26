@@ -588,7 +588,14 @@ def test_sinais_ordena_series_por_ativo_e_imprime_diagnostico_completo_retrato()
     assert '(a.timeframe==="D1"?0:1)-(b.timeframe==="D1"?0:1)' in sinais
     assert "@media print{" in sinais
     assert "@page{size:A4 portrait;margin:7mm}" in sinais
-    assert "body *{visibility:hidden!important}" in sinais
+    assert "body *{visibility:hidden!important}" not in sinais
+    assert "body>header,body>footer{display:none!important}" in sinais
+    assert "#appContent>section{display:none!important}" in sinais
+    assert "#appContent>section#signalsSection{display:block!important" in sinais
+    assert "#signalsSection>*{display:none!important}" in sinais
+    assert "#signalsSection>#diagnosticsPanel{display:block!important" in sinais
+    assert "#diagnosticsPanel>*{display:none!important}" in sinais
+    assert "#diagnosticsPanel>#diagnosticPrintWrap{display:block!important;visibility:visible!important;position:static!important" in sinais
     assert "#diagnosticPrintWrap,#diagnosticPrintWrap *{visibility:visible!important}" in sinais
     assert "#diagnosticPrintWrap thead{display:table-header-group}" in sinais
     assert "#diagnosticPrintWrap #diagnosticRows th{position:static!important" in sinais
@@ -669,13 +676,24 @@ def test_sinais_exibe_pl_atual_e_extremos_historicos_sem_bloquear_gatilho() -> N
     assert 'id="filesValuation"' in html
     assert 'id="btnValuationStep1"' in html
     assert 'id="btnValuationStep2"' in html
-    assert r'Set-Location \"C:\\Users\\User\\GitHub\\fiscal-trader\"; powershell' in html
-    assert "entrará automaticamente na pasta do repositório" in html
+    assert "Set-Location" not in html
+    assert "fiscaltrader://lummios?port=" in html
+    assert "ponte local" in html
+    assert 'id="valuationApiKeyPanel"' in html
+    assert 'id="valuationApiKey"' in html
+    assert 'type="password"' in html
+    assert 'id="btnConfirmValuationApiKey"' in html
     assert 'id="btnValuationStep3"' in html
     assert 'id="btnValuationStep4"' in html
     assert "valuationStep1Done" in html and "valuationStep2Done" in html
     assert "valuationFileReady" in html
-    assert '$("filesValuation").click()' in html
+    assert "valuationJsonPayload" in html
+    assert "new DataTransfer()" in html
+    assert "input.files=transfer.files" in html
+    assert 'targetAddressSpace:"loopback"' in html
+    assert 'name:"loopback-network"' in html
+    assert "Chrome" not in html
+    assert '$(\"filesValuation\").click()' not in html
     assert "SinaisValuationFile.parse" in html
     assert "carregados em memória" in html
     assert "sinais-valuation-file.js" in html
@@ -684,6 +702,8 @@ def test_sinais_exibe_pl_atual_e_extremos_historicos_sem_bloquear_gatilho() -> N
     assert "indexedDB" not in parser
     assert "X-Api-Key" in exporter
     assert "Read-Host -Prompt" in exporter
+    assert "[System.Security.SecureString]$SecureApiKey" in exporter
+    assert "$SecureKey = $SecureApiKey" in exporter
     assert 'ForEach-Object { $_ -split "[,;\\s]+" }' in exporter
     assert "fundamentals?mode=recent" in exporter
     assert "multiplos-historico?freq=quarterly" in exporter
@@ -699,3 +719,21 @@ def test_sinais_exibe_pl_atual_e_extremos_historicos_sem_bloquear_gatilho() -> N
     assert "FiscalTrader-Lummios-PL.json" in exporter
     assert "SUA_CHAVE" not in exporter
     assert "Nenhum sinal é inferido por ranking ou P/L." in html
+
+
+def test_sinais_ponte_local_lummios_com_token_e_origem_restrita() -> None:
+    bridge = _texto(RAIZ / "tools" / "lummios-local-bridge.ps1")
+    installer = _texto(RAIZ / "tools" / "install-lummios-bridge.ps1")
+    assert "TcpListener" in bridge
+    assert "IPAddress]::Loopback" in bridge
+    assert "https://alexandre-coutinho.github.io" in bridge
+    assert "x-fiscal-token" in bridge
+    assert "Access-Control-Allow-Origin" in bridge
+    assert "Access-Control-Allow-Private-Network" not in bridge
+    assert "ConvertTo-SecureString" in bridge
+    assert "-SecureApiKey $secureKey" in bridge
+    assert "FiscalTrader-Lummios-PL-" in bridge
+    assert "token + \".json\"" in bridge
+    assert "Write-Host $apiKeyText" not in bridge
+    assert "HKCU:\\Software\\Classes\\fiscaltrader" in installer
+    assert "lummios-local-bridge.ps1" in installer
