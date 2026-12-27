@@ -10,6 +10,7 @@ const payload = {
     {
       ticker: "petr4",
       pl_current: 4.2,
+      roe_current: 27.73,
       current_period: "Q3-2026",
       current_reference_date: "2026-09-30",
       pl_min: 2.1,
@@ -21,6 +22,7 @@ const payload = {
     {
       ticker: "VALE3",
       pl_current: null,
+      roe_current: null,
       current_period: "Q3-2026",
       current_reference_date: "2026-09-30",
       pl_min: null,
@@ -35,10 +37,35 @@ const payload = {
 test("valida e normaliza os múltiplos Lummios", () => {
   const result = parse(JSON.stringify(payload));
   assert.equal(result.byTicker.get("PETR4").current, 4.2);
+  assert.equal(result.byTicker.get("PETR4").roe, 27.73);
   assert.equal(result.byTicker.get("PETR4").minimum, 2.1);
   assert.equal(result.byTicker.get("PETR4").maximum, 18.5);
   assert.equal(result.byTicker.get("PETR4").maximumPeriod, "Q4-2020");
   assert.equal(result.byTicker.get("VALE3").current, null);
+  assert.equal(result.byTicker.get("VALE3").roe, null);
+});
+
+test("mantém compatibilidade com JSON anterior sem campo ROE", () => {
+  const legacy = JSON.parse(JSON.stringify(payload));
+  delete legacy.tickers[0].roe_current;
+  delete legacy.tickers[1].roe_current;
+  const result = parse(JSON.stringify(legacy));
+  assert.equal(result.byTicker.get("PETR4").current, 4.2);
+  assert.equal(result.byTicker.get("PETR4").roe, null);
+});
+
+test("preserva ROE zero e negativo e rejeita valores não finitos", () => {
+  const source = { ...payload, tickers: [
+    { ticker: "ABEV3", pl_current: 8, roe_current: 0 },
+    { ticker: "ITUB4", pl_current: 9, roe_current: -3.5 }
+  ] };
+  const result = parse(JSON.stringify(source));
+  assert.equal(result.byTicker.get("ABEV3").roe, 0);
+  assert.equal(result.byTicker.get("ITUB4").roe, -3.5);
+  assert.throws(() => parse(JSON.stringify({
+    ...payload,
+    tickers: [{ ticker: "ABEV3", roe_current: "15%" }]
+  })), /ROE atual deve ser número finito/);
 });
 
 test("recusa schema ou fonte incompatível", () => {
