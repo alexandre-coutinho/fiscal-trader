@@ -91,9 +91,9 @@ th{color:var(--muted)}
 #diagnosticRows tr[data-result="triggered"] td:first-child{color:#86efac}
 #diagnosticRows tr[data-result="rejected"] td:first-child{color:#fcd34d}
 #diagnosticRows tr[data-result="unavailable"] td:first-child,#diagnosticRows tr[data-result="error"] td:first-child{color:#fca5a5}
-#diagnosticRows td:last-child{min-width:360px}
+#diagnosticRows td:nth-child(4){min-width:360px}
 #diagnosticRows th{position:sticky;top:0;background:var(--panel2);z-index:1}
-@media(max-width:600px){.diagnostic-table-wrap{max-height:420px}#diagnosticRows td:last-child{min-width:260px}}
+@media(max-width:600px){.diagnostic-table-wrap{max-height:420px}#diagnosticRows td:nth-child(4){min-width:260px}}
 .series-actions{margin:0 0 10px}
 @media print{
  @page{size:A4 portrait;margin:7mm}
@@ -118,19 +118,26 @@ th{color:var(--muted)}
  #diagnosticPrintWrap #diagnosticRows th{position:static!important;top:auto!important;z-index:auto!important}
  #diagnosticPrintWrap tr{break-inside:avoid;page-break-inside:avoid}
  #diagnosticPrintWrap th,#diagnosticPrintWrap td{padding:2px 2.5px!important;color:#000!important;background:#fff!important;border:1px solid #888!important;vertical-align:top!important;white-space:normal!important;overflow-wrap:anywhere!important}
- #diagnosticPrintWrap #diagnosticRows td:last-child{min-width:0!important}
- #diagnosticPrintWrap th{font-size:5.7pt!important;font-weight:700!important}
- #diagnosticPrintWrap th:nth-child(1){width:8%}
+ #diagnosticPrintWrap #diagnosticRows td:nth-child(4){min-width:0!important}
+ #diagnosticPrintWrap th{font-size:5.5pt!important;font-weight:700!important}
+ #diagnosticPrintWrap th:nth-child(1){width:7%}
  #diagnosticPrintWrap th:nth-child(2){width:8%}
- #diagnosticPrintWrap th:nth-child(3){width:13%}
- #diagnosticPrintWrap th:nth-child(4){width:36%}
- #diagnosticPrintWrap th:nth-child(5){width:11%}
- #diagnosticPrintWrap th:nth-child(6){width:12%}
- #diagnosticPrintWrap th:nth-child(7){width:12%}
- #diagnosticPrintWrap td:nth-child(4){font-size:5.4pt!important;line-height:1.2!important}
- #diagnosticPrintWrap td:nth-child(n+5){font-size:5.5pt!important;font-variant-numeric:tabular-nums}
+ #diagnosticPrintWrap th:nth-child(3){width:12%}
+ #diagnosticPrintWrap th:nth-child(4){width:34%}
+ #diagnosticPrintWrap th:nth-child(5){width:9%}
+ #diagnosticPrintWrap th:nth-child(6){width:10%}
+ #diagnosticPrintWrap th:nth-child(7){width:10%}
+ #diagnosticPrintWrap th:nth-child(8){width:10%}
+ #diagnosticPrintWrap td:nth-child(4){font-size:5.2pt!important;line-height:1.2!important}
+ #diagnosticPrintWrap td:nth-child(n+5){font-size:5.3pt!important;font-variant-numeric:tabular-nums}
+ #diagnosticPrintWrap .fundamentalist-guide{margin-top:5px;padding:5px;border:1px solid #888!important;border-radius:0!important;font-size:5.8pt!important;line-height:1.2!important;color:#000!important}
+ #diagnosticPrintWrap .fundamentalist-guide h4{font-size:6.2pt!important;margin:0 0 3px!important;color:#000!important}
+ #diagnosticPrintWrap .fundamentalist-guide p{margin:2px 0!important;color:#000!important}
  #diagnosticPrintWrap td small{display:block!important;font-size:5pt!important;line-height:1.15!important;color:#222!important;white-space:normal!important}
 }
+.fundamentalist-guide{margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:12px;line-height:1.4}
+.fundamentalist-guide h4{margin:0 0 5px;font-size:13px}
+.fundamentalist-guide p{margin:4px 0}
 .valuation-source{margin:12px 0 16px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--panel2)}
 .valuation-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;margin:12px 0}
 .valuation-step{display:flex;flex-direction:column;gap:5px;min-width:0}
@@ -228,7 +235,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
       <small>Seleciona automaticamente o JSON gerado pelo PowerShell, sem abrir a janela de arquivos.</small>
      </div>
      <div class="valuation-step">
-      <button id="btnValuationStep4" type="button" disabled><span class="valuation-step-number">4</span><span>Carregar P/L na sessão</span></button>
+      <button id="btnValuationStep4" type="button" disabled><span class="valuation-step-number">4</span><span>Carregar P/L e ROE na sessão</span></button>
       <small>Importa os valores somente para a memória desta aba.</small>
      </div>
     </div>
@@ -236,16 +243,22 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
     <label for="valuationApiKey">Chave API Lummios
      <input id="valuationApiKey" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="none" placeholder="Informe sua chave API">
     </label>
-    <button id="btnConfirmValuationApiKey" type="button" disabled>Confirmar e consultar P/L</button>
+    <button id="btnConfirmValuationApiKey" type="button" disabled>Confirmar e consultar P/L e ROE</button>
     <span class="muted">A chave é enviada somente à ponte local deste computador, usada em memória e descartada ao concluir.</span>
    </div>
-    <input id="filesValuation" type="file" accept=".json,application/json" hidden aria-label="Arquivo JSON de P/L gerado pelo script local">
+    <input id="filesValuation" type="file" accept=".json,application/json" hidden aria-label="Arquivo JSON de P/L e ROE gerado pelo script local">
     <p id="valuationStatus" class="muted" role="status" aria-live="polite">Siga as etapas na ordem. Na primeira utilização, será necessário registrar a ponte local no Windows e permitir o acesso de loopback solicitado pelo Brave.</p>
    </div>
    <div id="diagnosticPrintWrap">
     <h3>Diagnóstico por ativo — resultados da sessão</h3>
     <div id="diagnosticSummary" class="diagnostic-summary" aria-live="polite"></div>
-    <div class="diagnostic-table-wrap"><table><thead><tr><th>Ativo</th><th>Filtro D1</th><th>Resultado H1</th><th>Diagnóstico</th><th>P/L atual</th><th>P/L mínimo histórico</th><th>P/L máximo histórico</th></tr></thead><tbody id="diagnosticRows"><tr><td colspan="7" class="muted">Aguardando análise.</td></tr></tbody></table></div>
+    <div class="diagnostic-table-wrap"><table><thead><tr><th>Ativo</th><th>Filtro D1</th><th>Resultado H1</th><th>Diagnóstico</th><th>P/L atual</th><th>P/L mínimo histórico</th><th>P/L máximo histórico</th><th>ROE atual</th></tr></thead><tbody id="diagnosticRows"><tr><td colspan="8" class="muted">Aguardando análise.</td></tr></tbody></table></div>
+    <div class="fundamentalist-guide">
+     <h4>Como analisar P/L e ROE</h4>
+     <p><b>P/L:</b> indica quantas vezes o lucro dos últimos 12 meses está refletido no preço. Abaixo de 10x pode merecer investigação como preço relativamente baixo; acima de 15x indica múltiplo mais elevado. P/L indisponível não deve ser interpretado como zero.</p>
+     <p><b>ROE:</b> indica a rentabilidade sobre o patrimônio dos acionistas. Acima de 15% é uma referência de rentabilidade alta; abaixo de 10%, baixa. Observe se o endividamento ou um patrimônio muito pequeno está distorcendo o resultado.</p>
+     <p><b>Leitura conjunta:</b> ROE alto + P/L baixo pode ser oportunidade a investigar; ROE alto + P/L alto pode refletir prêmio por qualidade; ROE baixo + P/L baixo exige atenção a uma possível armadilha de valor; ROE baixo + P/L alto pede cautela. As faixas são referências iniciais: compare empresas do mesmo setor e não trate a combinação como sinal automático de compra.</p>
+    </div>
    </div>
   </div>
  </section>
@@ -297,10 +310,15 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   const meta=[period,referenceDate].filter(Boolean).map(escapeHtml).join(" · ");
   return '<b>'+fmtNumber(value,2)+'x</b>'+(meta?'<small>'+meta+'</small>':"");
  }
+ function roeCell(value,period,referenceDate){
+  if(typeof value!=="number"||!Number.isFinite(value))return '<span class="muted">N/D</span>';
+  const meta=[period,referenceDate].filter(Boolean).map(escapeHtml).join(" · ");
+  return '<b>'+fmtNumber(value,2)+'%</b>'+(meta?'<small>'+meta+'</small>':"");
+ }
  function hideDiagnostics(){
   const panel=$("diagnosticsPanel");if(panel)panel.hidden=true;
   $("diagnosticSummary").innerHTML="";
-  $("diagnosticRows").innerHTML='<tr><td colspan="7" class="muted">Diagnóstico indisponível.</td></tr>';
+  $("diagnosticRows").innerHTML='<tr><td colspan="8" class="muted">Diagnóstico indisponível.</td></tr>';
   valuationBySymbol.clear();lastDiagnostics=[];lastDiagnosticsTotal=0;
   valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;valuationBridgeLaunching=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;
   if($("valuationApiKey"))$("valuationApiKey").value="";
@@ -446,7 +464,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
    const matched=[...valuationBySymbol.keys()].filter(symbol=>active.has(symbol));
    const generated=parsed.generatedAt?new Date(parsed.generatedAt).toLocaleString("pt-BR"):"data não informada";
    renderDiagnostics(lastDiagnostics,lastDiagnosticsTotal);
-   statusEl.textContent="Dados Lummios carregados em memória: "+matched.length+"/"+active.size+" ativo(s) desta análise. Arquivo gerado em "+generated+". Ativos ausentes ou sem lucro positivo aparecem como N/D.";
+   statusEl.textContent="Dados Lummios carregados em memória: "+matched.length+"/"+active.size+" ativo(s) desta análise. Arquivo gerado em "+generated+". P/L sem lucro positivo e campos não informados aparecem como N/D; o ROE pode ser negativo e é preservado quando disponível.";
    input.value="";valuationFileReady=false;valuationJsonPayload=null;valuationBridgeToken="";valuationBridgePort=null;updateValuationStepButtons();
   }catch(e){
    statusEl.textContent="Arquivo de P/L não carregado: "+(e&&e.message?e.message:"formato inválido")+".";
@@ -467,8 +485,9 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
    return '<tr data-result="'+row.result+'"><td><b>'+escapeHtml(row.symbol)+'</b></td><td>'+escapeHtml(row.filterLabel)+'</td><td>'+escapeHtml(row.resultLabel)+'</td><td>'+escapeHtml(row.detail)+'</td>'+
     '<td>'+valuationCell(pl&&pl.current,pl&&pl.currentPeriod,pl&&pl.currentReferenceDate)+'</td>'+
     '<td>'+valuationCell(pl&&pl.minimum,pl&&pl.minimumPeriod)+'</td>'+
-    '<td>'+valuationCell(pl&&pl.maximum,pl&&pl.maximumPeriod)+'</td></tr>';
-  }).join("")||'<tr><td colspan="7" class="muted">Nenhum ativo foi avaliado.</td></tr>';
+    '<td>'+valuationCell(pl&&pl.maximum,pl&&pl.maximumPeriod)+'</td>'+
+    '<td>'+roeCell(pl&&pl.roe,pl&&pl.currentPeriod,pl&&pl.currentReferenceDate)+'</td></tr>';
+  }).join("")||'<tr><td colspan="8" class="muted">Nenhum ativo foi avaliado.</td></tr>';
   panel.hidden=false;
  }
   function renderRiskBudget(){
@@ -625,7 +644,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   }catch(e){status("Lote cancelado; nenhum arquivo deste lote foi adicionado. "+(e&&e.message?e.message:"Erro desconhecido."),"error");}
   finally{updateControls();}
  }
- function clearSession(){session.clear();for(const [,id] of inputs)$(id).value="";$("filesValuation").value="";$("valuationApiKey").value="";$("valuationApiKeyPanel").hidden=true;valuationBySymbol.clear();valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;valuationBridgeLaunching=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;updateValuationStepButtons();$("valuationStatus").textContent="P/L e dados técnicos desta sessão foram limpos. Importe novamente as séries para reiniciar as etapas.";render();renderSignals();status("Dados e resultados em memória limpos.","success");updateControls();}
+ function clearSession(){session.clear();for(const [,id] of inputs)$(id).value="";$("filesValuation").value="";$("valuationApiKey").value="";$("valuationApiKeyPanel").hidden=true;valuationBySymbol.clear();valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;valuationBridgeLaunching=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;updateValuationStepButtons();$("valuationStatus").textContent="P/L, ROE e dados técnicos desta sessão foram limpos. Importe novamente as séries para reiniciar as etapas.";render();renderSignals();status("Dados e resultados em memória limpos.","success");updateControls();}
  for(const [,id] of inputs)$(id).addEventListener("change",updateControls);
  $("adjDividends").addEventListener("change",updateControls);$("adjSplits").addEventListener("change",updateControls);
  $("btnImport").addEventListener("click",importFiles);$("btnClear").addEventListener("click",clearSession);
@@ -638,7 +657,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  $("filesValuation").addEventListener("change",function(){
   valuationFileReady=!!(this.files&&this.files.length);
   updateValuationStepButtons();
-  if(valuationFileReady)$("valuationStatus").textContent="Etapa 3 concluída: arquivo selecionado (“"+this.files[0].name+"”). Clique no botão 4 para carregar o P/L.";
+  if(valuationFileReady)$("valuationStatus").textContent="Etapa 3 concluída: arquivo selecionado (“"+this.files[0].name+"”). Clique no botão 4 para carregar P/L e ROE.";
  });
  $("btnValuationStep4").addEventListener("click",importValuationFile);
  updateValuationStepButtons();

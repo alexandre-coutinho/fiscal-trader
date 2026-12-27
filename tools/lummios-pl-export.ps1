@@ -65,9 +65,19 @@ try {
                 $CurrentPL = [double]$Fundamentals.pl_ratio
             }
 
+            # ROE é percentual e pode ser positivo, zero ou negativo.
+            $CurrentROE = $null
+            if ($null -ne $Fundamentals.roe) {
+                $CandidateROE = [double]$Fundamentals.roe
+                if (-not [double]::IsNaN($CandidateROE) -and -not [double]::IsInfinity($CandidateROE)) {
+                    $CurrentROE = $CandidateROE
+                }
+            }
+
             $Rows += [pscustomobject]@{
                 ticker = $Ticker
                 pl_current = $CurrentPL
+                roe_current = $CurrentROE
                 current_period = [string]$Fundamentals.period
                 current_reference_date = [string]$Fundamentals.dt_refer
                 pl_min = if ($null -ne $Minimum) { [double]$Minimum.pl_ratio } else { $null }
@@ -82,6 +92,7 @@ try {
             $Rows += [pscustomobject]@{
                 ticker = $Ticker
                 pl_current = $null
+                roe_current = $null
                 current_period = $null
                 current_reference_date = $null
                 pl_min = $null
