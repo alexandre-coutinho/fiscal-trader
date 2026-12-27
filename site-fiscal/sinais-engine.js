@@ -76,24 +76,45 @@
   let selected=null;for(const p of pivots){if(p.confirmationIndex>index)break;if(p.label!==label)continue;if(beforeIndex!==null&&p.index>=beforeIndex)continue;if(afterIndex!==null&&p.index<=afterIndex)continue;selected=p;}return selected;
  }
  function detectPullback(bars,analysis){
-  const out=[],emitted=new Set();
+  const out=[],emitted=new Set(),highs=analysis.highs,lows=analysis.lows;
+  let highCursor=0,lowCursor=0,latestLowerHigh=null,higherLowBeforeLatestLowerHigh=null,latestHigherLow=null;
   for(let i=0;i<bars.length;i++){
-   const highs=confirmed(analysis.highs,i),lows=confirmed(analysis.lows,i),lh=lastConfirmed(highs,"lower_high",i);
-   if(!lh)continue;const hl=lastConfirmed(lows,"higher_low",i,{beforeIndex:lh.index});
-   if(!hl||i<=lh.confirmationIndex||bars[i].close<=lh.price)continue;
+   while(highCursor<highs.length&&highs[highCursor].confirmationIndex<=i){
+    const pivot=highs[highCursor++];
+    if(pivot.label==="lower_high"){
+     latestLowerHigh=pivot;
+     higherLowBeforeLatestLowerHigh=latestHigherLow&&latestHigherLow.index<pivot.index?latestHigherLow:null;
+    }
+   }
+   while(lowCursor<lows.length&&lows[lowCursor].confirmationIndex<=i){
+    const pivot=lows[lowCursor++];
+    if(pivot.label==="higher_low")latestHigherLow=pivot;
+   }
+   const lh=latestLowerHigh,hl=higherLowBeforeLatestLowerHigh;
+   if(!lh||!hl||i<=lh.confirmationIndex||bars[i].close<=lh.price)continue;
    const key=hl.index+":"+lh.index;if(emitted.has(key))continue;emitted.add(key);
    out.push({setup:SETUPS.PULLBACK,level:lh.price,triggerIndex:i,triggerClose:bars[i].close,confirmedIndex:lh.index,higherLowIndex:hl.index,higherLowPrice:hl.price});
-  }return out;
+  }
+  return out;
  }
  function detectBreakout(bars,analysis){
-  const out=[],emitted=new Set();
+  const out=[],emitted=new Set(),highs=analysis.highs,lows=analysis.lows;
+  let highCursor=0,lowCursor=0,latestResistance=null,latestHigherLow=null;
   for(let i=0;i<bars.length;i++){
-   const highs=confirmed(analysis.highs,i),lows=confirmed(analysis.lows,i);if(!highs.length)continue;
-   const resistance=highs.at(-1),hl=lastConfirmed(lows,"higher_low",i,{afterIndex:resistance.confirmationIndex});
-   if(!hl||i<=hl.confirmationIndex||bars[i].close<=resistance.price)continue;
+   while(highCursor<highs.length&&highs[highCursor].confirmationIndex<=i){
+    latestResistance=highs[highCursor++];
+    latestHigherLow=null;
+   }
+   while(lowCursor<lows.length&&lows[lowCursor].confirmationIndex<=i){
+    const pivot=lows[lowCursor++];
+    if(latestResistance&&pivot.label==="higher_low"&&pivot.index>latestResistance.confirmationIndex)latestHigherLow=pivot;
+   }
+   const resistance=latestResistance,hl=latestHigherLow;
+   if(!resistance||!hl||i<=hl.confirmationIndex||bars[i].close<=resistance.price)continue;
    const key=resistance.index+":"+hl.index;if(emitted.has(key))continue;emitted.add(key);
    out.push({setup:SETUPS.BREAKOUT,level:resistance.price,triggerIndex:i,triggerClose:bars[i].close,confirmedIndex:resistance.index,higherLowIndex:hl.index,higherLowPrice:hl.price});
-  }return out;
+  }
+  return out;
  }
  function detectBreakoutRetest(bars,analysis){
   const out=[],finalIndex=bars.length-1,highs=confirmed(analysis.highs,finalIndex),lows=confirmed(analysis.lows,finalIndex);
@@ -300,7 +321,7 @@
   const candidates=uniqueSessionTriggers([
    ...detectPullback(bars,structure).filter(t=>sessionSet.has(t.triggerIndex)),
    ...detectBreakout(bars,structure).filter(t=>sessionSet.has(t.triggerIndex)),
-   ...sessionIndexes.flatMap(index=>detectBreakoutRetestAtIndex(bars,structure,index))
+   ...detectBreakoutRetest(bars,structure).filter(t=>sessionSet.has(t.triggerIndex))
   ]);
   let filterState=evaluateD1Filter(d1.bars,bars[sessionIndexes[0]]);
   let blockedByFilterCount=0,unavailableAtrCount=0,invalidRiskCount=0;

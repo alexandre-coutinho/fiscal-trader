@@ -43,3 +43,11 @@ test("preserva perfil misto de ajustes sem convertê-lo em raw ou adjusted",()=>
  const r=parseProfitProCsv("PETR4;24/12/2026;40,00;40,50;39,90;40,40;100,00;10",{timeframe:"D1",adjustments:mixed,asOf});
  assert.deepEqual(r.adjustments,mixed);
 });
+
+test("cache de data/hora preserva a conversão BRT na transição de horário de verão",()=>{
+ const options={timeframe:"H1",adjustments,asOf:new Date("2019-02-20T23:00:00Z")};
+ const before=parseProfitProCsv("PETR4;16/02/2019;10:00:00;40,00;40,50;39,90;40,40;100,00;10",options);
+ const after=parseProfitProCsv("VALE3;18/02/2019;10:00:00;55,00;55,50;54,90;55,40;100,00;10",options);
+ assert.equal(new Date(before.bars[0].startAt).toISOString(),"2019-02-16T12:00:00.000Z");
+ assert.equal(new Date(after.bars[0].startAt).toISOString(),"2019-02-18T13:00:00.000Z");
+});
