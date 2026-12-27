@@ -3,25 +3,47 @@ const TIMEFRAMES=Object.freeze({D1:8,H1:9,M30:9});
 const SOURCE_ID="profit-pro-windows-csv-v1", BRT="America/Sao_Paulo";
 const BRT_PARTS_FORMATTER=new Intl.DateTimeFormat("en-CA",{timeZone:BRT,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
 const BRT_DATE_FORMATTER=new Intl.DateTimeFormat("en-CA",{timeZone:BRT,year:"numeric",month:"2-digit",day:"2-digit"});
+const NUMBER_PATTERN=/^-?(?:(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?|\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?$/;
+const DATE_PATTERN=/^(\d{2})\/(\d{2})\/(\d{4})$/;
+const TIME_PATTERN=/^(\d{2}):(\d{2}):(\d{2})$/;
+// Caches transitórios de metadados repetidos; nenhum dado de negociação é armazenado.
+const BRT_INSTANT_CACHE=new Map(),DATE_PARSE_CACHE=new Map(),TIME_PARSE_CACHE=new Map();
 function fail(message,line){const e=new Error(line?`Linha ${line}: ${message}`:message);e.name="ProfitProCsvError";e.line=line||null;throw e;}
 function parseNumber(raw,field,line,optional=false){
  const value=String(raw??"").trim();if(!value){if(optional)return null;fail(`${field} ausente.`,line);}
- const numeric=/^-?(?:(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?|\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?$/;
- if(!numeric.test(value))fail(`${field} inválido: "${value}".`,line); const normalized=value.includes(",")?value.replace(/\./g,"").replace(",","."):value; const n=Number(normalized);if(!Number.isFinite(n))fail(`${field} não finito.`,line);return n;
+ if(!NUMBER_PATTERN.test(value))fail(`${field} inválido: "${value}".`,line); const normalized=value.includes(",")?value.replace(/\./g,"").replace(",","."):value; const n=Number(normalized);if(!Number.isFinite(n))fail(`${field} não finito.`,line);return n;
 }
 function parseDate(value,line){
- const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(value).trim());if(!m)fail("data deve estar no formato DD/MM/AAAA.",line);
+ const raw=String(value).trim(),cached=DATE_PARSE_CACHE.get(raw);
+ if(cached)return cached;
+ const m=DATE_PATTERN.exec(raw);if(!m)fail("data deve estar no formato DD/MM/AAAA.",line);
  const [,dd,mm,yyyy]=m,d=new Date(Date.UTC(+yyyy,+mm-1,+dd));
  if(d.getUTCFullYear()!==+yyyy||d.getUTCMonth()!==+mm-1||d.getUTCDate()!==+dd)fail("data inexistente.",line);
- return {year:+yyyy,month:+mm,day:+dd,iso:`${yyyy}-${mm}-${dd}`};
+ const parsed=Object.freeze({year:+yyyy,month:+mm,day:+dd,iso:`${yyyy}-${mm}-${dd}`});
+ if(DATE_PARSE_CACHE.size>=4096)DATE_PARSE_CACHE.clear();
+ DATE_PARSE_CACHE.set(raw,parsed);
+ return parsed;
 }
 function brtInstant(date,time="00:00:00"){
+ const key=date.iso+"T"+time,cached=BRT_INSTANT_CACHE.get(key);
+ if(cached!==undefined){BRT_INSTANT_CACHE.delete(key);BRT_INSTANT_CACHE.set(key,cached);return cached;}
  const [h,m,s]=time.split(":").map(Number),guess=Date.UTC(date.year,date.month-1,date.day,h,m,s);
  const fmt=BRT_PARTS_FORMATTER;let candidate=guess;
  for(let i=0;i<2;i++){const p=Object.fromEntries(fmt.formatToParts(new Date(candidate)).filter(x=>x.type!=="literal").map(x=>[x.type,Number(x.value)]));candidate+=guess-Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);}
+ if(BRT_INSTANT_CACHE.size>=16000)BRT_INSTANT_CACHE.clear();
+ BRT_INSTANT_CACHE.set(key,candidate);
  return candidate;
 }
-function parseTime(value,line){const m=/^(\d{2}):(\d{2}):(\d{2})$/.exec(String(value).trim());if(!m||+m[1]>23||+m[2]>59||+m[3]>59)fail("hora inválida; esperado HH:MM:SS.",line);return `${m[1]}:${m[2]}:${m[3]}`;}
+function parseTime(value,line){
+ const raw=String(value).trim(),cached=TIME_PARSE_CACHE.get(raw);
+ if(cached)return cached;
+ const m=TIME_PATTERN.exec(raw);
+ if(!m||+m[1]>23||+m[2]>59||+m[3]>59)fail("hora inválida; esperado HH:MM:SS.",line);
+ const parsed=`${m[1]}:${m[2]}:${m[3]}`;
+ if(TIME_PARSE_CACHE.size>=128)TIME_PARSE_CACHE.clear();
+ TIME_PARSE_CACHE.set(raw,parsed);
+ return parsed;
+}
 function todayBrt(ts){return BRT_DATE_FORMATTER.format(new Date(ts));}
 function normalizeAdjustments(value){
  if(!value||typeof value.dividendsInterestBonifications!=="boolean"||typeof value.splitsReverseSplits!=="boolean")fail("informe separadamente as duas opções de ajustes corporativos do Profit Pro.");
