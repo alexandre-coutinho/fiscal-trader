@@ -1,0 +1,40 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { test } = require("node:test");
+
+const html = fs.readFileSync(
+  path.join(__dirname, "../site-fiscal/sinais.html"),
+  "utf8"
+);
+const printCssMatch = html.match(/@media print\s*\{([\s\S]*?)\n\}/);
+assert.ok(printCssMatch, "deve existir uma folha de estilos de impressão");
+const printCss = printCssMatch[1];
+
+test("oculta somente a coluna Diagnóstico na impressão", () => {
+  assert.match(
+    printCss,
+    /#diagnosticPrintWrap th:nth-child\(4\),#diagnosticPrintWrap td:nth-child\(4\)\s*\{\s*display:none!important/
+  );
+  assert.match(
+    html,
+    /<th>Diagnóstico<\/th>/
+  );
+});
+
+test("inclui no início do PDF as regras de Filtro D1 e Resultado H1", () => {
+  const title = html.indexOf("<h3>Diagnóstico por ativo — resultados da sessão</h3>");
+  const guide = html.indexOf('class="diagnostic-rules-guide"', title);
+  const metrics = html.indexOf('id="diagnosticSummary"', title);
+  assert.ok(title >= 0, "título do diagnóstico deve existir");
+  assert.ok(guide > title && guide < metrics, "resumo técnico deve aparecer logo abaixo do título e antes dos indicadores");
+  assert.match(html, /<b>Filtro D1:<\/b>[\s\S]*EMA50[\s\S]*EMA9[\s\S]*EMA21[\s\S]*indisponível/);
+  assert.match(html, /<b>Resultado H1:<\/b>[\s\S]*Pullback[\s\S]*Rompimento direto[\s\S]*Rompimento com reteste/);
+});
+
+test("preserva orientação fundamentalista abaixo da tabela", () => {
+  const table = html.indexOf('class="diagnostic-table-wrap"', html.indexOf('id="diagnosticPrintWrap"'));
+  const guide = html.indexOf('class="fundamentalist-guide"', table);
+  assert.ok(table >= 0 && guide > table);
+  assert.match(html, /Como analisar P\/L e ROE/);
+});
