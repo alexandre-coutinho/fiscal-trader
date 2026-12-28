@@ -7,7 +7,10 @@
  * o payload v3 ou uma lista estruturada de bloqueios.
  *
  * Regras principais:
- *   - somente notas acoes_a_vista; futuros ficam locais;
+ *   - somente notas do padrao acoes_a_vista neste contrato V3;
+ *   - o mercado da linha pode ser a_vista, opcoes ou futuro e deve combinar
+ *     com a categoria do instrumento no catalogo;
+ *   - o padrao separado Day Trade/Futuros permanece no contrato legado V2;
  *   - source manual nesta fase; PDF importado bloqueia por proveniencia;
  *   - uma unica fonte canonica de custos: resumo ou taxa por linha;
  *   - IRRF separado de custos, com ausencia/zero/positivo distinguidos;
