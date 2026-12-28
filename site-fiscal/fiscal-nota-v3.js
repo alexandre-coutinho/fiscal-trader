@@ -139,7 +139,6 @@
   const TRANSFER_STATUS = ["rascunho", "pendente_custo", "confirmada", "estornada"];
   const ALLOCATION_PURPOSES = ["finance", "fiscal"];
   const ALLOCATION_STATUS = ["proposta", "confirmada", "estornada"];
-  const ALLOWED_ASSET_CATEGORIES = ["acao", "fii", "etf", "bdr"];
 
   const COST_FIELDS = [
     ["taxa_operacional", "Taxa operacional"],
@@ -1627,15 +1626,6 @@
             lotType = extra.lot_type;
           }
         }
-        let strategy = "nao_informada";
-        if (extra.operational_strategy !== undefined && extra.operational_strategy !== null) {
-          if (STRATEGIES.indexOf(extra.operational_strategy) === -1) {
-            bloquear("ESTRATEGIA_INVALIDA", "lineExtras.operational_strategy", "estrategia invalida");
-          } else {
-            strategy = extra.operational_strategy;
-          }
-        }
-
         let lineMap = null;
         if (supersedesValido !== null && mapaCorrecao) {
           try {
