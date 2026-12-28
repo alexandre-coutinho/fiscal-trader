@@ -1,7 +1,8 @@
 /* Classificacao canonica das notas locais.
  *
- * Camada aditiva de compatibilidade: nao reescreve notas legadas nem muda
- * o contrato V2/V3 remoto. O campo legado "modo" continua preservado.
+ * O mercado por linha substitui a antiga estrategia operacional na interface.
+ * Os campos operacionais legados sao mantidos apenas para leitura de backups
+ * e notas ja gravadas; o cabecalho continua identificando o padrao da nota.
  */
 (function (root, factory) {
   "use strict";
@@ -13,13 +14,14 @@
 
   const SCHEMA = "fiscal-note-classification-v1";
   const MERCADOS = ["a_vista", "futuros", "nao_classificado"];
+  const MERCADOS_LINHA = ["a_vista", "opcoes", "futuro"];
   const MODELOS_ENTRADA = [
     "unificado_legado_v1",
     "acoes_a_vista_v1",
     "futuros_v1"
   ];
   const MODALIDADES_FISCAIS = ["comum", "day_trade", "nao_classificado"];
-  const ESTRATEGIAS = ["swing_trade", "outra", "nao_informada"];
+  const ESTRATEGIAS_LEGADAS = ["swing_trade", "outra", "nao_informada"];
 
   function objeto(v) {
     return v !== null && typeof v === "object" && !Array.isArray(v);
@@ -29,6 +31,13 @@
     if (modo === "acoes_a_vista") return "a_vista";
     if (modo === "day_trade_futuros") return "futuros";
     return "nao_classificado";
+  }
+
+  function mercadoDaLinha(linha, modo) {
+    const mercado = linha && linha.market;
+    if (MERCADOS_LINHA.indexOf(mercado) !== -1) return mercado;
+    // Compatibilidade: notas anteriores nao guardavam mercado por linha.
+    return modo === "day_trade_futuros" ? "futuro" : "a_vista";
   }
 
   function modalidadeFiscalLegada(modalidade) {
@@ -60,15 +69,9 @@
     return "nao_classificado";
   }
 
-  function estrategiaOperacional(linha) {
-    const estrategia = linha && linha.operational_strategy;
-    if (estrategia === undefined || estrategia === null || estrategia === "") {
-      return "nao_informada";
-    }
-    if (ESTRATEGIAS.indexOf(estrategia) === -1) {
-      throw new TypeError("operational_strategy invalida");
-    }
-    return estrategia;
+  function estrategiaLegada(linha) {
+    const valor = linha && linha.operational_strategy;
+    return ESTRATEGIAS_LEGADAS.indexOf(valor) !== -1 ? valor : "nao_informada";
   }
 
   function criarMetadadosNota(nota, modeloEntrada) {
@@ -97,7 +100,9 @@
       lines: nota.linhas.map(function (linha) {
         return {
           tax_modality: modalidadeFiscalDaLinha(linha, nota.modo),
-          operational_strategy: estrategiaOperacional(linha)
+          market: mercadoDaLinha(linha, nota.modo),
+          // Campo interno legado mantido para compatibilidade com o contrato V3.
+          operational_strategy: estrategiaLegada(linha)
         };
       })
     };
@@ -113,7 +118,7 @@
       nota.market !== undefined || nota.entry_model !== undefined ||
       nota.linhas.some(function (linha) {
         return linha && (linha.tax_modality !== undefined ||
-          linha.operational_strategy !== undefined);
+          linha.market !== undefined || linha.operational_strategy !== undefined);
       });
 
     if (!temMetadados) {
@@ -134,7 +139,8 @@
       lines: nota.linhas.map(function (linha) {
         return {
           tax_modality: linha.tax_modality,
-          operational_strategy: linha.operational_strategy
+          market: mercadoDaLinha(linha, nota.modo),
+          operational_strategy: estrategiaLegada(linha)
         };
       }),
       legacy_projection: false
@@ -149,7 +155,7 @@
       nota.market !== undefined || nota.entry_model !== undefined ||
       nota.linhas.some(function (linha) {
         return linha && (linha.tax_modality !== undefined ||
-          linha.operational_strategy !== undefined);
+          linha.market !== undefined || linha.operational_strategy !== undefined);
       });
     if (!temMetadados) return true;
 
@@ -178,12 +184,20 @@
       if (MODALIDADES_FISCAIS.indexOf(linha.tax_modality) === -1) {
         throw new TypeError("tax_modality ausente ou invalida na linha " + (indice + 1));
       }
-      if (ESTRATEGIAS.indexOf(linha.operational_strategy) === -1) {
-        throw new TypeError("operational_strategy ausente ou invalida na linha " + (indice + 1));
+      const mercadoLinha = mercadoDaLinha(linha, nota.modo);
+      if (MERCADOS_LINHA.indexOf(mercadoLinha) === -1) {
+        throw new TypeError("market ausente ou invalido na linha " + (indice + 1));
+      }
+      if (nota.modo === "day_trade_futuros" && mercadoLinha !== "futuro") {
+        throw new TypeError("nota Day Trade/Futuros exige mercado futuro na linha " + (indice + 1));
       }
       const modalidadeEsperada = modalidadeFiscalDaLinha(linha, nota.modo);
       if (modalidadeEsperada !== linha.tax_modality) {
         throw new TypeError("tax_modality diverge da modalidade legada ou do tipo documental na linha " + (indice + 1));
+      }
+      if (linha.operational_strategy !== undefined &&
+          ESTRATEGIAS_LEGADAS.indexOf(linha.operational_strategy) === -1) {
+        throw new TypeError("operational_strategy legada invalida na linha " + (indice + 1));
       }
     });
     return true;
@@ -192,10 +206,12 @@
   return Object.freeze({
     SCHEMA: SCHEMA,
     MERCADOS: Object.freeze(MERCADOS.slice()),
+    MERCADOS_LINHA: Object.freeze(MERCADOS_LINHA.slice()),
     MODELOS_ENTRADA: Object.freeze(MODELOS_ENTRADA.slice()),
     MODALIDADES_FISCAIS: Object.freeze(MODALIDADES_FISCAIS.slice()),
-    ESTRATEGIAS: Object.freeze(ESTRATEGIAS.slice()),
+    ESTRATEGIAS: Object.freeze(ESTRATEGIAS_LEGADAS.slice()),
     mercadoDoModo: mercadoDoModo,
+    mercadoDaLinha: mercadoDaLinha,
     modalidadeFiscalLegada: modalidadeFiscalLegada,
     modalidadeLegada: modalidadeLegada,
     criarMetadadosNota: criarMetadadosNota,
