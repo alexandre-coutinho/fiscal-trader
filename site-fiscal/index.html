@@ -3493,8 +3493,8 @@ function calcularIndicadoresOperacoesComuns(mes) {
       if (!copia) throw new Error("Não foi possível associar o custo à operação da nota.");
       const taxaAtual = copia.taxFeesCents !== undefined
         ? copia.taxFeesCents : copia.tax_fees_cents;
-      if (taxaAtual !== 0 && taxaAtual !== custoNota) {
-        throw new Error("O custo total da nota diverge do custo já atribuído à operação.");
+      if (taxaAtual > custoNota) {
+        throw new Error("O custo já atribuído à operação supera o custo financeiro total da nota.");
       }
       copia.taxFeesCents = custoNota;
     } else if (taxasRegistradas !== custoNota) {
