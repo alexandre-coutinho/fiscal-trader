@@ -464,8 +464,8 @@
     if (["D", "C"].indexOf(linha.direction) === -1) {
       throw falha("LINHA_INVALIDA", campo + ".direction", "direction invalido");
     }
-    if (linha.market !== "a_vista") {
-      throw falha("LINHA_INVALIDA", campo + ".market", "mercado precisa ser a_vista");
+    if (["a_vista", "opcoes", "futuro"].indexOf(linha.market) === -1) {
+      throw falha("LINHA_INVALIDA", campo + ".market", "mercado precisa ser a_vista, opcoes ou futuro");
     }
     if (linha.lot_type !== null && ["padrao", "fracionario"].indexOf(linha.lot_type) === -1) {
       throw falha("LINHA_INVALIDA", campo + ".lot_type", "lot_type invalido");
