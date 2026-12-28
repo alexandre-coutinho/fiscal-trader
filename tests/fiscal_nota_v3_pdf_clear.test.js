@@ -153,7 +153,8 @@ test("PDF Clear V3: PETR4 à vista gera payload com proveniência e custos discr
   assert.equal(payload.p_content.lines.length, 1);
   assert.equal(payload.p_content.lines[0].ticker, "PETR4");
   assert.equal(payload.p_content.lines[0].tax_modality, "comum");
-  assert.equal(payload.p_content.lines[0].operational_strategy, "swing_trade");
+  assert.equal(payload.p_content.lines[0].market, "a_vista");
+  assert.equal(payload.p_content.lines[0].operational_strategy, "nao_informada");
 
   assert.equal(payload.p_content.summary.gross_value, 4032);
   assert.equal(payload.p_content.summary.total_costs, 1.2);
