@@ -226,7 +226,7 @@ test("cards Operações Comuns não dependem da estratégia operacional", () => 
   assert.doesNotMatch(contexto.document.getElementById("painelComumMesInfo").textContent, /estratégia operacional/i);
 });
 
-test("cards Operações Comuns: venda classificada aparece, mas resultado sem estoque/custo inicial fica n/c em vez de zero", () => {
+test("cards Operações Comuns ficam indisponíveis quando falta estoque/custo inicial da posição", () => {
   const { contexto } = criarContexto("2026-12-15T15:00:00.000Z");
   contexto.FiscalApuracaoDados = {
     notes: [],
