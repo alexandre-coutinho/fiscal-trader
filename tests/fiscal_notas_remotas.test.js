@@ -1119,16 +1119,29 @@ function harnessHook(opcoes) {
     let fiscalNotasPendentesRemotas = [];
     let fiscalCreditosPendentesRemotas = [];
     let fiscalCreditosRemotosStatus = "sem_sessao";
-    let renders = { notas: 0, audit: 0, estado: 0 };
+    let fiscalCreditosRemotosErro = "";
+    let fiscalCreditosRemotosOwner = null;
+    let fiscalCreditosRemotosGeracao = 0;
+    let fiscalCreditosRemotosToken = 0;
+    let fiscalCreditosRemotosPendentesOperacoes = 0;
+    let fiscalApuracaoRemotaStatus = "sem_sessao";
+    let fiscalApuracaoRemotaErro = "";
+    let fiscalApuracaoRemotaOwner = null;
+    let fiscalApuracaoRemotaGeracao = 0;
+    let fiscalApuracaoRemotaPendencias = [];
+    let renders = { notas: 0, audit: 0, estado: 0, painel: 0, lotes: 0 };
     let saves = 0;
     function save(){ saves += 1; return true; }
     function validarNota(n){ return JSON.parse(JSON.stringify(n)); }
     function renderNotas(){ renders.notas += 1; }
     function renderAudit(){ renders.audit += 1; }
     function renderizarEstado(){ renders.estado += 1; }
+    function renderLotes(){ renders.lotes += 1; }
+    function atualizarPainelApuracao(){ renders.painel += 1; }
     function fiscalDadosRemotosRenderizarEstado(){ renderizarEstado(); }
     function fiscalDadosRemotosModoAtivo(){ return true; }
     async function fiscalCarregarDadosRemotos(owner, geracao){
+      if (owner !== fiscalOwnerAtual || geracao !== fiscalGeracao) return;
       fiscalDadosRemotosStatus = "loading";
       fiscalDadosRemotosOwner = owner;
       fiscalDadosRemotosGeracao = geracao;
@@ -1139,16 +1152,61 @@ function harnessHook(opcoes) {
       if (!dadosLocaisInvalidos) save();
       fiscalDadosRemotosRenderizarEstado();
     }
+    async function fiscalCreditosCarregarInicialRemoto(owner, geracao){
+      if (owner !== fiscalOwnerAtual || geracao !== fiscalGeracao) {
+        return { ok: false, error: "Contexto remoto de créditos inválido." };
+      }
+      fiscalCreditosRemotosOwner = owner;
+      fiscalCreditosRemotosGeracao = geracao;
+      fiscalCreditosRemotosStatus = "loading";
+      fiscalCreditosRemotosErro = "";
+      renderLotes();
+      const token = ++fiscalCreditosRemotosToken;
+      let resposta;
+      try {
+        resposta = await FiscalAuthCredito.carregar({ expectedUserId: owner });
+      } catch (e) {
+        resposta = { data: null, error: { message: e && e.message ? e.message : "Falha inesperada ao recarregar créditos." } };
+      }
+      if (token !== fiscalCreditosRemotosToken || owner !== fiscalOwnerAtual ||
+          geracao !== fiscalGeracao || fiscalCreditosRemotosOwner !== owner ||
+          fiscalCreditosRemotosGeracao !== geracao) {
+        return { ok: false, error: "A sessão mudou durante a leitura dos créditos." };
+      }
+      if (!resposta || resposta.error || !resposta.data) {
+        fiscalCreditosRemotosStatus = "error";
+        fiscalCreditosRemotosErro = resposta && resposta.error && resposta.error.message
+          ? resposta.error.message : "Resposta remota de créditos incompleta.";
+        return { ok: false, error: fiscalCreditosRemotosErro };
+      }
+      try {
+        const mapeado = FiscalCreditosRemotos.mapRemote(resposta.data, owner);
+        const conciliado = FiscalCreditosRemotos.reconcileLocalCandidates(state.lotes, mapeado.lots);
+        state.lotes = conciliado.lots;
+        fiscalCreditosPendentesRemotas = conciliado.pending;
+        fiscalCreditosRemotosStatus = "ready";
+        fiscalCreditosRemotosErro = "";
+        return { ok: true };
+      } catch (e) {
+        fiscalCreditosRemotosStatus = "error";
+        fiscalCreditosRemotosErro = e && e.message ? e.message : "Dados de crédito inválidos.";
+        return { ok: false, error: fiscalCreditosRemotosErro };
+      }
+    }
     window.__inlineCarregar = function(owner, geracao){
       fiscalOwnerAtual = owner;
       fiscalGeracao = geracao;
       return fiscalCarregarDadosRemotos(owner, geracao);
     };
     window.__inlineEstado = function(){ return { state: state, status: fiscalDadosRemotosStatus,
-      erro: fiscalDadosRemotosErro, pendentes: fiscalDadosRemotosPendentes, saves: saves,
+      erro: fiscalDadosRemotosErro, statusApuracao: fiscalApuracaoRemotaStatus,
+      erroApuracao: fiscalApuracaoRemotaErro, pendenciasApuracao: fiscalApuracaoRemotaPendencias,
+      ownerApuracao: fiscalApuracaoRemotaOwner, geracaoApuracao: fiscalApuracaoRemotaGeracao,
+      pendentes: fiscalDadosRemotosPendentes, saves: saves,
       notasPendentes: fiscalNotasPendentesRemotas, creditosPendentes: fiscalCreditosPendentesRemotas,
-      statusCreditos: fiscalCreditosRemotosStatus,
-      renders: renders, owner: fiscalOwnerAtual, geracao: fiscalGeracao }; };
+      statusCreditos: fiscalCreditosRemotosStatus, erroCreditos: fiscalCreditosRemotosErro,
+      renders: renders, owner: fiscalOwnerAtual, geracao: fiscalGeracao,
+      dadosApuracao: window.FiscalApuracaoDados || null }; };
     window.__inlineSetNotas = function(notas){ state.notas = notas; };
   `;
   vm.runInContext(inline, contexto, { filename: "inline.js" });
@@ -1307,7 +1365,7 @@ test("hook: nota local sem par remoto fica como pendência e não substitui o ca
   assert.equal(e.notasPendentes[0].id, "nota-local-rascunho");
 });
 
-test("hook: falha ao carregar créditos bloqueia o conjunto sem liberar notas locais/remotas parciais", async () => {
+test("hook: falha ao carregar créditos bloqueia somente o Módulo 3B e preserva abertura/Módulo 2", async () => {
   const local = {
     id: "nota-local-1",
     modo: "acoes_a_vista",
@@ -1333,14 +1391,23 @@ test("hook: falha ao carregar créditos bloqueia o conjunto sem liberar notas lo
   await h.contexto.__inlineCarregar(OWNER, 1);
   await new Promise((r) => setTimeout(r, 0));
   const e = h.estado();
-  assert.equal(e.status, "error");
+  // Falha de créditos fica restrita ao Módulo 3B.
   assert.equal(e.statusCreditos, "error");
-  assert.match(e.erro, /credit offline/);
-  assert.equal(e.state.notas.length, 1);
-  assert.equal(e.state.notas[0].id, "nota-local-1");
+  assert.match(e.erroCreditos, /credit offline/);
+  // Abertura (Módulo 3A) e apuração (Módulo 2) seguem independentes.
+  assert.equal(e.status, "ready");
+  assert.equal(e.statusApuracao, "ready");
+  assert.ok(e.dadosApuracao && Array.isArray(e.dadosApuracao.notes));
+  assert.equal(e.erroApuracao, "");
+  // A nota remota continua sendo a fonte oficial e a local sem par fica pendente.
+  assert.equal(e.notasPendentes.length, 1);
+  assert.equal(e.notasPendentes[0].id, "nota-local-1");
+  assert.equal(e.state.notas.length, 2);
+  assert.equal(e.state.notas[0].id, ID_V1);
+  assert.equal(e.state.notas[1].id, "nota-local-1");
 });
 
-test("hook: falha de rede em notas bloqueia apuracao sem apagar notas locais nem gravar estado vazio", async () => {
+test("hook: falha de rede em notas bloqueia somente o Módulo 2 sem apagar notas locais nem gravar estado vazio", async () => {
   const local = {
     id: "nota-local-1",
     modo: "acoes_a_vista",
@@ -1358,16 +1425,21 @@ test("hook: falha de rede em notas bloqueia apuracao sem apagar notas locais nem
   await h.contexto.__inlineCarregar(OWNER, 1);
   await new Promise((r) => setTimeout(r, 0));
   const e = h.estado();
-  assert.equal(e.status, "error");
-  assert.match(e.erro, /offline/);
+  // A falha de notas/custos/IRRF fica restrita ao Módulo 2.
+  assert.equal(e.statusApuracao, "error");
+  assert.match(e.erroApuracao, /offline/);
+  assert.equal(e.dadosApuracao, null);
+  // Abertura e créditos não são afetados pela falha de M2.
+  assert.equal(e.status, "ready");
+  assert.equal(e.statusCreditos, "ready");
+  // Notas locais preservadas; nenhuma gravação de estado vazio pelo hook.
   assert.equal(e.pendentes, 0);
   assert.equal(e.state.notas.length, 1);
   assert.equal(e.state.notas[0].id, "nota-local-1");
-  // Apenas o save do carregamento de saldos; o hook nao gravou estado vazio.
   assert.equal(e.saves, 1);
 });
 
-test("hook: resposta remota invalida/owner divergente bloqueia sem perda e sem duplicar em concorrencia", async () => {
+test("hook: resposta remota invalida/owner divergente bloqueia somente o Módulo 2 sem perda e sem duplicar em concorrencia", async () => {
   const local = {
     id: "nota-local-1",
     modo: "day_trade_futuros",
@@ -1388,7 +1460,9 @@ test("hook: resposta remota invalida/owner divergente bloqueia sem perda e sem d
   await h.contexto.__inlineCarregar(OWNER, 1);
   await new Promise((r) => setTimeout(r, 0));
   const e = h.estado();
-  assert.equal(e.status, "error");
+  assert.equal(e.statusApuracao, "error");
+  assert.equal(e.dadosApuracao, null);
+  assert.equal(e.status, "ready");
   assert.equal(e.state.notas.length, 1);
   assert.equal(e.state.notas[0].id, "nota-local-1");
 
@@ -1407,6 +1481,7 @@ test("hook: resposta remota invalida/owner divergente bloqueia sem perda e sem d
   await new Promise((r) => setTimeout(r, 0));
   const e2 = h2.estado();
   assert.equal(e2.status, "ready");
+  assert.equal(e2.statusApuracao, "ready");
   assert.equal(e2.pendentes, 0);
   assert.equal(e2.state.notas.length, 2);
   assert.equal(new Set(e2.state.notas.map((n) => n.id)).size, 2);

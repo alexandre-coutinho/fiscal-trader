@@ -1287,6 +1287,16 @@ let fiscalGeracao = 0;
 let fiscalNotasPendentesRemotas = [];
 let fiscalCreditosPendentesRemotas = [];
 let fiscalCreditosRemotosStatus = "sem_sessao";
+let fiscalCreditosRemotosErro = "";
+let fiscalCreditosRemotosOwner = null;
+let fiscalCreditosRemotosGeracao = 0;
+let fiscalCreditosRemotosToken = 0;
+let fiscalCreditosRemotosPendentesOperacoes = 0;
+let fiscalApuracaoRemotaStatus = "sem_sessao";
+let fiscalApuracaoRemotaErro = "";
+let fiscalApuracaoRemotaOwner = null;
+let fiscalApuracaoRemotaGeracao = 0;
+let fiscalApuracaoRemotaPendencias = [];
 let catalogoFiscal = null;
 let catalogoBrokerId = null;
 let catalogoAccountId = null;
@@ -2179,9 +2189,9 @@ function renderNotas(){
   }
   const notas = [...state.notas].sort((a,b) => a.data_pregao.localeCompare(b.data_pregao));
   const remotoAtivo = fiscalDadosRemotosModoAtivo();
-  const remotoValidado = remotoAtivo &&
-    fiscalDadosRemotosStatus === "ready" &&
-    fiscalCreditosRemotosStatus === "ready";
+  // O Módulo 2 (notas) depende apenas do próprio estado remoto, nunca do
+  // carregamento de saldos/créditos do Módulo 3.
+  const remotoValidado = remotoAtivo && fiscalApuracaoRemotaContextoValido();
   const pendentesIds = new Set(fiscalNotasPendentesRemotas.map(function (n) { return n.id; }));
   tb.innerHTML = notas.map(function (n) {
     const pendente = remotoValidado && pendentesIds.has(n.id);
@@ -2894,7 +2904,7 @@ function vencimentoDarf(mes){
 }
 
 function calcularApuracao(mes){
-  if (!fiscalDadosRemotosExigirPronto()) {
+  if (!fiscalApuracaoRemotaExigirPronto()) {
     return {
       bloqueadoRemoto: true,
       resultadoProvisorio: true,
@@ -3200,8 +3210,16 @@ function saldoAberturaFiscal(modalidade, mes) {
   }, 0);
 }
 
-function calcularApuracaoMotor(mes) {
-  if (!fiscalDadosRemotosExigirPronto()) {
+function calcularApuracaoMotor(mes, opcoes) {
+  // O Módulo 2 depende apenas do próprio estado de notas/custos/IRRF.
+  // O modo parcial é usado apenas por indicadores com dados completos e
+  // nunca libera DARF, resultado Swing ou confirmação de custos.
+  const permitirParcial = !!(opcoes && opcoes.permitirParcial);
+  if (permitirParcial) {
+    if (!fiscalApuracaoRemotaDadosDisponiveis()) {
+      throw new Error(fiscalApuracaoRemotaMensagem() || "Dados fiscais remotos indisponíveis.");
+    }
+  } else if (!fiscalApuracaoRemotaExigirPronto()) {
     throw new Error(fiscalApuracaoRemotaMensagem() || "Dados fiscais remotos indisponíveis.");
   }
   if (!window.FiscalApuracaoMensal ||
@@ -3233,6 +3251,14 @@ function calcularApuracaoMotor(mes) {
       saldoBaseLote(lote) > 0;
   })) {
     saldosHistoricosPendentes.push("IRRF histórico ainda não distribuído por competência");
+  }
+  if (fiscalDadosRemotosModoAtivo()) {
+    if (!fiscalDadosRemotosContextoValido()) {
+      saldosHistoricosPendentes.push("saldos de abertura remotos indisponíveis");
+    }
+    if (!(fiscalCreditosRemotosStatus === "ready" && fiscalCreditosRemotosContextoValido())) {
+      saldosHistoricosPendentes.push("créditos remotos de Day Trade indisponíveis");
+    }
   }
   const openingCommonLossCents = saldoAberturaFiscal("comum", mes);
   const openingDayTradeLossCents = saldoAberturaFiscal("day_trade", mes);
@@ -3273,6 +3299,206 @@ function competenciaAtualSaoPaulo() {
   return { month: ano + "-" + String(hoje.getMonth() + 1).padStart(2, "0"), year: ano };
 }
 
+function fiscalPendenciasApuracao() {
+  return Array.isArray(fiscalApuracaoRemotaPendencias) ? fiscalApuracaoRemotaPendencias : [];
+}
+
+function fiscalPendenciaAfetaCustosNota(pendencia, modalidades) {
+  if (!pendencia || pendencia.scope !== "custos") return false;
+  const mod = pendencia.modalidade || "geral";
+  if (mod !== "geral" && modalidades.indexOf(mod) === -1) return false;
+  const noteId = pendencia.detail && pendencia.detail.note;
+  const dados = window.FiscalApuracaoDados;
+  if (noteId && dados && Array.isArray(dados.notes)) {
+    const nota = dados.notes.find(function (n) { return n && n.id === noteId; });
+    // O resultado de Futuros usa o total líquido da nota; o rateio de custos
+    // não altera esse resultado. Nas demais notas, os custos compõem o preço.
+    if (nota && (nota.modo === "day_trade_futuros" || nota.mode === "day_trade_futuros")) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function fiscalPendenciasQueBloqueiamDayTradeResultado() {
+  return fiscalPendenciasApuracao().filter(function (p) {
+    const scope = p && p.scope ? p.scope : "geral";
+    const mod = p && p.modalidade ? p.modalidade : "geral";
+    if (mod !== "geral" && mod !== "day_trade") return false;
+    if (scope === "irrf") return false;
+    if (scope === "custos") return fiscalPendenciaAfetaCustosNota(p, ["day_trade"]);
+    return true;
+  });
+}
+
+function fiscalPendenciasQueBloqueiamSwingVendas() {
+  return fiscalPendenciasApuracao().filter(function (p) {
+    const scope = p && p.scope ? p.scope : "geral";
+    const mod = p && p.modalidade ? p.modalidade : "geral";
+    if (mod !== "geral" && mod !== "comum") return false;
+    return scope === "nota" || scope === "operacao" || scope === "classificacao";
+  });
+}
+
+function fiscalPendenciasQueBloqueiamSwingResultado() {
+  return fiscalPendenciasApuracao().filter(function (p) {
+    const scope = p && p.scope ? p.scope : "geral";
+    const mod = p && p.modalidade ? p.modalidade : "geral";
+    if (mod !== "geral" && mod !== "comum") return false;
+    if (scope === "irrf") return false;
+    return true;
+  });
+}
+
+function fiscalTextoPendencias(lista, fallback) {
+  const mensagens = (lista || []).map(function (p) {
+    return p && p.message ? p.message : "";
+  }).filter(function (m, i, arr) { return m && arr.indexOf(m) === i; }).slice(0, 2);
+  return mensagens.length ? mensagens.join(" ") : (fallback || "Há pendências fiscais.");
+}
+
+function saldoPrejuizoHomologadoDisponivel(mes) {
+  // Depende apenas de saldos de abertura e créditos homologados (Módulo 3),
+  // sem recalcular nem estimar resultados do Módulo 2.
+  const referencia = mes || mesAtual();
+  let total = 0;
+  if (state.abertura) {
+    if (state.abertura.status === "homologado" &&
+        referencia >= (state.abertura.inicio_utilizacao || "2026-01")) {
+      total += Number(state.abertura.valor) || 0;
+    }
+  } else {
+    (state.lotes || []).forEach(function (lote) {
+      if (lote && lote.status === "homologado" &&
+          (lote.kind || "prejuizo") === "prejuizo" &&
+          (lote.modality || "day_trade") === "day_trade") {
+        total += Math.max(0, Number(saldoBaseLote(lote)) || 0);
+      }
+    });
+  }
+  if (state.abertura_comum) {
+    if (state.abertura_comum.status === "homologado" &&
+        referencia >= (state.abertura_comum.inicio_utilizacao || "2026-01")) {
+      total += Number(state.abertura_comum.valor) || 0;
+    }
+  } else {
+    (state.lotes || []).forEach(function (lote) {
+      if (lote && lote.status === "homologado" &&
+          (lote.kind || "prejuizo") === "prejuizo" &&
+          lote.modality === "common") {
+        total += Math.max(0, Number(saldoBaseLote(lote)) || 0);
+      }
+    });
+  }
+  return total;
+}
+
+function calcularIndicadoresSwing(mes) {
+  if (!window.FiscalApuracaoMensal ||
+      typeof window.FiscalApuracaoMensal.calcular !== "function" ||
+      !window.FiscalApuracaoDados) {
+    throw new Error("Motor ou dados completos da apuração mensal indisponíveis.");
+  }
+  const dados = window.FiscalApuracaoDados;
+  // Para Swing, apenas operações comuns são necessárias; Day Trade e Futuros
+  // não podem derrubar os cards Swing por pendências de outro escopo.
+  const tradesComuns = (dados.trades || []).filter(function (t) {
+    const mod = t && (t.taxModality || t.tax_modality || t.modality);
+    return mod !== "day_trade";
+  });
+  const resultado = window.FiscalApuracaoMensal.calcular({
+    month: mes,
+    startMonth: mes >= "2026-01" ? "2026-01" : mes,
+    notes: [],
+    trades: tradesComuns,
+    irrfRecords: [],
+    openingPositions: [],
+    openingCommonLossCents: 0,
+    openingDayTradeLossCents: 0,
+    openingCommonIrrfCents: 0,
+    openingDayTradeIrrfCents: 0,
+    openingDarfCarryCents: 0
+  });
+  return resultado.swing;
+}
+
+function calcularResultadoDayTradeAnual(mes) {
+  if (!window.FiscalApuracaoMensal ||
+      typeof window.FiscalApuracaoMensal.calcular !== "function" ||
+      !window.FiscalApuracaoDados) {
+    throw new Error("Motor ou dados completos da apuração mensal indisponíveis.");
+  }
+  const dados = window.FiscalApuracaoDados;
+  const notasDt = (dados.notes || []).filter(function (n) {
+    return n && n.modo === "day_trade_futuros";
+  });
+  const tradesDt = (dados.trades || []).filter(function (t) {
+    const mod = t && (t.taxModality === "common" ? "comum" : (t.taxModality || t.tax_modality || t.modality));
+    return mod === "day_trade";
+  });
+  // O card representa o resultado antes de IRRF/DARF: retenções e pendências
+  // de IRRF não alteram nem bloqueiam este indicador.
+  const resultado = window.FiscalApuracaoMensal.calcular({
+    month: mes,
+    startMonth: mes >= "2026-01" ? "2026-01" : mes,
+    notes: notasDt,
+    trades: tradesDt,
+    irrfRecords: [],
+    openingPositions: [],
+    openingCommonLossCents: 0,
+    openingDayTradeLossCents: 0,
+    openingCommonIrrfCents: 0,
+    openingDayTradeIrrfCents: 0,
+    openingDarfCarryCents: 0
+  });
+  return (resultado.monthly || []).reduce(function (sum, item) {
+    return sum + item.dayTradeResultCents;
+  }, 0);
+}
+
+/* Vendas Swing classificadas no período: mesma regra de seleção do motor
+ * (ações à vista, modalidade comum, estratégia operacional swing_trade e lado
+ * venda), sem depender de estoque, custo médio ou custos revisados. */
+function calcularVendasSwingClassificadas(mes) {
+  const dados = window.FiscalApuracaoDados;
+  if (!dados || !Array.isArray(dados.trades)) {
+    throw new Error("Operações da apuração mensal indisponíveis.");
+  }
+  let vendas = 0;
+  let pendentes = 0;
+  dados.trades.forEach(function (t) {
+    if (!t) return;
+    const mod = t.taxModality === "common" ? "comum" : (t.taxModality || t.tax_modality || t.modality);
+    if (mod !== "comum") return;
+    // Operações fora do escopo de ações à vista não integram os cards Swing.
+    if (t.mode !== "acoes_a_vista" || t.market !== "a_vista" || t.assetCategory !== "acao") return;
+    const data = String(t.tradeDate || t.data_pregao || "");
+    if (!/^\d{4}-\d{2}/.test(data)) {
+      throw new Error("Operação comum sem data válida.");
+    }
+    const mesOp = data.slice(0, 7);
+    if (mesOp > mes) return;
+    const side = t.side === "compra" || t.side === "venda" ? t.side
+      : (t.side === "C" ? "compra" : (t.side === "V" ? "venda" : null));
+    if (!side) throw new Error("Operação comum sem lado de compra/venda.");
+    const rawStrategy = t.operationalStrategy !== undefined ? t.operationalStrategy
+      : t.operational_strategy;
+    const strategy = rawStrategy === undefined || rawStrategy === null || rawStrategy === ""
+      ? "nao_informada" : rawStrategy;
+    if (strategy !== "swing_trade" && strategy !== "outra") {
+      pendentes += 1;
+      return;
+    }
+    if (strategy === "swing_trade" && side === "venda" && mesOp === mes) {
+      if (!Number.isSafeInteger(t.grossValueCents) || t.grossValueCents < 0) {
+        throw new Error("Venda classificada com valor inválido.");
+      }
+      vendas += t.grossValueCents;
+    }
+  });
+  return { vendasCents: vendas, pendentes: pendentes };
+}
+
 function atualizarCardsSwing() {
   const elVendas = document.getElementById("painelSwingVendas");
   const elVendasInfo = document.getElementById("painelSwingVendasInfo");
@@ -3284,8 +3510,9 @@ function atualizarCardsSwing() {
     if (elVendasInfo) elVendasInfo.textContent = motivo;
     if (elResultadoInfo) elResultadoInfo.textContent = motivo;
   }
-  if (!fiscalApuracaoRemotaExigirPronto()) {
-    bloquear("Dados fiscais remotos indisponíveis ou pendentes de conciliação.");
+  if (!fiscalApuracaoRemotaDadosDisponiveis()) {
+    bloquear(fiscalApuracaoRemotaMensagem() ||
+      "Dados fiscais remotos indisponíveis ou pendentes de conciliação.");
     return;
   }
   let atual;
@@ -3295,36 +3522,87 @@ function atualizarCardsSwing() {
     bloquear("Não foi possível determinar a data vigente no fuso de São Paulo.");
     return;
   }
-  try {
-    const ap = calcularApuracaoMotor(atual.month);
-    const swing = ap.engine && ap.engine.swing;
-    if (!swing) {
-      bloquear("Resultado Swing Trade indisponível no contrato da apuração.");
-      return;
-    }
-    if (swing.status !== "calculada") {
-      const pendentes = Number(swing.pendingCount) || 0;
-      bloquear("Classificação operacional pendente em " + pendentes +
-        " operação(ões) comum(ns); Swing Trade não é presumido.");
-      return;
-    }
-    const vendas = swing.targetMonthSalesSharesCents || 0;
-    const resultado = swing.targetYearResultCents || 0;
-    if (elVendas) elVendas.textContent = "R$ " + fmt(vendas);
+
+  // 1) Vendas Swing Trade: condição própria (vendas classificadas no
+  // período). Não depende de custos revisados, preço médio ou estoque.
+  const bloqueiosVendas = fiscalPendenciasQueBloqueiamSwingVendas();
+  if (bloqueiosVendas.length) {
+    if (elVendas) elVendas.textContent = "n/c";
     if (elVendasInfo) {
-      elVendasInfo.textContent = "Mês vigente " + atual.month.slice(5, 7) + "/" + atual.year +
-        " · ações à vista Swing Trade · valor bruto das vendas";
+      elVendasInfo.textContent = "Vendas Swing Trade indisponíveis: " +
+        fiscalTextoPendencias(bloqueiosVendas, "dados de vendas incompletos.");
     }
-    if (elResultado) {
-      elResultado.textContent = (resultado < 0 ? "-R$ " : "R$ ") + fmt(Math.abs(resultado));
+  } else {
+    try {
+      const vendasInfo = calcularVendasSwingClassificadas(atual.month);
+      if (vendasInfo.pendentes > 0) {
+        if (elVendas) elVendas.textContent = "n/c";
+        if (elVendasInfo) {
+          elVendasInfo.textContent = "Classificação operacional pendente em " +
+            vendasInfo.pendentes + " operação(ões) comum(ns); vendas Swing Trade não são presumidas.";
+        }
+      } else {
+        if (elVendas) elVendas.textContent = "R$ " + fmt(vendasInfo.vendasCents);
+        if (elVendasInfo) {
+          elVendasInfo.textContent = "Mês vigente " + atual.month.slice(5, 7) + "/" + atual.year +
+            " · ações à vista Swing Trade · valor bruto das vendas";
+        }
+      }
+    } catch (error) {
+      if (elVendas) elVendas.textContent = "n/c";
+      if (elVendasInfo) {
+        elVendasInfo.textContent = "Vendas Swing Trade indisponíveis: " +
+          (error && error.message ? error.message : "dados de vendas inconsistentes.");
+      }
     }
+  }
+
+  // 2) Resultado Swing Trade: exige histórico, preço médio, custos e
+  // estoque comprovados; custo pendente de outra modalidade não bloqueia.
+  const bloqueiosResultado = fiscalPendenciasQueBloqueiamSwingResultado();
+  if (bloqueiosResultado.length) {
+    if (elResultado) elResultado.textContent = "n/c";
     if (elResultadoInfo) {
-      elResultadoInfo.textContent = "Ano corrente " + atual.year +
-        " · ações à vista Swing Trade · custo médio ponderado · sem IRRF/DARF";
+      elResultadoInfo.textContent = "Resultado Swing Trade indisponível: " +
+        fiscalTextoPendencias(bloqueiosResultado,
+          "histórico, preço médio, custos ou estoque pendentes.");
     }
+    return;
+  }
+  let swing;
+  try {
+    swing = calcularIndicadoresSwing(atual.month);
   } catch (error) {
-    bloquear("Apuração Swing Trade bloqueada: " + (error && error.message
-      ? error.message : "dados fiscais incompletos ou inconsistentes."));
+    if (elResultado) elResultado.textContent = "n/c";
+    if (elResultadoInfo) {
+      elResultadoInfo.textContent = "Resultado Swing Trade indisponível: " +
+        (error && error.message ? error.message : "histórico, preço médio, custos ou estoque pendentes.");
+    }
+    return;
+  }
+  if (!swing) {
+    if (elResultado) elResultado.textContent = "n/c";
+    if (elResultadoInfo) {
+      elResultadoInfo.textContent = "Resultado Swing Trade indisponível no contrato da apuração.";
+    }
+    return;
+  }
+  if (swing.status !== "calculada") {
+    const pendentes = Number(swing.pendingCount) || 0;
+    if (elResultado) elResultado.textContent = "n/c";
+    if (elResultadoInfo) {
+      elResultadoInfo.textContent = "Classificação operacional pendente em " + pendentes +
+        " operação(ões) comum(ns); Swing Trade não é presumido.";
+    }
+    return;
+  }
+  const resultado = swing.targetYearResultCents || 0;
+  if (elResultado) {
+    elResultado.textContent = (resultado < 0 ? "-R$ " : "R$ ") + fmt(Math.abs(resultado));
+  }
+  if (elResultadoInfo) {
+    elResultadoInfo.textContent = "Ano corrente " + atual.year +
+      " · ações à vista Swing Trade · custo médio ponderado · sem IRRF/DARF";
   }
 }
 
@@ -3339,78 +3617,140 @@ function atualizarPainelApuracao() {
   const elPrejuizo = document.getElementById("painelPrejuizoAnterior");
   const elPrejuizoInfo = document.getElementById("painelPrejuizoAnteriorInfo");
   const elAviso = document.getElementById("painelApuracaoAviso");
+  const remotoAtivo = fiscalDadosRemotosModoAtivo();
+  const dadosDisponiveis = fiscalApuracaoRemotaDadosDisponiveis();
   atualizarCardsSwing();
-  if (!fiscalApuracaoRemotaExigirPronto()) {
-    const motivo = fiscalApuracaoRemotaMensagem();
-    if (elDarf) elDarf.textContent = "n/c";
-    if (elSaldo) elSaldo.textContent = "n/c";
-    if (elPrejuizo) elPrejuizo.textContent = "n/c";
-    if (elInfo) elInfo.textContent = motivo;
-    if (elPrejuizoInfo) elPrejuizoInfo.textContent = "Dados fiscais remotos indisponíveis.";
-    if (elAviso) {
-      elAviso.hidden = false;
-      elAviso.textContent = "Apuração bloqueada: " + motivo;
+
+  // Condições próprias por indicador; nenhum assume zero quando indisponível.
+  const darfPronto = fiscalApuracaoRemotaExigirPronto();
+  const bloqueiosDayTrade = fiscalPendenciasQueBloqueiamDayTradeResultado();
+  const dayTradePronto = dadosDisponiveis && bloqueiosDayTrade.length === 0;
+  const creditosProntos = !remotoAtivo ||
+    (fiscalCreditosRemotosStatus === "ready" &&
+     fiscalCreditosRemotosContextoValido() &&
+     fiscalCreditosRemotosPendentesOperacoes === 0);
+  const aberturaPronta = !remotoAtivo || fiscalDadosRemotosContextoValido();
+
+  let apCompleta = null;
+  let erroApuracao = null;
+  if (darfPronto && mes) {
+    try {
+      apCompleta = calcularApuracaoMotor(mes);
+    } catch (error) {
+      erroApuracao = error;
     }
-    return;
   }
+
+  // 1) DARF 6015: exige apuração fiscal e custos revisados.
   if (!mes) {
     if (elDarf) elDarf.textContent = "R$ 0,00";
     if (elInfo) elInfo.textContent = "Selecione a competência.";
-    if (elSaldo) elSaldo.textContent = "R$ 0,00";
-    if (elPrejuizo) elPrejuizo.textContent = "R$ 0,00";
-    if (elPrejuizoInfo) elPrejuizoInfo.textContent = "Selecione a competência.";
-    if (elAviso) { elAviso.hidden = true; elAviso.textContent = ""; }
-    return;
-  }
-  try {
-    const ap = calcularApuracaoMotor(mes);
-    const current = ap.engine.common;
-    const yearResult = ap.engine.monthly.reduce(function (sum, item) {
-      return sum + item.dayTradeResultCents;
-    }, 0);
-    if (elDarf) elDarf.textContent = "R$ " + fmt(ap.engine.totalDarfCents);
+  } else if (!darfPronto) {
+    if (elDarf) elDarf.textContent = "n/c";
     if (elInfo) {
-      elInfo.textContent = "Vencimento: " + ap.venc + " · código 6015 · " +
-        (ap.engine.totalDarfCents === 0
-          ? (ap.engine.darfCarryCents > 0
-            ? "valor acumulado para a próxima competência: R$ " + fmt(ap.engine.darfCarryCents)
+      elInfo.textContent = fiscalApuracaoRemotaMensagem() ||
+        "Apuração fiscal incompleta ou pendente de revisão de custos.";
+    }
+  } else if (apCompleta) {
+    const engine = apCompleta.engine;
+    if (elDarf) elDarf.textContent = "R$ " + fmt(engine.totalDarfCents);
+    if (elInfo) {
+      elInfo.textContent = "Vencimento: " + apCompleta.venc + " · código 6015 · " +
+        (engine.totalDarfCents === 0
+          ? (engine.darfCarryCents > 0
+            ? "valor acumulado para a próxima competência: R$ " + fmt(engine.darfCarryCents)
             : "nenhum DARF a pagar nesta competência")
           : "valor mínimo de R$ 10,00 respeitado") +
         " · feriados nacionais ainda precisam ser considerados no vencimento";
     }
-    if (elSaldo) elSaldo.textContent = "R$ " + fmt(yearResult);
-    if (elPrejuizo) elPrejuizo.textContent =
-      "R$ " + fmt(current.commonLossEndCents + current.dayTradeLossEndCents);
+  } else {
+    if (elDarf) elDarf.textContent = "n/c";
+    if (elInfo) elInfo.textContent = "Apuração não concluída.";
+  }
+
+  // 2) Resultado Day Trade/Futuros: depende de dados/operações de Day Trade.
+  if (!mes) {
+    if (elSaldo) elSaldo.textContent = "R$ 0,00";
+  } else if (!dadosDisponiveis || bloqueiosDayTrade.length) {
+    if (elSaldo) elSaldo.textContent = "n/c";
+  } else {
+    try {
+      const yearResult = apCompleta
+        ? apCompleta.engine.monthly.reduce(function (sum, item) {
+            return sum + item.dayTradeResultCents;
+          }, 0)
+        : calcularResultadoDayTradeAnual(mes);
+      if (elSaldo) elSaldo.textContent = "R$ " + fmt(yearResult);
+    } catch (_) {
+      if (elSaldo) elSaldo.textContent = "n/c";
+    }
+  }
+
+  // 3) Saldo de prejuízo acumulado: créditos e saldos homologados (Módulo 3).
+  if (!mes) {
+    if (elPrejuizo) elPrejuizo.textContent = "R$ 0,00";
+    if (elPrejuizoInfo) elPrejuizoInfo.textContent = "Selecione a competência.";
+  } else if (!creditosProntos) {
+    if (elPrejuizo) elPrejuizo.textContent = "n/c";
+    if (elPrejuizoInfo) {
+      elPrejuizoInfo.textContent = fiscalCreditosRemotosMensagem() ||
+        "Créditos remotos indisponíveis.";
+    }
+  } else if (!aberturaPronta) {
+    if (elPrejuizo) elPrejuizo.textContent = "n/c";
+    if (elPrejuizoInfo) {
+      elPrejuizoInfo.textContent = fiscalDadosRemotosStatus === "loading"
+        ? "Carregando saldos de abertura do Supabase..."
+        : (fiscalDadosRemotosErro || "Saldos de abertura remotos indisponíveis.");
+    }
+  } else if (darfPronto && apCompleta) {
+    const current = apCompleta.engine.common;
+    if (elPrejuizo) {
+      elPrejuizo.textContent = "R$ " + fmt(current.commonLossEndCents + current.dayTradeLossEndCents);
+    }
     if (elPrejuizoInfo) {
       elPrejuizoInfo.textContent =
         "Saldo remanescente de prejuízos comuns e Day Trade, mantidos em livros separados.";
     }
-    if (elAviso) {
-      if (ap.resultadoProvisorio) {
-        const motivos = [];
-        if (ap.mesesAnterioresPendentes.length) {
-          motivos.push("competências anteriores pendentes: " + ap.mesesAnterioresPendentes.join(", "));
-        }
-        if (ap.saldosHistoricosPendentes.length) {
-          motivos.push("conciliações pendentes: " + ap.saldosHistoricosPendentes.join(" e "));
-        }
-        elAviso.hidden = false;
-        elAviso.textContent = "Resultado provisório. " + motivos.join(" · ");
-      } else {
-        elAviso.hidden = true;
-        elAviso.textContent = "";
+  } else {
+    try {
+      const homologado = saldoPrejuizoHomologadoDisponivel(mes);
+      if (elPrejuizo) elPrejuizo.textContent = "R$ " + fmt(homologado);
+      if (elPrejuizoInfo) {
+        elPrejuizoInfo.textContent =
+          "Saldos de abertura e créditos homologados disponíveis; o resultado do mês não foi incorporado enquanto a apuração fiscal estiver pendente.";
       }
+    } catch (_) {
+      if (elPrejuizo) elPrejuizo.textContent = "n/c";
+      if (elPrejuizoInfo) elPrejuizoInfo.textContent = "Não foi possível confirmar os saldos homologados.";
     }
-  } catch (error) {
-    if (elDarf) elDarf.textContent = "n/c";
-    if (elSaldo) elSaldo.textContent = "n/c";
-    if (elPrejuizo) elPrejuizo.textContent = "n/c";
-    if (elInfo) elInfo.textContent = "Apuração não concluída.";
-    if (elPrejuizoInfo) elPrejuizoInfo.textContent = "Nenhum saldo foi presumido.";
-    if (elAviso) {
+  }
+
+  // Aviso consolidado: bloqueio do Módulo 2 ou resultado provisório.
+  let aviso = "";
+  if (!darfPronto) {
+    const motivo = fiscalApuracaoRemotaMensagem() ||
+      (erroApuracao && erroApuracao.message) ||
+      "Dados fiscais remotos indisponíveis.";
+    aviso = (fiscalApuracaoRemotaStatus === "partial"
+      ? "Apuração parcial. " : "Apuração bloqueada: ") + motivo;
+  } else if (apCompleta && apCompleta.resultadoProvisorio) {
+    const motivos = [];
+    if (apCompleta.mesesAnterioresPendentes.length) {
+      motivos.push("competências anteriores pendentes: " + apCompleta.mesesAnterioresPendentes.join(", "));
+    }
+    if (apCompleta.saldosHistoricosPendentes.length) {
+      motivos.push("conciliações pendentes: " + apCompleta.saldosHistoricosPendentes.join(" e "));
+    }
+    aviso = "Resultado provisório. " + motivos.join(" · ");
+  }
+  if (elAviso) {
+    if (aviso) {
       elAviso.hidden = false;
-      elAviso.textContent = "DARF bloqueada: " + (error && error.message
-        ? error.message : "dados fiscais incompletos ou inconsistentes.");
+      elAviso.textContent = aviso;
+    } else {
+      elAviso.hidden = true;
+      elAviso.textContent = "";
     }
   }
 }
@@ -3573,10 +3913,15 @@ function renderLotes(){
 function renderLotesRemotos() {
   const tb = document.querySelector("#tLotes tbody");
   const status = document.getElementById("loteStatus");
-  if (fiscalCreditosRemotosStatus !== "ready") {
+  // Depende exclusivamente do estado específico dos créditos remotos.
+  const creditosProntos = fiscalCreditosRemotosContextoValido() &&
+    fiscalCreditosRemotosStatus === "ready";
+  if (!creditosProntos) {
     const mensagem = fiscalCreditosRemotosStatus === "error"
-      ? "Créditos do Supabase indisponíveis. A apuração está bloqueada."
-      : "Carregando créditos do Supabase...";
+      ? fiscalCreditosRemotosMensagem()
+      : (fiscalCreditosRemotosStatus === "loading"
+        ? "Carregando créditos (lotes e movimentos) do Supabase..."
+        : (fiscalCreditosRemotosMensagem() || "Aguardando leitura dos créditos no Supabase..."));
     tb.innerHTML = '<tr><td colspan="7" class="muted">' + esc(mensagem) + '</td></tr>';
     if (status) status.textContent = mensagem;
     renderAudit();
@@ -3664,47 +4009,112 @@ function renderLotesRemotos() {
   renderAudit();
 }
 
-async function fiscalCreditosCarregarRemoto(owner, geracao) {
-  if (!fiscalDadosRemotosContextoValido() || owner !== fiscalOwnerAtual ||
-      geracao !== fiscalGeracao || !window.FiscalAuthCredito ||
-      typeof window.FiscalAuthCredito.carregar !== "function") {
+let fiscalCreditosRemotosPromessa = null;
+
+async function fiscalCreditosCarregarInicialRemoto(owner, geracao) {
+  if (!fiscalDadosRemotosModoAtivo()) return { ok: true };
+  if (typeof owner !== "string" || !Number.isSafeInteger(geracao) ||
+      owner !== fiscalOwnerAtual || geracao !== fiscalGeracao) {
     return { ok: false, error: "Contexto remoto de créditos inválido." };
   }
+  if (fiscalCreditosRemotosOwner === owner &&
+      fiscalCreditosRemotosGeracao === geracao &&
+      fiscalCreditosRemotosStatus === "loading" &&
+      fiscalCreditosRemotosPromessa) {
+    return fiscalCreditosRemotosPromessa;
+  }
+  fiscalCreditosRemotosOwner = owner;
+  fiscalCreditosRemotosGeracao = geracao;
+  fiscalCreditosRemotosStatus = "loading";
+  fiscalCreditosRemotosErro = "";
+  renderLotes();
+  atualizarPainelApuracao();
+  const promessa = fiscalCreditosCarregarRemoto(owner, geracao).finally(function () {
+    if (fiscalCreditosRemotosPromessa === promessa) fiscalCreditosRemotosPromessa = null;
+  });
+  fiscalCreditosRemotosPromessa = promessa;
+  return promessa;
+}
+
+async function fiscalCreditosCarregarRemoto(owner, geracao) {
+  if (!fiscalDadosRemotosModoAtivo()) return { ok: true };
+  if (owner !== fiscalOwnerAtual || geracao !== fiscalGeracao ||
+      fiscalCreditosRemotosOwner !== owner ||
+      fiscalCreditosRemotosGeracao !== geracao) {
+    return { ok: false, error: "Contexto remoto de créditos inválido." };
+  }
+  const token = ++fiscalCreditosRemotosToken;
+  fiscalCreditosRemotosStatus = "loading";
+  fiscalCreditosRemotosErro = "";
   let resposta;
   try {
+    if (!window.FiscalAuthCredito ||
+        typeof window.FiscalAuthCredito.carregar !== "function" ||
+        !window.FiscalCreditosRemotos ||
+        typeof window.FiscalCreditosRemotos.mapRemote !== "function" ||
+        typeof window.FiscalCreditosRemotos.reconcileLocalCandidates !== "function") {
+      throw new Error("Ponte ou mapeador de créditos remotos indisponível.");
+    }
     resposta = await window.FiscalAuthCredito.carregar({ expectedUserId: owner });
-  } catch (_) {
-    resposta = { data: null, error: { message: "Falha inesperada ao recarregar créditos." } };
+  } catch (erro) {
+    resposta = {
+      data: null,
+      error: { message: erro && erro.message
+        ? erro.message : "Falha inesperada ao recarregar créditos." }
+    };
   }
-  if (owner !== fiscalOwnerAtual || geracao !== fiscalGeracao) {
+  if (token !== fiscalCreditosRemotosToken ||
+      owner !== fiscalOwnerAtual || geracao !== fiscalGeracao ||
+      fiscalCreditosRemotosOwner !== owner ||
+      fiscalCreditosRemotosGeracao !== geracao) {
     return { ok: false, error: "A sessão mudou durante a leitura dos créditos." };
   }
   if (!resposta || resposta.error || !resposta.data) {
     fiscalCreditosRemotosStatus = "error";
-    return { ok: false, error: resposta && resposta.error && resposta.error.message
-      ? resposta.error.message : "Resposta remota de créditos incompleta." };
+    fiscalCreditosRemotosErro = resposta && resposta.error && resposta.error.message
+      ? resposta.error.message : "Resposta remota de créditos incompleta.";
+    renderLotes();
+    atualizarPainelApuracao();
+    return { ok: false, error: fiscalCreditosRemotosErro };
   }
   try {
+    if (!state || !Array.isArray(state.lotes)) {
+      throw new Error("Estado de lotes inválido; os créditos remotos não foram aplicados.");
+    }
     const mapeado = window.FiscalCreditosRemotos.mapRemote(resposta.data, owner);
+    if (!mapeado || !Array.isArray(mapeado.lots)) {
+      throw new Error("Mapeamento remoto de créditos inválido.");
+    }
     const conciliado = window.FiscalCreditosRemotos.reconcileLocalCandidates(state.lotes, mapeado.lots);
+    if (!conciliado || !Array.isArray(conciliado.lots) ||
+        !Array.isArray(conciliado.pending)) {
+      throw new Error("Reconciliação de créditos remotos inválida.");
+    }
     state.lotes = conciliado.lots;
     fiscalCreditosPendentesRemotas = conciliado.pending;
     fiscalCreditosRemotosStatus = "ready";
+    fiscalCreditosRemotosErro = "";
+    renderLotes();
+    atualizarPainelApuracao();
     return { ok: true };
   } catch (erro) {
     fiscalCreditosRemotosStatus = "error";
-    return { ok: false, error: erro && erro.message ? erro.message : "Dados de crédito inválidos." };
+    fiscalCreditosRemotosErro = erro && erro.message
+      ? erro.message : "Dados de crédito inválidos.";
+    renderLotes();
+    atualizarPainelApuracao();
+    return { ok: false, error: fiscalCreditosRemotosErro };
   }
 }
 
 async function fiscalCreditosAtualizarLoteRemoto(lote, patch) {
   if (!lote || !lote.id || !lote.remote_updated_at ||
-      !fiscalDadosRemotosContextoValido()) {
+      !fiscalCreditosRemotosContextoValido()) {
     return { ok: false, error: "Lote ou sessão remota inválidos." };
   }
   const owner = fiscalOwnerAtual;
   const geracao = fiscalGeracao;
-  fiscalDadosRemotosPendentes += 1;
+  fiscalCreditosRemotosPendentesOperacoes += 1;
   try {
     let resposta;
     try {
@@ -3723,18 +4133,18 @@ async function fiscalCreditosAtualizarLoteRemoto(lote, patch) {
       const erro = resposta && resposta.error && resposta.error.message
         ? resposta.error.message : "O Supabase não confirmou a atualização.";
       const reconciliado = await fiscalCreditosCarregarRemoto(owner, geracao);
-      if (!reconciliado.ok) fiscalDadosRemotosErro = reconciliado.error;
+      if (!reconciliado.ok) fiscalCreditosRemotosErro = reconciliado.error;
       return { ok: false, error: erro };
     }
     const recarregado = await fiscalCreditosCarregarRemoto(owner, geracao);
     if (!recarregado.ok) {
-      fiscalDadosRemotosErro = recarregado.error;
+      fiscalCreditosRemotosErro = recarregado.error;
       return { ok: false, error: "Alteração enviada, mas a leitura de confirmação falhou: " + recarregado.error };
     }
     return { ok: true };
   } finally {
     if (owner === fiscalOwnerAtual && geracao === fiscalGeracao) {
-      fiscalDadosRemotosPendentes = Math.max(0, fiscalDadosRemotosPendentes - 1);
+      fiscalCreditosRemotosPendentesOperacoes = Math.max(0, fiscalCreditosRemotosPendentesOperacoes - 1);
       renderLotes();
       atualizarPainelApuracao();
     }
@@ -3764,7 +4174,7 @@ async function addLote(){
   if (fiscalDadosRemotosModoAtivo()) {
     const owner = fiscalOwnerAtual;
     const geracao = fiscalGeracao;
-    if (!fiscalDadosRemotosContextoValido() || fiscalCreditosRemotosStatus !== "ready") {
+    if (!fiscalCreditosRemotosContextoValido() || fiscalCreditosRemotosStatus !== "ready") {
       st.innerHTML = '<span class="err">Cadastro remoto indisponível. Atualize a sessão e confirme a leitura dos créditos antes de continuar.</span>';
       return;
     }
@@ -3808,7 +4218,7 @@ async function addLote(){
     botao.disabled = true;
     botao.textContent = "Enviando ao Supabase...";
     st.textContent = "Criando o lote pendente e seus movimentos iniciais em uma única transação...";
-    fiscalDadosRemotosPendentes += 1;
+    fiscalCreditosRemotosPendentesOperacoes += 1;
     try {
       let resposta;
       try {
@@ -3847,7 +4257,7 @@ async function addLote(){
       const recarregado = await fiscalCreditosCarregarRemoto(owner, geracao);
       if (!recarregado.ok) {
         fiscalCreditosRemotosStatus = "error";
-        fiscalDadosRemotosErro = "O lote foi confirmado pela RPC, mas sua leitura de conferência falhou: " + recarregado.error;
+        fiscalCreditosRemotosErro = "O lote foi confirmado pela RPC, mas sua leitura de conferência falhou: " + recarregado.error;
         st.innerHTML = '<span class="warn">A criação foi confirmada, mas a leitura de conferência falhou. Não repita; recarregue para reconciliar.</span>';
         botao.disabled = true;
         return;
@@ -3864,9 +4274,9 @@ async function addLote(){
       renderAudit();
     } finally {
       if (owner === fiscalOwnerAtual && geracao === fiscalGeracao) {
-        fiscalDadosRemotosPendentes = Math.max(0, fiscalDadosRemotosPendentes - 1);
+        fiscalCreditosRemotosPendentesOperacoes = Math.max(0, fiscalCreditosRemotosPendentesOperacoes - 1);
       }
-      if (!botao.disabled || fiscalDadosRemotosStatus !== "error") {
+      if (!botao.disabled || fiscalCreditosRemotosStatus !== "error") {
         botao.textContent = "Adicionar lote legado";
       }
       if (!botao.disabled && fiscalCreditosRemotosStatus === "ready") renderLotes();
@@ -3918,7 +4328,7 @@ function renderAbertura(){
   const statusComum = document.getElementById("aberturaComumStatus");
   const a = state.abertura;
   const c = state.abertura_comum;
-  if (!fiscalDadosRemotosExigirPronto()) {
+  if (!fiscalAberturaRemotaPronta()) {
     const mensagem = fiscalDadosRemotosStatus === "loading"
       ? "Carregando saldos do Supabase..."
       : fiscalDadosRemotosStatus === "error"
@@ -4370,8 +4780,10 @@ function reabrirCompetenciasAPartirDe(mes){
 }
 function renderEvolucao(){
   const box = document.getElementById("evolucaoCredito");
-  if (!fiscalDadosRemotosExigirPronto()) {
-    box.innerHTML = '<p class="muted">Evolucao indisponivel: aguardando leitura confirmada dos saldos e conferencias no Supabase.</p>';
+  const creditosProntos = !fiscalDadosRemotosModoAtivo() ||
+    (fiscalCreditosRemotosStatus === "ready" && fiscalCreditosRemotosContextoValido());
+  if (!fiscalDadosRemotosExigirPronto() || !creditosProntos) {
+    box.innerHTML = '<p class="muted">Evolucao indisponivel: aguardando leitura confirmada dos saldos, creditos e conferencias no Supabase.</p>';
     return;
   }
   const mes = mesAtual();
@@ -5840,9 +6252,15 @@ async function fiscalReconciliarNotaEnviada(nota, owner) {
   }
   try {
     await fiscalCarregarDadosRemotos(owner, geracao);
-    if (owner !== fiscalOwnerAtual || geracao !== fiscalGeracao ||
-        !fiscalDadosRemotosContextoValido()) {
+    if (owner !== fiscalOwnerAtual || geracao !== fiscalGeracao) {
       return { ok: false, error: "A sessão mudou durante a reconciliação remota." };
+    }
+    // A reconciliação da nota depende apenas do Módulo 2 (notas/custos/IRRF).
+    if (fiscalDadosRemotosModoAtivo() &&
+        (!fiscalApuracaoRemotaContextoValido() ||
+         fiscalApuracaoRemotaStatus === "error")) {
+      return { ok: false, error: fiscalApuracaoRemotaMensagem() ||
+        "A apuração remota não foi confirmada durante a reconciliação." };
     }
     if (fiscalNotasPendentesRemotas.some(function (item) {
       return item.id === nota.id;
@@ -5856,12 +6274,15 @@ async function fiscalReconciliarNotaEnviada(nota, owner) {
     atualizarPainelApuracao();
     return { ok: true };
   } catch (erro) {
-    fiscalDadosRemotosStatus = "error";
-    fiscalDadosRemotosErro = erro && erro.message
+    fiscalApuracaoRemotaStatus = "error";
+    fiscalApuracaoRemotaErro = erro && erro.message
       ? erro.message
       : "Falha ao reconciliar a nota enviada no Supabase.";
-    fiscalDadosRemotosRenderizarEstado();
-    return { ok: false, error: fiscalDadosRemotosErro };
+    window.FiscalApuracaoDados = null;
+    fiscalApuracaoRemotaPendencias = [];
+    renderNotas();
+    atualizarPainelApuracao();
+    return { ok: false, error: fiscalApuracaoRemotaErro };
   }
 }
 
@@ -6651,6 +7072,12 @@ function fiscalDadosRemotosRenderizarEstado() {
 }
 
 async function fiscalCarregarDadosRemotos(owner, geracao) {
+  // Carga restrita ao Módulo 3A (saldos de abertura e conferências).
+  // Chamadas obsoletas de outra sessão/geração não alteram o estado atual.
+  if (typeof owner !== "string" || !Number.isSafeInteger(geracao) ||
+      owner !== fiscalOwnerAtual || geracao !== fiscalGeracao) {
+    return;
+  }
   const localSnapshot = {
     abertura: state.abertura ? JSON.parse(JSON.stringify(state.abertura)) : null,
     abertura_comum: state.abertura_comum ? JSON.parse(JSON.stringify(state.abertura_comum)) : null,
@@ -6719,45 +7146,131 @@ function fiscalDadosRemotosModoAtivo() {
   return !!(window.FiscalAuth && typeof window.FiscalAuth.whenReady === "function");
 }
 
+/* Cada módulo remoto possui estado, proprietário, geração e mensagem próprios.
+ * O estado de abertura/conferências (Módulo 3A) não é alterado por falhas de
+ * notas/custos (Módulo 2) nem de créditos (Módulo 3B). */
 function fiscalDadosRemotosContextoValido() {
-  return fiscalDadosRemotosStatus === "ready" && fiscalOwnerAtual &&
+  return fiscalDadosRemotosStatus === "ready" && !!fiscalOwnerAtual &&
     fiscalDadosRemotosOwner === fiscalOwnerAtual &&
     fiscalDadosRemotosGeracao === fiscalGeracao;
 }
 
-function fiscalDadosRemotosExigirPronto() {
+function fiscalAberturaRemotaPronta() {
   if (!fiscalDadosRemotosModoAtivo()) return true;
   return fiscalDadosRemotosContextoValido() && fiscalDadosRemotosPendentes === 0;
 }
 
-function fiscalApuracaoRemotaMensagem() {
-  if (!fiscalDadosRemotosExigirPronto()) {
-    return fiscalDadosRemotosErro || "Aguardando leitura confirmada dos dados fiscais no Supabase.";
-  }
+function fiscalDadosRemotosExigirPronto() {
+  return fiscalAberturaRemotaPronta();
+}
+
+function fiscalCreditosRemotosContextoValido() {
+  return !!fiscalOwnerAtual &&
+    fiscalCreditosRemotosOwner === fiscalOwnerAtual &&
+    fiscalCreditosRemotosGeracao === fiscalGeracao;
+}
+
+function creditoHomologadoSemMovimentosRemotos() {
+  return state.lotes.some(function (lote) {
+    return lote && lote.status === "homologado" &&
+      Number(saldoBaseLote(lote)) > 0;
+  });
+}
+
+function fiscalCreditosRemotosMensagem() {
   if (!fiscalDadosRemotosModoAtivo()) return "";
-  if (fiscalCreditosRemotosStatus !== "ready") {
-    return fiscalCreditosRemotosStatus === "error"
-      ? "Os créditos remotos não foram validados. " + (fiscalDadosRemotosErro || "")
-      : "Aguardando leitura dos créditos no Supabase.";
+  if (fiscalCreditosRemotosStatus === "loading") {
+    return "Carregando créditos (lotes e movimentos) do Supabase...";
   }
-  if (fiscalNotasPendentesRemotas.length) {
-    return fiscalNotasPendentesRemotas.length + " nota(s) local(is) sem correspondência no Supabase. Envie ou concilie essas notas antes de apurar.";
+  if (fiscalCreditosRemotosStatus === "error") {
+    return "Créditos remotos indisponíveis: " +
+      (fiscalCreditosRemotosErro || "falha ao ler lotes e movimentos de crédito.") +
+      " O Módulo 3 de créditos permanece indisponível até nova leitura.";
+  }
+  if (!fiscalCreditosRemotosContextoValido()) {
+    return fiscalCreditosRemotosStatus === "sem_sessao"
+      ? "Aguardando sessão autenticada para os créditos."
+      : "Aguardando leitura confirmada dos créditos no Supabase.";
+  }
+  if (fiscalCreditosRemotosStatus !== "ready") {
+    return "Aguardando leitura confirmada dos créditos no Supabase.";
+  }
+  if (fiscalCreditosRemotosPendentesOperacoes > 0) {
+    return "Atualização dos créditos remotos em andamento.";
   }
   if (fiscalCreditosPendentesRemotas.length) {
     return fiscalCreditosPendentesRemotas.length + " lote(s) local(is) sem correspondência no Supabase. Concilie os créditos antes de apurar.";
   }
-  const creditoHomologadoSemMovimentosRemotos = state.lotes.some(function (lote) {
-    return lote && lote.status === "homologado" &&
-      Number(saldoBaseLote(lote)) > 0;
-  });
-  if (creditoHomologadoSemMovimentosRemotos) {
+  if (creditoHomologadoSemMovimentosRemotos()) {
     return "Há crédito homologado com saldo positivo, mas a utilização/estorno ainda não está integrada ao ledger remoto. A apuração fica bloqueada para evitar divergência do saldo fiscal.";
   }
   return "";
 }
 
+function fiscalCreditosRemotosExigirPronto() {
+  if (!fiscalDadosRemotosModoAtivo()) return true;
+  return fiscalCreditosRemotosStatus === "ready" &&
+    fiscalCreditosRemotosContextoValido() &&
+    fiscalCreditosRemotosPendentesOperacoes === 0 &&
+    fiscalCreditosPendentesRemotas.length === 0 &&
+    !creditoHomologadoSemMovimentosRemotos();
+}
+
+function fiscalApuracaoRemotaContextoValido() {
+  return !!fiscalOwnerAtual &&
+    (fiscalApuracaoRemotaStatus === "ready" ||
+     fiscalApuracaoRemotaStatus === "partial") &&
+    fiscalApuracaoRemotaOwner === fiscalOwnerAtual &&
+    fiscalApuracaoRemotaGeracao === fiscalGeracao;
+}
+
+function fiscalApuracaoRemotaDadosDisponiveis() {
+  if (!fiscalDadosRemotosModoAtivo()) return true;
+  return fiscalApuracaoRemotaContextoValido() &&
+    !!window.FiscalApuracaoDados &&
+    fiscalNotasPendentesRemotas.length === 0;
+}
+
+function fiscalApuracaoRemotaMensagem() {
+  if (!fiscalDadosRemotosModoAtivo()) return "";
+  if (fiscalApuracaoRemotaStatus === "loading" ||
+      fiscalApuracaoRemotaStatus === "aguardando") {
+    return "Carregando notas, operações e custos fiscais do Supabase...";
+  }
+  if (fiscalApuracaoRemotaStatus === "error") {
+    return fiscalApuracaoRemotaErro ||
+      "Falha ao validar o cadastro fiscal remoto; a apuração foi bloqueada.";
+  }
+  if (!fiscalApuracaoRemotaContextoValido()) {
+    return fiscalApuracaoRemotaStatus === "sem_sessao"
+      ? "Aguardando sessão autenticada para a apuração mensal."
+      : "Aguardando leitura confirmada dos dados fiscais no Supabase.";
+  }
+  if (!window.FiscalApuracaoDados) {
+    return "Dados completos da apuração mensal indisponíveis.";
+  }
+  if (fiscalNotasPendentesRemotas.length) {
+    return fiscalNotasPendentesRemotas.length + " nota(s) local(is) sem correspondência no Supabase. Envie ou concilie essas notas antes de apurar.";
+  }
+  if (fiscalApuracaoRemotaStatus === "partial" ||
+      (fiscalApuracaoRemotaPendencias && fiscalApuracaoRemotaPendencias.length)) {
+    const primeiras = (fiscalApuracaoRemotaPendencias || [])
+      .map(function (p) { return p && p.message ? p.message : ""; })
+      .filter(function (m, i, arr) { return m && arr.indexOf(m) === i; })
+      .slice(0, 3);
+    return (primeiras.length ? primeiras.join(" ") : (fiscalApuracaoRemotaErro || "Há pendências fiscais.")) +
+      " A DARF e o Resultado Swing Trade ficam bloqueados até a revisão fiscal completa.";
+  }
+  return "";
+}
+
 function fiscalApuracaoRemotaExigirPronto() {
-  return fiscalApuracaoRemotaMensagem() === "";
+  if (!fiscalDadosRemotosModoAtivo()) return true;
+  return fiscalApuracaoRemotaContextoValido() &&
+    fiscalApuracaoRemotaStatus === "ready" &&
+    !!window.FiscalApuracaoDados &&
+    fiscalNotasPendentesRemotas.length === 0 &&
+    (!fiscalApuracaoRemotaPendencias || fiscalApuracaoRemotaPendencias.length === 0);
 }
 
 async function fiscalSalvarConferenciaRemota(mes, valores) {
@@ -6813,19 +7326,46 @@ function fiscalAplicarMudancaAuth() {
   const novoOwner = (window.FiscalAuth && typeof window.FiscalAuth.getUserId === "function") ? window.FiscalAuth.getUserId() : null;
   if (novoOwner === fiscalOwnerAtual) return;
   fiscalGeracao++;
-  fiscalDadosRemotosPendentes = 0;
   fiscalOwnerAtual = novoOwner;
+  const modoRemoto = fiscalDadosRemotosModoAtivo();
+
+  // Troca de usuário, logout ou nova geração: nenhum estado de módulo
+  // remoto da sessão anterior pode permanecer visível ou ser reaproveitado.
+  fiscalDadosRemotosPendentes = 0;
+  fiscalDadosRemotosErro = "";
+  fiscalDadosRemotosOwner = null;
+  fiscalDadosRemotosGeracao = 0;
+  fiscalDadosRemotosStatus = "sem_sessao";
+
   fiscalNotasPendentesRemotas = [];
+  fiscalApuracaoRemotaPendencias = [];
+  fiscalApuracaoRemotaErro = "";
+  fiscalApuracaoRemotaOwner = null;
+  fiscalApuracaoRemotaGeracao = 0;
+  fiscalApuracaoRemotaStatus = novoOwner && modoRemoto ? "loading" : "sem_sessao";
+  window.FiscalApuracaoDados = null;
+
   fiscalCreditosPendentesRemotas = [];
-  fiscalCreditosRemotosStatus = novoOwner && fiscalDadosRemotosModoAtivo() ? "loading" : "sem_sessao";
+  fiscalCreditosRemotosErro = "";
+  fiscalCreditosRemotosOwner = null;
+  fiscalCreditosRemotosGeracao = 0;
+  fiscalCreditosRemotosToken += 1;
+  fiscalCreditosRemotosPromessa = null;
+  fiscalCreditosRemotosPendentesOperacoes = 0;
+  fiscalCreditosRemotosStatus = novoOwner && modoRemoto ? "loading" : "sem_sessao";
+
   state = { schema: SCHEMA, notas: [], lotes: [], abertura: null, abertura_comum: null, conferencias: {}, comp: { comum_acum: 0 }, audit: [] };
   dadosLocaisInvalidos = false;
   limparPendenciaPersistencia();
   preparoLimparResultado(true);
   if (novoOwner) {
     load();
-    if (fiscalDadosRemotosModoAtivo()) {
+    if (modoRemoto) {
       fiscalDadosRemotosStatus = "loading";
+      fiscalDadosRemotosOwner = novoOwner;
+      fiscalDadosRemotosGeracao = fiscalGeracao;
+      // O hook orquestra as três cargas independentes (abertura, créditos
+      // e apuração). Sem o hook, a carga de abertura ainda ocorre aqui.
       void fiscalCarregarDadosRemotos(novoOwner, fiscalGeracao);
     } else {
       fiscalDadosRemotosStatus = "local";

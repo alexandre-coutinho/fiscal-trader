@@ -225,7 +225,7 @@ test("cards Swing bloqueiam com n/c quando falta classificação operacional", (
   assert.match(contexto.document.getElementById("painelSwingVendasInfo").textContent, /Classificação operacional pendente/);
 });
 
-test("cards Swing bloqueiam com n/c sem estoque/custo inicial em vez de confirmar zero", () => {
+test("cards Swing: venda classificada aparece, mas resultado sem estoque/custo inicial fica n/c em vez de zero", () => {
   const { contexto } = criarContexto("2026-12-15T15:00:00.000Z");
   contexto.FiscalApuracaoDados = {
     notes: [],
@@ -234,7 +234,9 @@ test("cards Swing bloqueiam com n/c sem estoque/custo inicial em vez de confirma
   };
   contexto.document.getElementById("f_mes").value = "2026-12";
   vm.runInContext("atualizarPainelApuracao();", contexto);
-  assert.equal(contexto.document.getElementById("painelSwingVendas").textContent, "n/c");
+  // Vendas Swing dependem apenas das vendas classificadas no período.
+  assert.equal(contexto.document.getElementById("painelSwingVendas").textContent, "R$ 15,00");
+  // Resultado Swing exige histórico, preço médio, custos e estoque comprovados.
   assert.equal(contexto.document.getElementById("painelSwingResultado").textContent, "n/c");
-  assert.match(contexto.document.getElementById("painelSwingVendasInfo").textContent, /estoque|custo de aquisição/i);
+  assert.match(contexto.document.getElementById("painelSwingResultadoInfo").textContent, /estoque|custo de aquisição/i);
 });

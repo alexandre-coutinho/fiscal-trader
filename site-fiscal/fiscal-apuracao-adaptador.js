@@ -48,6 +48,24 @@
   }
 
   function mapear(args) {
+    return executarMapeamento(args, false).dados;
+  }
+
+  /* Mapeamento diagnóstico: mantém as mesmas validações do mapeamento estrito,
+   * mas transforma pendências fiscais documentais em uma lista explícita, sem
+   * liberar DARF/resultados que dependem dos itens pendentes. Erros de
+   * proprietário/estrutura continuam fatais. */
+  function mapearComPendencias(args) {
+    const resultado = executarMapeamento(args, true);
+    return {
+      notes: resultado.dados.notes,
+      trades: resultado.dados.trades,
+      irrfRecords: resultado.dados.irrfRecords,
+      pendencias: resultado.pendencias
+    };
+  }
+
+  function executarMapeamento(args, coletarPendencias) {
     if (!args || typeof args.owner !== "string" || !args.owner) {
       throw fail("OWNER_AUSENTE", "Proprietário autenticado ausente.");
     }
@@ -67,6 +85,16 @@
     const allocations = requiredOwnerRows(args.costAllocations || [], owner, "note_cost_allocations");
     const irrfRows = requiredOwnerRows(args.irrf || [], owner, "note_irrf");
     const irrfGroups = requiredOwnerRows(args.irrfGroups || [], owner, "note_irrf_groups");
+    const pendencias = [];
+
+    function registrar(code, message, detail, scope, modalidade) {
+      if (!coletarPendencias) throw fail(code, message, detail);
+      pendencias.push({
+        code: code, message: message, detail: detail || null,
+        scope: scope || "geral", modalidade: modalidade || "geral"
+      });
+      return null;
+    }
 
     const activeNotes = notes.filter(function (note) {
       return note.status === undefined || note.status === null || note.status === "lancada";
@@ -83,6 +111,22 @@
       allocationsByCost.get(key).push(allocation);
     });
 
+    function modalidadeDaNota(noteId) {
+      const note = notesById.get(noteId);
+      if (!note) return "geral";
+      if (note.mode === "day_trade_futuros") return "day_trade";
+      let comum = false;
+      let dayTrade = false;
+      trades.forEach(function (trade) {
+        if (trade.note_id !== noteId) return;
+        if (trade.tax_modality === "day_trade" || trade.modality === "day_trade") dayTrade = true;
+        else if (trade.tax_modality === "comum" || trade.modality === "comum") comum = true;
+      });
+      if (dayTrade && !comum) return "day_trade";
+      if (dayTrade && comum) return "geral";
+      return note.mode === "acoes_a_vista" ? "comum" : "geral";
+    }
+
     // Cada custo fiscal elegível precisa estar identificado, revisado e
     // integralmente rateado a operações; subtotais não entram novamente.
     const feesByTrade = new Map();
@@ -91,13 +135,14 @@
       if (!notesById.has(item.note_id) || item.item_kind === "subtotal") return;
       if (!itemsByNote.has(item.note_id)) itemsByNote.set(item.note_id, []);
       itemsByNote.get(item.note_id).push(item);
+      const modalidade = modalidadeDaNota(item.note_id);
       if (item.item_kind !== "folha") {
         if (item.read_status !== "ausente" ||
             (item.amount_cents !== null && item.amount_cents !== undefined &&
              Number(item.amount_cents) > 0)) {
-          throw fail("CUSTO_NAO_CLASSIFICADO", "Existe custo fiscal sem classificação documental.", {
+          registrar("CUSTO_NAO_CLASSIFICADO", "Existe custo fiscal sem classificação documental.", {
             note: item.note_id, item: item.item_key
-          });
+          }, "custos", modalidade);
         }
         return;
       }
@@ -106,22 +151,25 @@
       const review = item.current_review_id ? reviewsById.get(item.current_review_id) : null;
       if (!review || review.owner_id !== owner || review.cost_item_id !== item.id ||
           review.tax_status !== "confirmado") {
-        throw fail("CUSTO_FISCAL_PENDENTE", "Existe custo sem revisão fiscal confirmada.", {
+        registrar("CUSTO_FISCAL_PENDENTE", "Existe custo sem revisão fiscal confirmada.", {
           note: item.note_id, item: item.item_key
-        });
+        }, "custos", modalidade);
+        return;
       }
       const treatment = review.tax_treatment;
       if (treatment === "nao_elegivel") return;
       if (treatment !== "adicionar_custo_aquisicao" && treatment !== "deduzir_valor_venda") {
-        throw fail("CUSTO_FISCAL_PENDENTE", "Existe custo sem tratamento tributário definido.", {
+        registrar("CUSTO_FISCAL_PENDENTE", "Existe custo sem tratamento tributário definido.", {
           note: item.note_id, item: item.item_key
-        });
+        }, "custos", modalidade);
+        return;
       }
       if (item.read_status !== "identificado" ||
           !Number.isSafeInteger(Number(item.amount_cents)) || Number(item.amount_cents) < 0) {
-        throw fail("CUSTO_FISCAL_PENDENTE", "Existe custo elegível sem valor documental identificado.", {
+        registrar("CUSTO_FISCAL_PENDENTE", "Existe custo elegível sem valor documental identificado.", {
           note: item.note_id, item: item.item_key
-        });
+        }, "custos", modalidade);
+        return;
       }
       const amount = Number(item.amount_cents);
       if (amount === 0) return;
@@ -130,34 +178,42 @@
       });
       const allocated = parts.reduce(function (sum, allocation) {
         if (!Number.isSafeInteger(Number(allocation.amount_cents)) || Number(allocation.amount_cents) <= 0) {
-          throw fail("RATEIO_FISCAL_INVALIDO", "Rateio fiscal com valor inválido.", allocation.id);
+          registrar("RATEIO_FISCAL_INVALIDO", "Rateio fiscal com valor inválido.", allocation.id,
+            "custos", modalidade);
+          return sum;
         }
         if (!trades.some(function (trade) {
           return trade.id === allocation.trade_id && trade.note_id === item.note_id;
         })) {
-          throw fail("RATEIO_FISCAL_INVALIDO", "Rateio fiscal aponta para operação inexistente.", allocation.id);
+          registrar("RATEIO_FISCAL_INVALIDO", "Rateio fiscal aponta para operação inexistente.", allocation.id,
+            "custos", modalidade);
+          return sum;
         }
         feesByTrade.set(allocation.trade_id,
           (feesByTrade.get(allocation.trade_id) || 0) + Number(allocation.amount_cents));
         return sum + Number(allocation.amount_cents);
       }, 0);
       if (allocated !== amount) {
-        throw fail("RATEIO_FISCAL_INCOMPLETO",
+        registrar("RATEIO_FISCAL_INCOMPLETO",
           "Custo fiscal elegível não está integralmente rateado às operações.", {
             note: item.note_id, item: item.item_key, amount: amount, allocated: allocated
-          });
+          }, "custos", modalidade);
       }
     });
 
     activeNotes.forEach(function (note) {
+      const modalidade = modalidadeDaNota(note.id);
       if (!note.content || !note.content.header ||
           !["fiscal-nota-v1", "fiscal-nota-v2", "fiscal-nota-v3"].includes(note.content.schema)) {
-        throw fail("NOTA_CONTEUDO_AUSENTE", "Nota sem conteúdo documental suportado.", note.id);
+        registrar("NOTA_CONTEUDO_AUSENTE", "Nota sem conteúdo documental suportado.", note.id,
+          "nota", modalidade);
+        return;
       }
       const header = note.content.header;
       if (note.content.schema === "fiscal-nota-v3" &&
           !["presente", "ausente"].includes(header.irrf_section_status)) {
-        throw fail("IRRF_STATUS_NAO_VERIFICADO", "Status da seção de IRRF da nota ainda não foi confirmado.", note.id);
+        registrar("IRRF_STATUS_NAO_VERIFICADO", "Status da seção de IRRF da nota ainda não foi confirmado.", note.id,
+          "irrf", modalidade);
       }
       const leaves = (itemsByNote.get(note.id) || []).filter(function (item) {
         return item.item_kind === "folha";
@@ -172,10 +228,10 @@
       if (note.content.schema === "fiscal-nota-v3") {
         const summaryTotal = moneyCents(String(note.total_costs || "0"), "notes.total_costs", false);
         if (leafTotal !== summaryTotal) {
-          throw fail("CUSTOS_FISCAIS_INCOMPLETOS",
+          registrar("CUSTOS_FISCAIS_INCOMPLETOS",
             "A soma dos itens documentais de custo não confere com o total de custos da nota.", {
               note: note.id, summary: summaryTotal, items: leafTotal
-            });
+            }, "custos", modalidade);
         }
       }
     });
@@ -184,17 +240,25 @@
     const irrfByNote = new Map();
     irrfRows.forEach(function (item) {
       if (!notesById.has(item.note_id)) return;
+      const modalidade = item.tax_modality === "day_trade" ? "day_trade"
+        : (item.tax_modality === "comum" ? "comum" : modalidadeDaNota(item.note_id));
       if (item.irrf_group_id) {
         const group = groupsById.get(item.irrf_group_id);
         if (!group || group.note_id !== item.note_id || group.status !== "confirmado") {
-          throw fail("IRRF_GRUPO_PENDENTE", "Grupo documental de IRRF não está confirmado.", item.note_id);
+          registrar("IRRF_GRUPO_PENDENTE", "Grupo documental de IRRF não está confirmado.", item.note_id,
+            "irrf", modalidade);
+          return;
         }
       }
       if (item.validation_status !== "confirmado" || item.read_status !== "identificado") {
-        throw fail("IRRF_PENDENTE", "Existe retenção de IRRF sem identificação e confirmação documental.", item.note_id);
+        registrar("IRRF_PENDENTE", "Existe retenção de IRRF sem identificação e confirmação documental.", item.note_id,
+          "irrf", modalidade);
+        return;
       }
       if (!Number.isSafeInteger(Number(item.withheld_value_cents)) || Number(item.withheld_value_cents) < 0) {
-        throw fail("IRRF_VALOR_AUSENTE", "Retenção confirmada sem valor efetivamente retido.", item.note_id);
+        registrar("IRRF_VALOR_AUSENTE", "Retenção confirmada sem valor efetivamente retido.", item.note_id,
+          "irrf", modalidade);
+        return;
       }
       const note = notesById.get(item.note_id);
       const record = {
@@ -210,18 +274,25 @@
       irrfByNote.get(item.note_id).push(item);
     });
 
-    const notesOut = activeNotes.map(function (note) {
+    const notesOut = [];
+    activeNotes.forEach(function (note) {
+      const modalidade = modalidadeDaNota(note.id);
       const content = note.content || {};
       const header = content.header || {};
       const rows = content.lines || [];
       const mode = note.mode || header.mode;
-      const summary = content.summary || {};
       const dayTradeIrrf = note.irrf_day_trade === null || note.irrf_day_trade === undefined
         ? null : moneyCents(String(note.irrf_day_trade), "notes.irrf_day_trade", false);
       const v3 = content.schema === "fiscal-nota-v3";
+      if (!note.content || !note.content.header ||
+          !["fiscal-nota-v1", "fiscal-nota-v2", "fiscal-nota-v3"].includes(content.schema)) {
+        // Já registrada acima; sem conteúdo documental não há como mapear a nota.
+        return;
+      }
       if (v3 && header.irrf_section_status === "presente" &&
           (!irrfByNote.has(note.id) || irrfByNote.get(note.id).length === 0)) {
-        throw fail("IRRF_REGISTRO_AUSENTE", "Nota declara IRRF presente, mas não há ocorrência documental registrada.", note.id);
+        registrar("IRRF_REGISTRO_AUSENTE", "Nota declara IRRF presente, mas não há ocorrência documental registrada.", note.id,
+          "irrf", modalidade);
       }
       if (!v3 && note.irrf !== null && note.irrf !== undefined) {
         const commonIRRF = moneyCents(String(note.irrf), "notes.irrf", false);
@@ -246,7 +317,7 @@
       });
       const legacyTotal = moneyCents(String(note.total_net), "notes.total_net", true);
       if (!Number.isSafeInteger(legacyTotal)) throw fail("NOTA_LIQUIDA_INVALIDA", "Líquido da nota inválido.", note.id);
-      return {
+      notesOut.push({
         id: note.id,
         modo: mode,
         data_pregao: note.trade_date,
@@ -257,28 +328,39 @@
         irrfNetTreatment: "ja_deduzido",
         nr_nota: note.note_number,
         linhas: mappedLines
-      };
+      });
     });
 
     const tradesOut = [];
     trades.forEach(function (trade) {
       if (!trade.note_id || !notesById.has(trade.note_id)) return;
       const note = notesById.get(trade.note_id);
+      if (!note.content || !note.content.header ||
+          !["fiscal-nota-v1", "fiscal-nota-v2", "fiscal-nota-v3"].includes(note.content.schema)) {
+        return;
+      }
       const content = note.content || {};
       const line = (content.lines || []).find(function (item) {
         return Number(item.line_number) === Number(trade.line_number);
       });
       const instrument = instrumentsById.get(trade.instrument_id);
+      const modalidadeTrade = trade.tax_modality === "day_trade" || note.mode === "day_trade_futuros"
+        ? "day_trade"
+        : (trade.tax_modality === "comum" ? "comum" : modalidadeDaNota(note.id));
       if (!line || !instrument) {
-        throw fail("OPERACAO_INSTRUMENTO_AUSENTE", "Operação sem linha documental ou instrumento resolvido.", trade.id);
+        registrar("OPERACAO_INSTRUMENTO_AUSENTE", "Operação sem linha documental ou instrumento resolvido.", trade.id,
+          "operacao", modalidadeTrade);
+        return;
       }
       const lineStrategy = line.operational_strategy;
       const tradeStrategy = trade.operational_strategy;
       if (tradeStrategy !== undefined && tradeStrategy !== null &&
           lineStrategy !== undefined && lineStrategy !== null &&
           tradeStrategy !== lineStrategy) {
-        throw fail("CLASSIFICACAO_INCONSISTENTE",
-          "Estratégia operacional do trade diverge da linha documental.", trade.id);
+        registrar("CLASSIFICACAO_INCONSISTENTE",
+          "Estratégia operacional do trade diverge da linha documental.", trade.id,
+          "classificacao", modalidadeTrade);
+        return;
       }
       const operationalStrategy = tradeStrategy !== undefined && tradeStrategy !== null
         ? tradeStrategy : lineStrategy;
@@ -291,7 +373,8 @@
       const itemReviewExists = itemsByNote.has(note.id);
       if (!itemReviewExists && note.content && note.content.schema === "fiscal-nota-v3" &&
           moneyCents(String(note.total_costs || "0"), "notes.total_costs", false) > 0) {
-        throw fail("CUSTOS_FISCAIS_NAO_APURAVEIS", "Nota V3 possui custos, mas não há itens documentais para classificá-los.", note.id);
+        registrar("CUSTOS_FISCAIS_NAO_APURAVEIS", "Nota V3 possui custos, mas não há itens documentais para classificá-los.", note.id,
+          "custos", modalidadeTrade);
       }
       const feeCents = itemReviewExists
         ? (feesByTrade.get(trade.id) || 0)
@@ -322,7 +405,10 @@
 
     // Garante que notas V3 com valor de IRRF não confundam retenção existente
     // com ausência: o tratamento é carregado individualmente pelas ocorrências.
-    return { notes: notesOut, trades: tradesOut, irrfRecords: irrfRecords };
+    return {
+      dados: { notes: notesOut, trades: tradesOut, irrfRecords: irrfRecords },
+      pendencias: pendencias
+    };
   }
 
   function headerMarket(note) {
@@ -331,5 +417,5 @@
       : (note.mode === "acoes_a_vista" ? "a_vista" : "futuro");
   }
 
-  return Object.freeze({ mapear: mapear });
+  return Object.freeze({ mapear: mapear, mapearComPendencias: mapearComPendencias });
 });

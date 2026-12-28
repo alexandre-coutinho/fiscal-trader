@@ -769,10 +769,25 @@
         " set pendentesCreditos(v){fiscalCreditosPendentesRemotas=Array.isArray(v)?v:[];}," +
         " get statusCreditos(){return fiscalCreditosRemotosStatus;}," +
         " set statusCreditos(v){fiscalCreditosRemotosStatus=v;}," +
+        " get erroCreditos(){return fiscalCreditosRemotosErro;}," +
+        " set erroCreditos(v){fiscalCreditosRemotosErro=v;}," +
+        " get statusApuracao(){return fiscalApuracaoRemotaStatus;}," +
+        " set statusApuracao(v){fiscalApuracaoRemotaStatus=v;}," +
+        " get erroApuracao(){return fiscalApuracaoRemotaErro;}," +
+        " set erroApuracao(v){fiscalApuracaoRemotaErro=v;}," +
+        " get ownerApuracao(){return fiscalApuracaoRemotaOwner;}," +
+        " set ownerApuracao(v){fiscalApuracaoRemotaOwner=v;}," +
+        " get geracaoApuracao(){return fiscalApuracaoRemotaGeracao;}," +
+        " set geracaoApuracao(v){fiscalApuracaoRemotaGeracao=v;}," +
+        " get pendenciasApuracao(){return fiscalApuracaoRemotaPendencias;}," +
+        " set pendenciasApuracao(v){fiscalApuracaoRemotaPendencias=Array.isArray(v)?v:[];}," +
         " save: save," +
         " validarNota: validarNota," +
         " renderNotas: renderNotas," +
         " renderAudit: renderAudit," +
+        " renderPainel: atualizarPainelApuracao," +
+        " renderLotes: renderLotes," +
+        " carregarCreditosRemotos: fiscalCreditosCarregarInicialRemoto," +
         " renderizarEstado: fiscalDadosRemotosRenderizarEstado" +
         "};"
       )();
@@ -788,195 +803,220 @@
     if (original.__fiscalNotasRemotasWrapped) return;
     const ctx = criarAcessoGlobal();
     if (!ctx) return;
-    let tokenAtual = 0;
+    let tokenApuracao = 0;
 
-    async function fiscalCarregarDadosRemotosComNotas(owner, geracao) {
-      if (!ctx.modoAtivo || typeof owner !== "string" || !Number.isSafeInteger(geracao)) {
-        return original.apply(this, arguments);
-      }
-      const token = ++tokenAtual;
-      ctx.pendentes = ctx.pendentes + 1;
-      let pendente = true;
-      function liberarPendente() {
-        if (!pendente) return;
-        pendente = false;
-        if (ctx.owner === owner && ctx.geracao === geracao &&
-            ctx.remoteOwner === owner && ctx.remoteGeracao === geracao) {
-          ctx.pendentes = Math.max(0, ctx.pendentes - 1);
-        }
+    async function carregarApuracaoRemota(owner, geracao) {
+      const token = ++tokenApuracao;
+      function atual() {
+        return token === tokenApuracao &&
+          ctx.modoAtivo &&
+          ctx.owner === owner && ctx.geracao === geracao &&
+          ctx.ownerApuracao === owner && ctx.geracaoApuracao === geracao;
       }
       try {
-        const retorno = await original.apply(this, arguments);
-        if (token !== tokenAtual) return retorno;
-        if (ctx.owner !== owner || ctx.geracao !== geracao ||
-            ctx.remoteOwner !== owner || ctx.remoteGeracao !== geracao) return retorno;
-        if (ctx.status !== "ready") return retorno;
-        try {
-          const api = root.FiscalAuthNotas;
-          const mapper = root.FiscalNotasRemotas;
-          const creditApi = root.FiscalAuthCredito;
-          const creditMapper = root.FiscalCreditosRemotos;
-          if (!api || typeof api.listarNotasCompletas !== "function" ||
-              typeof api.listarTradesCompletos !== "function" ||
-              typeof api.listarCustosCompletos !== "function" ||
-              typeof api.listarRevisoesCusto !== "function" ||
-              typeof api.listarRateiosCusto !== "function" ||
-              typeof api.listarIRRF !== "function" ||
-              typeof api.listarGruposIRRF !== "function" ||
-              !root.FiscalAuth || typeof root.FiscalAuth.listInstruments !== "function") {
-            throw new Error("Ponte de leitura fiscal completa indisponível; apuração bloqueada.");
-          }
-          if (!mapper || typeof mapper.mapearRespostaNotas !== "function" ||
-              typeof mapper.reconciliarNotasComoFonteOficial !== "function") {
-            throw new Error("Módulo de notas remotas indisponível; apuração bloqueada.");
-          }
-          if (!creditApi || typeof creditApi.carregar !== "function" ||
-              !creditMapper || typeof creditMapper.mapRemote !== "function" ||
-              typeof creditMapper.reconcileLocalCandidates !== "function") {
-            throw new Error("Ponte ou mapeador de créditos remotos indisponível; apuração bloqueada.");
-          }
-          ctx.statusCreditos = "loading";
-          root.FiscalApuracaoDados = null;
-          const opcoesLeitura = { expectedUserId: owner };
-          const respostas = await Promise.all([
-            api.listarNotasCompletas(opcoesLeitura),
-            api.listarTradesCompletos(opcoesLeitura),
-            api.listarCustosCompletos(opcoesLeitura),
-            api.listarRevisoesCusto(opcoesLeitura),
-            api.listarRateiosCusto(opcoesLeitura),
-            api.listarIRRF(opcoesLeitura),
-            api.listarGruposIRRF(opcoesLeitura),
-            root.FiscalAuth.listInstruments(opcoesLeitura),
-            creditApi.carregar(opcoesLeitura)
-          ]);
-          if (token !== tokenAtual) return retorno;
-          if (ctx.owner !== owner || ctx.geracao !== geracao ||
-              ctx.remoteOwner !== owner || ctx.remoteGeracao !== geracao ||
-              ctx.status !== "ready") return retorno;
-          const notasResp = respostas[0];
-          const tradesResp = respostas[1];
-          if (!notasResp || notasResp.error || !Array.isArray(notasResp.data)) {
-            const msg = notasResp && notasResp.error && notasResp.error.message
-              ? notasResp.error.message : "Falha ao ler notas completas no Supabase.";
+        if (!ctx.modoAtivo) return;
+        const api = root.FiscalAuthNotas;
+        const mapper = root.FiscalNotasRemotas;
+        if (!api || typeof api.listarNotasCompletas !== "function" ||
+            typeof api.listarTradesCompletos !== "function" ||
+            typeof api.listarCustosCompletos !== "function" ||
+            typeof api.listarRevisoesCusto !== "function" ||
+            typeof api.listarRateiosCusto !== "function" ||
+            typeof api.listarIRRF !== "function" ||
+            typeof api.listarGruposIRRF !== "function" ||
+            !root.FiscalAuth || typeof root.FiscalAuth.listInstruments !== "function") {
+          throw new Error("Ponte de leitura fiscal completa indisponível; apuração bloqueada.");
+        }
+        if (!mapper || typeof mapper.mapearRespostaNotas !== "function" ||
+            typeof mapper.reconciliarNotasComoFonteOficial !== "function") {
+          throw new Error("Módulo de notas remotas indisponível; apuração bloqueada.");
+        }
+        const opcoesLeitura = { expectedUserId: owner };
+        const respostas = await Promise.all([
+          api.listarNotasCompletas(opcoesLeitura),
+          api.listarTradesCompletos(opcoesLeitura),
+          api.listarCustosCompletos(opcoesLeitura),
+          api.listarRevisoesCusto(opcoesLeitura),
+          api.listarRateiosCusto(opcoesLeitura),
+          api.listarIRRF(opcoesLeitura),
+          api.listarGruposIRRF(opcoesLeitura),
+          root.FiscalAuth.listInstruments(opcoesLeitura)
+        ]);
+        if (!atual()) return;
+        const notasResp = respostas[0];
+        const tradesResp = respostas[1];
+        if (!notasResp || notasResp.error || !Array.isArray(notasResp.data)) {
+          const msg = notasResp && notasResp.error && notasResp.error.message
+            ? notasResp.error.message : "Falha ao ler notas completas no Supabase.";
+          throw new Error(msg);
+        }
+        if (!tradesResp || tradesResp.error || !Array.isArray(tradesResp.data)) {
+          const msg = tradesResp && tradesResp.error && tradesResp.error.message
+            ? tradesResp.error.message : "Falha ao ler operacoes completas no Supabase.";
+          throw new Error(msg);
+        }
+        const mapeado = mapper.mapearRespostaNotas({
+          notes: notasResp.data,
+          trades: tradesResp.data,
+          owner: owner
+        }, owner);
+        const notasRemotas = mapeado.notas.map(function (nota) {
+          return ctx.validarNota(nota);
+        });
+        if (!atual()) return;
+        const colecoes = [
+          ["itens de custo", respostas[2]],
+          ["revisões fiscais de custo", respostas[3]],
+          ["rateios fiscais", respostas[4]],
+          ["retenções de IRRF", respostas[5]],
+          ["grupos de IRRF", respostas[6]],
+          ["instrumentos", respostas[7]]
+        ];
+        colecoes.forEach(function (item) {
+          if (!item[1] || item[1].error || !Array.isArray(item[1].data)) {
+            const msg = item[1] && item[1].error && item[1].error.message
+              ? item[1].error.message : "Falha ao ler " + item[0] + " do Supabase.";
             throw new Error(msg);
           }
-          if (!tradesResp || tradesResp.error || !Array.isArray(tradesResp.data)) {
-            const msg = tradesResp && tradesResp.error && tradesResp.error.message
-              ? tradesResp.error.message : "Falha ao ler operacoes completas no Supabase.";
-            throw new Error(msg);
+        });
+        if (!root.FiscalApuracaoAdaptador ||
+            typeof root.FiscalApuracaoAdaptador.mapear !== "function") {
+          throw new Error("Adaptador de apuração mensal indisponível; DARF bloqueada.");
+        }
+        const argsAdaptador = {
+          owner: owner,
+          notes: notasResp.data,
+          trades: tradesResp.data,
+          instruments: respostas[7].data,
+          costItems: respostas[2].data,
+          costReviews: respostas[3].data,
+          costAllocations: respostas[4].data,
+          irrf: respostas[5].data,
+          irrfGroups: respostas[6].data
+        };
+        let dadosApuracao;
+        let pendencias = [];
+        let novoStatus = "ready";
+        if (typeof root.FiscalApuracaoAdaptador.mapearComPendencias === "function") {
+          const parcial = root.FiscalApuracaoAdaptador.mapearComPendencias(argsAdaptador);
+          if (!parcial || !Array.isArray(parcial.notes) ||
+              !Array.isArray(parcial.trades) ||
+              !Array.isArray(parcial.irrfRecords)) {
+            throw new Error("O adaptador retornou dados mensais incompletos.");
           }
-          const mapeado = mapper.mapearRespostaNotas({
-            notes: notasResp.data,
-            trades: tradesResp.data,
-            owner: owner
-          }, owner);
-          const notasRemotas = mapeado.notas.map(function (nota) {
-            return ctx.validarNota(nota);
-          });
-          if (token !== tokenAtual) return retorno;
-          if (ctx.owner !== owner || ctx.geracao !== geracao ||
-              ctx.remoteOwner !== owner || ctx.remoteGeracao !== geracao ||
-              ctx.status !== "ready") return retorno;
-          const colecoes = [
-            ["itens de custo", respostas[2]],
-            ["revisões fiscais de custo", respostas[3]],
-            ["rateios fiscais", respostas[4]],
-            ["retenções de IRRF", respostas[5]],
-            ["grupos de IRRF", respostas[6]],
-            ["instrumentos", respostas[7]]
-          ];
-          colecoes.forEach(function (item) {
-            if (!item[1] || item[1].error || !Array.isArray(item[1].data)) {
-              const msg = item[1] && item[1].error && item[1].error.message
-                ? item[1].error.message : "Falha ao ler " + item[0] + " do Supabase.";
-              throw new Error(msg);
-            }
-          });
-          const creditResp = respostas[8];
-          if (!creditResp || creditResp.error || !creditResp.data) {
-            const msg = creditResp && creditResp.error && creditResp.error.message
-              ? creditResp.error.message : "Falha ao ler lotes e movimentos de crédito no Supabase.";
-            throw new Error(msg);
-          }
-          if (!root.FiscalApuracaoAdaptador ||
-              typeof root.FiscalApuracaoAdaptador.mapear !== "function") {
-            throw new Error("Adaptador de apuração mensal indisponível; DARF bloqueada.");
-          }
-          const dadosApuracao = root.FiscalApuracaoAdaptador.mapear({
-            owner: owner,
-            notes: notasResp.data,
-            trades: tradesResp.data,
-            instruments: respostas[7].data,
-            costItems: respostas[2].data,
-            costReviews: respostas[3].data,
-            costAllocations: respostas[4].data,
-            irrf: respostas[5].data,
-            irrfGroups: respostas[6].data
-          });
+          dadosApuracao = {
+            notes: parcial.notes,
+            trades: parcial.trades,
+            irrfRecords: parcial.irrfRecords
+          };
+          pendencias = Array.isArray(parcial.pendencias) ? parcial.pendencias : [];
+          novoStatus = pendencias.length ? "partial" : "ready";
+        } else {
+          dadosApuracao = root.FiscalApuracaoAdaptador.mapear(argsAdaptador);
           if (!dadosApuracao || !Array.isArray(dadosApuracao.notes) ||
               !Array.isArray(dadosApuracao.trades) ||
               !Array.isArray(dadosApuracao.irrfRecords)) {
             throw new Error("O adaptador retornou dados mensais incompletos.");
           }
-          const estadoAtual = ctx.state;
-          if (!estadoAtual || !Array.isArray(estadoAtual.notas) ||
-              !Array.isArray(estadoAtual.lotes)) {
-            throw new Error("Estado fiscal local inválido; nenhuma alteração foi aplicada.");
-          }
+        }
+        const estadoAtual = ctx.state;
+        if (!estadoAtual || !Array.isArray(estadoAtual.notas)) {
+          throw new Error("Estado fiscal local inválido; nenhuma alteração foi aplicada.");
+        }
 
-          // O Supabase é a fonte oficial. Cópias correspondentes do navegador
-          // são substituídas pelo conteúdo remoto; apenas itens sem par ficam
-          // em memória como pendências, nunca como registros fiscais oficiais.
-          const reconciliacaoNotas = mapper.reconciliarNotasComoFonteOficial(
-            estadoAtual.notas, notasRemotas
-          );
-          if (!reconciliacaoNotas || !Array.isArray(reconciliacaoNotas.notas) ||
-              !Array.isArray(reconciliacaoNotas.pendentes)) {
-            throw new Error("Reconciliação de notas remotas inválida.");
-          }
-          const lotesMapeados = creditMapper.mapRemote(creditResp.data, owner);
-          const reconciliacaoCreditos = creditMapper.reconcileLocalCandidates(
-            estadoAtual.lotes, lotesMapeados.lots
-          );
-          if (!reconciliacaoCreditos || !Array.isArray(reconciliacaoCreditos.lots) ||
-              !Array.isArray(reconciliacaoCreditos.pending)) {
-            throw new Error("Reconciliação de créditos remotos inválida.");
-          }
+        // O Supabase é a fonte oficial das notas. A reconciliação do Módulo 2
+        // não lê nem altera lotes/créditos do Módulo 3.
+        const reconciliacaoNotas = mapper.reconciliarNotasComoFonteOficial(
+          estadoAtual.notas, notasRemotas
+        );
+        if (!reconciliacaoNotas || !Array.isArray(reconciliacaoNotas.notas) ||
+            !Array.isArray(reconciliacaoNotas.pendentes)) {
+          throw new Error("Reconciliação de notas remotas inválida.");
+        }
+        if (!atual()) return;
 
-          estadoAtual.notas = reconciliacaoNotas.notas;
-          estadoAtual.lotes = reconciliacaoCreditos.lots;
-          // Coleções fiscais enriquecidas são mantidas apenas em memória para
-          // a apuração. Nenhuma dessas linhas é copiada para localStorage,
-          // IndexedDB, sessão ou escrita remota.
-          root.FiscalApuracaoDados = dadosApuracao;
-          ctx.pendentesNotas = reconciliacaoNotas.pendentes;
-          ctx.pendentesCreditos = reconciliacaoCreditos.pending;
-          ctx.statusCreditos = "ready";
-          liberarPendente();
-          ctx.renderNotas();
-          ctx.renderAudit();
-          ctx.renderizarEstado();
-        } catch (erro) {
-          if (token !== tokenAtual) return retorno;
-          if (ctx.owner !== owner || ctx.geracao !== geracao ||
-              ctx.remoteOwner !== owner || ctx.remoteGeracao !== geracao) return retorno;
-          root.FiscalApuracaoDados = null;
+        estadoAtual.notas = reconciliacaoNotas.notas;
+        // Coleções fiscais enriquecidas são mantidas apenas em memória para
+        // a apuração. Nenhuma dessas linhas é copiada para localStorage,
+        // IndexedDB, sessão ou escrita remota.
+        root.FiscalApuracaoDados = dadosApuracao;
+        ctx.pendentesNotas = reconciliacaoNotas.pendentes;
+        ctx.pendenciasApuracao = pendencias;
+        ctx.statusApuracao = novoStatus;
+        ctx.erroApuracao = novoStatus === "partial"
+          ? (pendencias[0] && pendencias[0].message
+            ? pendencias[0].message
+            : "Há pendência fiscal que bloqueia a DARF.")
+          : "";
+        ctx.renderNotas();
+        ctx.renderAudit();
+        ctx.renderPainel();
+      } catch (erro) {
+        if (!atual()) return;
+        root.FiscalApuracaoDados = null;
+        ctx.statusApuracao = "error";
+        ctx.erroApuracao = erro && erro.message
+          ? erro.message
+          : "Falha ao validar o cadastro fiscal remoto; a apuração foi bloqueada.";
+        ctx.pendenciasApuracao = [];
+        ctx.pendentesNotas = [];
+        ctx.renderNotas();
+        ctx.renderAudit();
+        ctx.renderPainel();
+      }
+    }
+
+    async function fiscalCarregarDadosRemotosComNotas(owner, geracao) {
+      const argsOriginais = arguments;
+      const self = this;
+      if (!ctx.modoAtivo || typeof owner !== "string" || !Number.isSafeInteger(geracao)) {
+        return original.apply(self, argsOriginais);
+      }
+      if (ctx.owner !== owner || ctx.geracao !== geracao) {
+        // Chamada obsoleta de outra sessão/geração: nada do módulo é iniciado.
+        return undefined;
+      }
+      ctx.ownerApuracao = owner;
+      ctx.geracaoApuracao = geracao;
+      ctx.statusApuracao = "loading";
+      ctx.erroApuracao = "";
+      ctx.pendenciasApuracao = [];
+      ctx.pendentesNotas = [];
+      ctx.renderNotas();
+      ctx.renderPainel();
+
+      // Três leituras independentes: abertura/conferências (Módulo 3A),
+      // créditos (Módulo 3B) e notas/custos/IRRF (Módulo 2). Cada uma tem
+      // estado, erro, proprietário e geração próprios.
+      const pAbertura = Promise.resolve().then(function () {
+        return original.apply(self, argsOriginais);
+      }).catch(function (erro) {
+        if (ctx.owner === owner && ctx.geracao === geracao &&
+            ctx.remoteOwner === owner && ctx.remoteGeracao === geracao) {
           ctx.status = "error";
-          ctx.statusCreditos = "error";
-          ctx.pendentesNotas = [];
-          ctx.pendentesCreditos = [];
           ctx.erro = erro && erro.message
             ? erro.message
-            : "Falha ao validar o cadastro fiscal remoto; a apuração foi bloqueada.";
-          liberarPendente();
-          ctx.renderNotas();
-          ctx.renderAudit();
-          ctx.renderizarEstado();
+            : "Falha ao carregar saldos e conferências remotos.";
+          if (typeof ctx.renderizarEstado === "function") ctx.renderizarEstado();
         }
-        return retorno;
-      } finally {
-        liberarPendente();
-      }
+        return undefined;
+      });
+      const pCreditos = typeof ctx.carregarCreditosRemotos === "function"
+        ? Promise.resolve().then(function () {
+            return ctx.carregarCreditosRemotos(owner, geracao);
+          })
+        : Promise.resolve().then(function () {
+            if (ctx.owner === owner && ctx.geracao === geracao) {
+              ctx.statusCreditos = "error";
+              ctx.erroCreditos = "Carregador de créditos indisponível.";
+              if (typeof ctx.renderLotes === "function") ctx.renderLotes();
+              if (typeof ctx.renderPainel === "function") ctx.renderPainel();
+            }
+            return { ok: false, error: "Carregador de créditos indisponível." };
+          });
+      const pApuracao = carregarApuracaoRemota(owner, geracao);
+      const resultados = await Promise.allSettled([pAbertura, pCreditos, pApuracao]);
+      return resultados[0].status === "fulfilled" ? resultados[0].value : undefined;
     }
     fiscalCarregarDadosRemotosComNotas.__fiscalNotasRemotasWrapped = true;
     root.fiscalCarregarDadosRemotos = fiscalCarregarDadosRemotosComNotas;
