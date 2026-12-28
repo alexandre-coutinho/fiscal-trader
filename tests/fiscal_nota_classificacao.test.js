@@ -262,6 +262,8 @@ test("interface apresenta somente modalidade fiscal Comum/Day Trade e mercado em
   assert.doesNotMatch(INDEX, />Swing Trade<\/option>/);
   assert.doesNotMatch(INDEX, />Outra<\/option>/);
   assert.doesNotMatch(INDEX, />Não informada<\/option>/);
+  assert.doesNotMatch(INDEX, /<select data-c="operational_strategy"/);
+  assert.match(INDEX, /<select id="f_formulario">[\s\S]*?Day Trade \/ Futuros[\s\S]*?Ações à vista/);
 });
 
 test("formulário grava classificação aditiva sem remover modo ou modalidade legados", () => {
