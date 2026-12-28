@@ -112,8 +112,14 @@
     "supersedes_line_id", "novo"
   ];
 
-  const MODALIDADES_LOCAIS = ["", "common", "day_trade"];
-  const TAX_MODALITIES = ["comum", "day_trade", "nao_classificado"];
+  const MODALIDADES_LOCAIS = ["common", "day_trade"];
+  const TAX_MODALITIES = ["comum", "day_trade"];
+  const MARKETS = ["a_vista", "opcoes", "futuro"];
+  const ASSET_CATEGORIES_BY_MARKET = Object.freeze({
+    a_vista: ["acao", "fii", "etf", "bdr"],
+    opcoes: ["opcao"],
+    futuro: ["futuro_dolar", "futuro_indice"]
+  });
   const MODALITY_ORIGINALS = ["comum", "day_trade"];
   const LOT_TYPES = ["padrao", "fracionario"];
   const STRATEGIES = ["swing_trade", "outra", "nao_informada"];
@@ -825,8 +831,8 @@
         signedCents += grossCents;
       }
       ticker(linha.ticker, campo + ".ticker");
-      if (linha.market !== "a_vista") {
-        throw falha("MERCADO_INVALIDO", campo + ".market", "linha v3 exige a_vista");
+      if (MARKETS.indexOf(linha.market) === -1) {
+        throw falha("MERCADO_INVALIDO", campo + ".market", "mercado da linha deve ser À Vista, Opções ou Futuros");
       }
       permitido(linha.tax_modality, TAX_MODALITIES, campo + ".tax_modality");
       if (linha.modality_original !== null) {
@@ -1523,11 +1529,20 @@
         }
         idsLinhas.add(chaveLocal);
 
+        const mercadoLinha = linha.market ||
+          (nota.modo === "day_trade_futuros" ? "futuro" : "a_vista");
+        const categoriasMercado = ASSET_CATEGORIES_BY_MARKET[mercadoLinha] || [];
+        if (MARKETS.indexOf(mercadoLinha) === -1) {
+          bloquear("MERCADO_INVALIDO", "nota.linhas[" + i + "].market", "selecione À Vista, Opções ou Futuros");
+        }
+        if (nota.modo === "day_trade_futuros" && mercadoLinha !== "futuro") {
+          bloquear("MERCADO_INVALIDO", "nota.linhas[" + i + "].market", "o padrão Day Trade/Futuros exige mercado Futuros");
+        }
         const instrumento = instrumentos ? instrumentos.get(normalizarChaveTicker(linha.mercadoria)) : null;
         if (!instrumento) {
           bloquear("INSTRUMENTO_AUSENTE", "nota.linhas[" + i + "].mercadoria", "instrumento inexistente no catalogo");
-        } else if (ALLOWED_ASSET_CATEGORIES.indexOf(instrumento.asset_category) === -1) {
-          bloquear("INSTRUMENTO_NAO_AVISTA", "instrumento.asset_category", "instrumento nao e de mercado a vista");
+        } else if (categoriasMercado.indexOf(instrumento.asset_category) === -1) {
+          bloquear("INSTRUMENTO_MERCADO_DIVERGENTE", "instrumento.asset_category", "categoria do instrumento não corresponde ao mercado selecionado");
         }
         if (instrumento && linha.vencimento && instrumento.expiry_date) {
           const desejado = String(linha.vencimento).trim();
@@ -1596,7 +1611,7 @@
           ? ""
           : linha.modalidade;
         if (MODALIDADES_LOCAIS.indexOf(modalidade) === -1) {
-          bloquear("MODALIDADE_INVALIDA", "nota.linhas[" + i + "].modalidade", "modalidade invalida");
+          bloquear("MODALIDADE_INVALIDA", "nota.linhas[" + i + "].modalidade", "selecione Comum ou Day Trade");
         }
         const taxModality = modalidade === "common" ? "comum"
           : modalidade === "day_trade" ? "day_trade" : "nao_classificado";
@@ -1685,9 +1700,9 @@
           line_lineage_id: lineLineageId,
           line_number: numeroLinha,
           lot_type: lotType,
-          market: "a_vista",
+          market: mercadoLinha,
           modality_original: modalityOriginal,
-          operational_strategy: strategy,
+          operational_strategy: "nao_informada",
           position_group_key: null,
           price: preco === null ? 0 : preco,
           quantity: quantidade === null ? 0 : quantidade,
