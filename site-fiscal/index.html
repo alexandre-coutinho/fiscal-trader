@@ -1882,7 +1882,8 @@ function addLinha(vals){
   const camposComuns =
     '<td><input type="hidden" data-c="id" value="' + esc(v.id || "") + '"><select data-c="lado"><option value="C"' + (lado==="C"?" selected":"") + '>C</option><option value="V"' + (lado==="V"?" selected":"") + '>V</option></select></td>';
   const colunaModalidade = '<td>' + htmlModalidadeSelecionada(modalidade) + '</td>';
-  const colunaMercado = '<td>' + htmlMercadoSelecionado(mercado, modo !== "acoes_a_vista") + '</td>';
+  const colunaMercado = '<td>' + htmlMercadoSelecionado(mercado, modo !== "acoes_a_vista") +
+    '<input type="hidden" data-c="operational_strategy" value="' + esc(estrategiaLegada) + '"></td>';
   const colunaValor =
     '<td><input data-c="valor" value="' + esc(v.valor === undefined ? "" : v.valor) + '" placeholder="100,00"></td>' +
     '<td><select data-c="dc"><option value="D"' + (dc==="D"?" selected":"") + '>D</option><option value="C"' + (dc==="C"?" selected":"") + '>C</option><option value=""' + (dc===""?" selected":"") + '>—</option></select></td>';
@@ -1947,7 +1948,7 @@ function lerLinhas(){
       const dc = g("dc");
       const modalidade = g("modalidade");
       const mercadoLinha = g("market") || "a_vista";
-      const estrategia = estrategiaLegada;
+      const estrategia = g("operational_strategy") || "nao_informada";
       const idExistente = g("id");
       const ticker = g("mercadoria");
       const quantidade = Number(g("qtd"));
@@ -2001,7 +2002,7 @@ function lerLinhas(){
     const lado = g("lado"), dc = g("dc");
     const modalidade = g("modalidade");
     const mercadoLinha = g("market") || "futuro";
-    const estrategia = estrategiaLegada;
+    const estrategia = g("operational_strategy") || "nao_informada";
     const idExistente = g("id");
     const valor = parseBR(g("valor"));
     const qtd = Number(g("qtd"));
