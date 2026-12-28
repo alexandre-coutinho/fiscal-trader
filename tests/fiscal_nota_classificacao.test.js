@@ -117,7 +117,7 @@ test("tipo documental DAY TRADE bloqueia conflito com modalidade legada comum", 
 });
 
 test("novas notas podem receber modelo de documento específico mantendo os campos legados", () => {
-  const nota = notaLegada("acoes_a_vista", ["common", ""]);
+  const nota = notaLegada("acoes_a_vista", ["common", "day_trade"]);
   const metadados = Classificacao.criarMetadadosNota(nota, "acoes_a_vista_v1");
 
   assert.equal(metadados.classification_schema, Classificacao.SCHEMA);
@@ -125,7 +125,7 @@ test("novas notas podem receber modelo de documento específico mantendo os camp
   assert.equal(metadados.entry_model, "acoes_a_vista_v1");
   assert.deepEqual(metadados.lines, [
     { tax_modality: "comum", market: "a_vista", operational_strategy: "nao_informada" },
-    { tax_modality: "nao_classificado", market: "a_vista", operational_strategy: "nao_informada" }
+    { tax_modality: "day_trade", market: "a_vista", operational_strategy: "nao_informada" }
   ]);
   assert.equal(nota.modo, "acoes_a_vista");
   assert.equal(nota.linhas[0].modalidade, "common");
