@@ -439,14 +439,14 @@ footer a{color:var(--accent)}
       <div class="muted" id="painelPrejuizoAnteriorInfo">Saldo disponível para compensação nos períodos seguintes.</div>
     </div>
     <div class="card">
-      <div class="k">Vendas Swing Trade (mês vigente)</div>
-      <div class="v" id="painelSwingVendas">n/c</div>
-      <div class="muted" id="painelSwingVendasInfo">Aguardando dados fiscais válidos.</div>
+      <div class="k">Resultado de Operações Comuns (mês vigente)</div>
+      <div class="v" id="painelComumMes">n/c</div>
+      <div class="muted" id="painelComumMesInfo">Aguardando dados fiscais válidos.</div>
     </div>
     <div class="card">
-      <div class="k">Resultado Swing Trade (ano corrente)</div>
-      <div class="v" id="painelSwingResultado">n/c</div>
-      <div class="muted" id="painelSwingResultadoInfo">Aguardando dados fiscais válidos.</div>
+      <div class="k">Resultado de Operações Comuns (ano corrente)</div>
+      <div class="v" id="painelComumAno">n/c</div>
+      <div class="muted" id="painelComumAnoInfo">Aguardando dados fiscais válidos.</div>
     </div>
   </div>
   <div id="painelApuracaoAviso" class="info" hidden></div>
@@ -3408,22 +3408,104 @@ function saldoPrejuizoHomologadoDisponivel(mes) {
   return total;
 }
 
-function calcularIndicadoresSwing(mes) {
+function modalidadeFiscalOperacaoComum(trade) {
+  const raw = trade && (trade.taxModality || trade.tax_modality || trade.modality);
+  return raw === "common" ? "comum" : raw;
+}
+
+function calcularIndicadoresOperacoesComuns(mes) {
   if (!window.FiscalApuracaoMensal ||
       typeof window.FiscalApuracaoMensal.calcular !== "function" ||
       !window.FiscalApuracaoDados) {
     throw new Error("Motor ou dados completos da apuração mensal indisponíveis.");
   }
   const dados = window.FiscalApuracaoDados;
-  // Para Swing, apenas operações comuns são necessárias; Day Trade e Futuros
-  // não podem derrubar os cards Swing por pendências de outro escopo.
-  const tradesComuns = (dados.trades || []).filter(function (t) {
-    const mod = t && (t.taxModality || t.tax_modality || t.modality);
-    return mod !== "day_trade";
+  if (!Array.isArray(dados.trades) || !Array.isArray(dados.notes)) {
+    throw new Error("Operações ou notas da apuração mensal indisponíveis.");
+  }
+
+  // O indicador usa exclusivamente a Modalidade fiscal Comum. Estratégia
+  // operacional não participa da seleção nem é presumida.
+  const tradesComunsOriginais = dados.trades.filter(function (trade) {
+    return modalidadeFiscalOperacaoComum(trade) === "comum";
   });
+  const tradesPorNota = new Map();
+  dados.trades.forEach(function (trade) {
+    const noteId = trade && (trade.noteId || trade.note_id);
+    if (!noteId) return;
+    if (!tradesPorNota.has(noteId)) tradesPorNota.set(noteId, []);
+    tradesPorNota.get(noteId).push(trade);
+  });
+  const notasPorId = new Map(dados.notes.map(function (note) {
+    return [note.id, note];
+  }));
+  const copiasPorOrigem = new Map();
+  const tradesComuns = tradesComunsOriginais.map(function (trade) {
+    const copia = Object.assign({}, trade, {
+      // Mantém compatibilidade com o motor atual sem usar estratégia
+      // operacional no resultado financeiro de Operações Comuns.
+      operationalStrategy: "nao_informada",
+      operational_strategy: "nao_informada"
+    });
+    copiasPorOrigem.set(trade, copia);
+    return copia;
+  });
+
+  // O total de custos da nota é informação financeira. Para uma nota com uma
+  // única operação comum, pode ser atribuído sem rateio; notas com várias
+  // operações exigem rateios por operação já registrados.
+  tradesPorNota.forEach(function (linhas, noteId) {
+    const comunsDaNota = linhas.filter(function (trade) {
+      return modalidadeFiscalOperacaoComum(trade) === "comum";
+    });
+    if (!comunsDaNota.length) return;
+    if (comunsDaNota.length !== linhas.length) {
+      throw new Error("A nota mistura modalidades fiscais; os custos ainda não estão atribuídos às Operações Comuns.");
+    }
+    const note = notasPorId.get(noteId);
+    if (!note) {
+      throw new Error("Nota de origem ausente para uma ou mais Operações Comuns.");
+    }
+    const linhasNota = Array.isArray(note.linhas) ? note.linhas : [];
+    if (linhasNota.some(function (line) {
+      const modality = line && (line.tax_modality || line.modalidade);
+      return modality !== "comum" && modality !== "common";
+    })) {
+      throw new Error("A nota contém modalidades fiscais distintas e exige atribuição individual dos custos.");
+    }
+    if (linhasNota.length && linhasNota.length !== linhas.length) {
+      throw new Error("A quantidade de linhas da nota não confere com as operações registradas.");
+    }
+    const custoNota = note.total_costs_cents;
+    if (!Number.isSafeInteger(custoNota) || custoNota < 0) {
+      throw new Error("A nota não possui o custo financeiro total identificado em centavos.");
+    }
+    const taxasRegistradas = linhas.reduce(function (sum, trade) {
+      const value = trade.taxFeesCents !== undefined
+        ? trade.taxFeesCents : trade.tax_fees_cents;
+      if (!Number.isSafeInteger(value) || value < 0) {
+        throw new Error("Existe custo financeiro por operação com valor inválido.");
+      }
+      return sum + value;
+    }, 0);
+    if (linhas.length === 1) {
+      const copia = copiasPorOrigem.get(linhas[0]);
+      if (!copia) throw new Error("Não foi possível associar o custo à operação da nota.");
+      const taxaAtual = copia.taxFeesCents !== undefined
+        ? copia.taxFeesCents : copia.tax_fees_cents;
+      if (taxaAtual > custoNota) {
+        throw new Error("O custo já atribuído à operação supera o custo financeiro total da nota.");
+      }
+      copia.taxFeesCents = custoNota;
+    } else if (taxasRegistradas !== custoNota) {
+      throw new Error("Custos de nota com várias operações aguardam rateio financeiro por operação.");
+    }
+  });
+
+  const ano = mes.slice(0, 4);
   const resultado = window.FiscalApuracaoMensal.calcular({
     month: mes,
-    startMonth: mes >= "2026-01" ? "2026-01" : mes,
+    startMonth: ano + "-01",
     notes: [],
     trades: tradesComuns,
     irrfRecords: [],
@@ -3434,7 +3516,21 @@ function calcularIndicadoresSwing(mes) {
     openingDayTradeIrrfCents: 0,
     openingDarfCarryCents: 0
   });
-  return resultado.swing;
+  const mesCalculado = (resultado.monthly || []).find(function (item) {
+    return item.month === mes;
+  });
+  if (!mesCalculado) {
+    throw new Error("O resultado da competência não foi produzido pelo motor.");
+  }
+  const resultadoAno = (resultado.monthly || []).reduce(function (sum, item) {
+    return item.month.slice(0, 4) === ano
+      ? sum + item.commonResultCents : sum;
+  }, 0);
+  return {
+    monthResultCents: mesCalculado.commonResultCents,
+    yearResultCents: resultadoAno,
+    year: ano
+  };
 }
 
 function calcularResultadoDayTradeAnual(mes) {
@@ -3474,150 +3570,42 @@ function calcularResultadoDayTradeAnual(mes) {
 /* Vendas Swing classificadas no período: mesma regra de seleção do motor
  * (ações à vista, modalidade comum, estratégia operacional swing_trade e lado
  * venda), sem depender de estoque, custo médio ou custos revisados. */
-function calcularVendasSwingClassificadas(mes) {
-  const dados = window.FiscalApuracaoDados;
-  if (!dados || !Array.isArray(dados.trades)) {
-    throw new Error("Operações da apuração mensal indisponíveis.");
-  }
-  let vendas = 0;
-  let pendentes = 0;
-  dados.trades.forEach(function (t) {
-    if (!t) return;
-    const mod = t.taxModality === "common" ? "comum" : (t.taxModality || t.tax_modality || t.modality);
-    if (mod !== "comum") return;
-    // Operações fora do escopo de ações à vista não integram os cards Swing.
-    if (t.mode !== "acoes_a_vista" || t.market !== "a_vista" || t.assetCategory !== "acao") return;
-    const data = String(t.tradeDate || t.data_pregao || "");
-    if (!/^\d{4}-\d{2}/.test(data)) {
-      throw new Error("Operação comum sem data válida.");
-    }
-    const mesOp = data.slice(0, 7);
-    if (mesOp > mes) return;
-    const side = t.side === "compra" || t.side === "venda" ? t.side
-      : (t.side === "C" ? "compra" : (t.side === "V" ? "venda" : null));
-    if (!side) throw new Error("Operação comum sem lado de compra/venda.");
-    const rawStrategy = t.operationalStrategy !== undefined ? t.operationalStrategy
-      : t.operational_strategy;
-    const strategy = rawStrategy === undefined || rawStrategy === null || rawStrategy === ""
-      ? "nao_informada" : rawStrategy;
-    if (strategy !== "swing_trade" && strategy !== "outra") {
-      pendentes += 1;
-      return;
-    }
-    if (strategy === "swing_trade" && side === "venda" && mesOp === mes) {
-      if (!Number.isSafeInteger(t.grossValueCents) || t.grossValueCents < 0) {
-        throw new Error("Venda classificada com valor inválido.");
-      }
-      vendas += t.grossValueCents;
-    }
-  });
-  return { vendasCents: vendas, pendentes: pendentes };
-}
-
-function atualizarCardsSwing() {
-  const elVendas = document.getElementById("painelSwingVendas");
-  const elVendasInfo = document.getElementById("painelSwingVendasInfo");
-  const elResultado = document.getElementById("painelSwingResultado");
-  const elResultadoInfo = document.getElementById("painelSwingResultadoInfo");
-  function bloquear(motivo) {
-    if (elVendas) elVendas.textContent = "n/c";
-    if (elResultado) elResultado.textContent = "n/c";
-    if (elVendasInfo) elVendasInfo.textContent = motivo;
-    if (elResultadoInfo) elResultadoInfo.textContent = motivo;
+function atualizarCardsOperacoesComuns() {
+  const elMes = document.getElementById("painelComumMes");
+  const elMesInfo = document.getElementById("painelComumMesInfo");
+  const elAno = document.getElementById("painelComumAno");
+  const elAnoInfo = document.getElementById("painelComumAnoInfo");
+  function indisponivel(motivo) {
+    if (elMes) elMes.textContent = "n/c";
+    if (elAno) elAno.textContent = "n/c";
+    if (elMesInfo) elMesInfo.textContent = motivo;
+    if (elAnoInfo) elAnoInfo.textContent = motivo;
   }
   if (!fiscalApuracaoRemotaDadosDisponiveis()) {
-    bloquear(fiscalApuracaoRemotaMensagem() ||
+    indisponivel(fiscalApuracaoRemotaMensagem() ||
       "Dados fiscais remotos indisponíveis ou pendentes de conciliação.");
     return;
   }
   let atual;
   try {
     atual = competenciaAtualSaoPaulo();
+    const resultado = calcularIndicadoresOperacoesComuns(atual.month);
+    const moeda = function (centavos) {
+      return (centavos < 0 ? "-R$ " : "R$ ") + fmt(Math.abs(centavos));
+    };
+    if (elMes) elMes.textContent = moeda(resultado.monthResultCents);
+    if (elAno) elAno.textContent = moeda(resultado.yearResultCents);
+    if (elMesInfo) {
+      elMesInfo.textContent = "Mês vigente " + atual.month.slice(5, 7) + "/" + atual.year +
+        " · Modalidade fiscal Comum · resultado líquido realizado, com custos financeiros documentados.";
+    }
+    if (elAnoInfo) {
+      elAnoInfo.textContent = "Ano corrente " + atual.year +
+        " · acumulado de Operações Comuns · custo médio ponderado · indicador financeiro, não DARF.";
+    }
   } catch (error) {
-    bloquear("Não foi possível determinar a data vigente no fuso de São Paulo.");
-    return;
-  }
-
-  // 1) Vendas Swing Trade: condição própria (vendas classificadas no
-  // período). Não depende de custos revisados, preço médio ou estoque.
-  const bloqueiosVendas = fiscalPendenciasQueBloqueiamSwingVendas();
-  if (bloqueiosVendas.length) {
-    if (elVendas) elVendas.textContent = "n/c";
-    if (elVendasInfo) {
-      elVendasInfo.textContent = "Vendas Swing Trade indisponíveis: " +
-        fiscalTextoPendencias(bloqueiosVendas, "dados de vendas incompletos.");
-    }
-  } else {
-    try {
-      const vendasInfo = calcularVendasSwingClassificadas(atual.month);
-      if (vendasInfo.pendentes > 0) {
-        if (elVendas) elVendas.textContent = "n/c";
-        if (elVendasInfo) {
-          elVendasInfo.textContent = "Classificação operacional pendente em " +
-            vendasInfo.pendentes + " operação(ões) comum(ns); vendas Swing Trade não são presumidas.";
-        }
-      } else {
-        if (elVendas) elVendas.textContent = "R$ " + fmt(vendasInfo.vendasCents);
-        if (elVendasInfo) {
-          elVendasInfo.textContent = "Mês vigente " + atual.month.slice(5, 7) + "/" + atual.year +
-            " · ações à vista Swing Trade · valor bruto das vendas";
-        }
-      }
-    } catch (error) {
-      if (elVendas) elVendas.textContent = "n/c";
-      if (elVendasInfo) {
-        elVendasInfo.textContent = "Vendas Swing Trade indisponíveis: " +
-          (error && error.message ? error.message : "dados de vendas inconsistentes.");
-      }
-    }
-  }
-
-  // 2) Resultado Swing Trade: exige histórico, preço médio, custos e
-  // estoque comprovados; custo pendente de outra modalidade não bloqueia.
-  const bloqueiosResultado = fiscalPendenciasQueBloqueiamSwingResultado();
-  if (bloqueiosResultado.length) {
-    if (elResultado) elResultado.textContent = "n/c";
-    if (elResultadoInfo) {
-      elResultadoInfo.textContent = "Resultado Swing Trade indisponível: " +
-        fiscalTextoPendencias(bloqueiosResultado,
-          "histórico, preço médio, custos ou estoque pendentes.");
-    }
-    return;
-  }
-  let swing;
-  try {
-    swing = calcularIndicadoresSwing(atual.month);
-  } catch (error) {
-    if (elResultado) elResultado.textContent = "n/c";
-    if (elResultadoInfo) {
-      elResultadoInfo.textContent = "Resultado Swing Trade indisponível: " +
-        (error && error.message ? error.message : "histórico, preço médio, custos ou estoque pendentes.");
-    }
-    return;
-  }
-  if (!swing) {
-    if (elResultado) elResultado.textContent = "n/c";
-    if (elResultadoInfo) {
-      elResultadoInfo.textContent = "Resultado Swing Trade indisponível no contrato da apuração.";
-    }
-    return;
-  }
-  if (swing.status !== "calculada") {
-    const pendentes = Number(swing.pendingCount) || 0;
-    if (elResultado) elResultado.textContent = "n/c";
-    if (elResultadoInfo) {
-      elResultadoInfo.textContent = "Classificação operacional pendente em " + pendentes +
-        " operação(ões) comum(ns); Swing Trade não é presumido.";
-    }
-    return;
-  }
-  const resultado = swing.targetYearResultCents || 0;
-  if (elResultado) {
-    elResultado.textContent = (resultado < 0 ? "-R$ " : "R$ ") + fmt(Math.abs(resultado));
-  }
-  if (elResultadoInfo) {
-    elResultadoInfo.textContent = "Ano corrente " + atual.year +
-      " · ações à vista Swing Trade · custo médio ponderado · sem IRRF/DARF";
+    indisponivel("Resultado das Operações Comuns indisponível: " +
+      (error && error.message ? error.message : "histórico, custos ou estoque não conciliados."));
   }
 }
 
@@ -3634,7 +3622,7 @@ function atualizarPainelApuracao() {
   const elAviso = document.getElementById("painelApuracaoAviso");
   const remotoAtivo = fiscalDadosRemotosModoAtivo();
   const dadosDisponiveis = fiscalApuracaoRemotaDadosDisponiveis();
-  atualizarCardsSwing();
+  atualizarCardsOperacoesComuns();
 
   // Condições próprias por indicador; nenhum assume zero quando indisponível.
   const darfPronto = fiscalApuracaoRemotaExigirPronto();
@@ -7274,7 +7262,7 @@ function fiscalApuracaoRemotaMensagem() {
       .filter(function (m, i, arr) { return m && arr.indexOf(m) === i; })
       .slice(0, 3);
     return (primeiras.length ? primeiras.join(" ") : (fiscalApuracaoRemotaErro || "Há pendências fiscais.")) +
-      " A DARF e o Resultado Swing Trade ficam bloqueados até a revisão fiscal completa.";
+      " A DARF permanece bloqueada até a revisão fiscal completa. O resultado financeiro das Operações Comuns é apresentado separadamente quando há histórico e custos atribuíveis às operações.";
   }
   return "";
 }

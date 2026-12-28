@@ -108,11 +108,11 @@ function criarContexto(fixedNow) {
 function trade(id, date, side, qty, grossCents, feesCents, extra) {
   return Object.assign({
     id,
-    noteId: "nota-" + id,
+    noteId: null,
     lineNumber: 1,
     mode: "acoes_a_vista",
     taxModality: "comum",
-    operationalStrategy: "swing_trade",
+    operationalStrategy: "nao_informada",
     side,
     ticker: "PETR4",
     instrumentId: "inst-petr4",
@@ -149,32 +149,32 @@ function dadosPadrao() {
   };
 }
 
-test("cards Swing ficam a direita dos cards existentes com layout desktop e mobile sem rolagem horizontal", () => {
+test("cards Operações Comuns ficam a direita dos cards existentes com layout desktop e mobile sem rolagem horizontal", () => {
   const html = fs.readFileSync(INDEX, "utf8");
   const idDarf = html.indexOf('id="painelDarf"');
   const idSaldo = html.indexOf('id="painelSaldo"');
   const idPrejuizo = html.indexOf('id="painelPrejuizoAnterior"');
-  const idVendas = html.indexOf('id="painelSwingVendas"');
-  const idResultado = html.indexOf('id="painelSwingResultado"');
+  const idVendas = html.indexOf('id="painelComumMes"');
+  const idResultado = html.indexOf('id="painelComumAno"');
   assert.ok(idDarf > 0 && idSaldo > idDarf && idPrejuizo > idSaldo);
   assert.ok(idVendas > idPrejuizo && idResultado > idVendas, "ordem dos cards no painel");
-  assert.match(html, /Vendas Swing Trade \(mês vigente\)/);
-  assert.match(html, /Resultado Swing Trade \(ano corrente\)/);
+  assert.match(html, /Resultado de Operações Comuns \(mês vigente\)/);
+  assert.match(html, /Resultado de Operações Comuns \(ano corrente\)/);
   assert.match(html, /#painelApuracao\{grid-template-columns:repeat\(auto-fit,minmax\(200px,1fr\)\)\}/);
   assert.match(html, /\.res \.card\{[^}]*min-width:0;overflow-wrap:anywhere\}/);
   assert.match(html, /@media\(max-width:560px\)\{#painelApuracao\{grid-template-columns:minmax\(0,1fr\)\}\}/);
 });
 
-test("cards Swing exibem vendas do mês vigente e resultado anual via motor, excluindo DT e 'outra'", () => {
+test("cards Operações Comuns exibem resultado líquido mensal e acumulado anual, incluindo estratégia não informada e excluindo Day Trade", () => {
   const { contexto } = criarContexto("2026-12-15T15:00:00.000Z");
   contexto.FiscalApuracaoDados = dadosPadrao();
   contexto.document.getElementById("f_mes").value = "2026-12";
   vm.runInContext("atualizarPainelApuracao();", contexto);
-  assert.equal(contexto.document.getElementById("painelSwingVendas").textContent, "R$ 800,00");
-  assert.equal(contexto.document.getElementById("painelSwingResultado").textContent, "R$ 1.046,00");
-  assert.match(contexto.document.getElementById("painelSwingVendasInfo").textContent, /12\/2026/);
-  assert.match(contexto.document.getElementById("painelSwingResultadoInfo").textContent, /Ano corrente 2026/);
-  assert.match(contexto.document.getElementById("painelSwingResultadoInfo").textContent, /sem IRRF\/DARF/);
+  assert.equal(contexto.document.getElementById("painelComumMes").textContent, "R$ 149,50");
+  assert.equal(contexto.document.getElementById("painelComumAno").textContent, "R$ 1.146,00");
+  assert.match(contexto.document.getElementById("painelComumMesInfo").textContent, /12\/2026/);
+  assert.match(contexto.document.getElementById("painelComumAnoInfo").textContent, /Ano corrente 2026/);
+  assert.match(contexto.document.getElementById("painelComumAnoInfo").textContent, /não DARF/);
 
   // Atualiza ao mudar os dados em memória durante a sessão.
   contexto.FiscalApuracaoDados = {
@@ -186,46 +186,47 @@ test("cards Swing exibem vendas do mês vigente e resultado anual via motor, exc
     ]
   };
   vm.runInContext("atualizarPainelApuracao();", contexto);
-  assert.equal(contexto.document.getElementById("painelSwingVendas").textContent, "R$ 15,00");
-  assert.equal(contexto.document.getElementById("painelSwingResultado").textContent, "R$ 5,00");
+  assert.equal(contexto.document.getElementById("painelComumMes").textContent, "R$ 5,00");
+  assert.equal(contexto.document.getElementById("painelComumAno").textContent, "R$ 5,00");
 });
 
-test("cards Swing viram mês e ano no fuso de São Paulo na virada", () => {
+test("cards Operações Comuns viram mês e ano no fuso de São Paulo na virada", () => {
   const antesDaVirada = criarContexto("2027-01-01T02:30:00.000Z");
   antesDaVirada.contexto.FiscalApuracaoDados = dadosPadrao();
   antesDaVirada.contexto.document.getElementById("f_mes").value = "2026-12";
   vm.runInContext("atualizarPainelApuracao();", antesDaVirada.contexto);
-  assert.equal(antesDaVirada.contexto.document.getElementById("painelSwingVendas").textContent, "R$ 800,00");
-  assert.equal(antesDaVirada.contexto.document.getElementById("painelSwingResultado").textContent, "R$ 1.046,00");
-  assert.match(antesDaVirada.contexto.document.getElementById("painelSwingVendasInfo").textContent, /12\/2026/);
+  assert.equal(antesDaVirada.contexto.document.getElementById("painelComumMes").textContent, "R$ 149,50");
+  assert.equal(antesDaVirada.contexto.document.getElementById("painelComumAno").textContent, "R$ 1.146,00");
+  assert.match(antesDaVirada.contexto.document.getElementById("painelComumMesInfo").textContent, /12\/2026/);
 
   const depoisDaVirada = criarContexto("2027-01-01T03:00:00.000Z");
   depoisDaVirada.contexto.FiscalApuracaoDados = dadosPadrao();
   depoisDaVirada.contexto.document.getElementById("f_mes").value = "2027-01";
   vm.runInContext("atualizarPainelApuracao();", depoisDaVirada.contexto);
-  assert.equal(depoisDaVirada.contexto.document.getElementById("painelSwingVendas").textContent, "R$ 0,00");
-  assert.equal(depoisDaVirada.contexto.document.getElementById("painelSwingResultado").textContent, "R$ 0,00");
-  assert.match(depoisDaVirada.contexto.document.getElementById("painelSwingVendasInfo").textContent, /01\/2027/);
-  assert.match(depoisDaVirada.contexto.document.getElementById("painelSwingResultadoInfo").textContent, /Ano corrente 2027/);
+  assert.equal(depoisDaVirada.contexto.document.getElementById("painelComumMes").textContent, "R$ 0,00");
+  assert.equal(depoisDaVirada.contexto.document.getElementById("painelComumAno").textContent, "R$ 0,00");
+  assert.match(depoisDaVirada.contexto.document.getElementById("painelComumMesInfo").textContent, /01\/2027/);
+  assert.match(depoisDaVirada.contexto.document.getElementById("painelComumAnoInfo").textContent, /Ano corrente 2027/);
 });
 
-test("cards Swing bloqueiam com n/c quando falta classificação operacional", () => {
+test("cards Operações Comuns não dependem da estratégia operacional", () => {
   const { contexto } = criarContexto("2026-12-15T15:00:00.000Z");
   contexto.FiscalApuracaoDados = {
     notes: [],
     irrfRecords: [],
-    trades: [trade("b", "2026-12-01", "compra", 10, 1000, 0, {
-      operationalStrategy: "nao_informada"
-    })]
+    trades: [
+      trade("b", "2026-12-01", "compra", 10, 1000, 0, { operationalStrategy: "nao_informada" }),
+      trade("s", "2026-12-02", "venda", 10, 1500, 0, { operationalStrategy: "nao_informada" })
+    ]
   };
   contexto.document.getElementById("f_mes").value = "2026-12";
   vm.runInContext("atualizarPainelApuracao();", contexto);
-  assert.equal(contexto.document.getElementById("painelSwingVendas").textContent, "n/c");
-  assert.equal(contexto.document.getElementById("painelSwingResultado").textContent, "n/c");
-  assert.match(contexto.document.getElementById("painelSwingVendasInfo").textContent, /Classificação operacional pendente/);
+  assert.equal(contexto.document.getElementById("painelComumMes").textContent, "R$ 5,00");
+  assert.equal(contexto.document.getElementById("painelComumAno").textContent, "R$ 5,00");
+  assert.doesNotMatch(contexto.document.getElementById("painelComumMesInfo").textContent, /estratégia operacional/i);
 });
 
-test("cards Swing: venda classificada aparece, mas resultado sem estoque/custo inicial fica n/c em vez de zero", () => {
+test("cards Operações Comuns ficam indisponíveis quando falta estoque/custo inicial da posição", () => {
   const { contexto } = criarContexto("2026-12-15T15:00:00.000Z");
   contexto.FiscalApuracaoDados = {
     notes: [],
@@ -234,9 +235,51 @@ test("cards Swing: venda classificada aparece, mas resultado sem estoque/custo i
   };
   contexto.document.getElementById("f_mes").value = "2026-12";
   vm.runInContext("atualizarPainelApuracao();", contexto);
-  // Vendas Swing dependem apenas das vendas classificadas no período.
-  assert.equal(contexto.document.getElementById("painelSwingVendas").textContent, "R$ 15,00");
-  // Resultado Swing exige histórico, preço médio, custos e estoque comprovados.
-  assert.equal(contexto.document.getElementById("painelSwingResultado").textContent, "n/c");
-  assert.match(contexto.document.getElementById("painelSwingResultadoInfo").textContent, /estoque|custo de aquisição/i);
+  // Sem estoque/custo de aquisição suficiente, não se inventa resultado.
+  assert.equal(contexto.document.getElementById("painelComumMes").textContent, "n/c");
+  assert.equal(contexto.document.getElementById("painelComumAno").textContent, "n/c");
+  assert.match(contexto.document.getElementById("painelComumAnoInfo").textContent, /estoque|custo de aquisição/i);
+});
+
+test("Operações Comuns incluem custos financeiros documentados sem liberar a revisão fiscal", () => {
+  const { contexto } = criarContexto("2026-12-28T15:00:00.000Z");
+  contexto.FiscalApuracaoDados = {
+    notes: [
+      { id: "nota-compra", modo: "acoes_a_vista", data_pregao: "2026-12-08",
+        total_costs_cents: 120, linhas: [{ tax_modality: "comum" }] },
+      { id: "nota-venda", modo: "acoes_a_vista", data_pregao: "2026-12-09",
+        total_costs_cents: 121, linhas: [{ tax_modality: "comum" }] }
+    ],
+    irrfRecords: [],
+    trades: [
+      trade("buy-petr4", "2026-12-08", "compra", 100, 403200, 0, { noteId: "nota-compra" }),
+      trade("sell-petr4", "2026-12-09", "venda", 100, 409200, 0, { noteId: "nota-venda" })
+    ]
+  };
+  contexto.document.getElementById("f_mes").value = "2026-12";
+  vm.runInContext("atualizarPainelApuracao();", contexto);
+  assert.equal(contexto.document.getElementById("painelComumMes").textContent, "R$ 57,59");
+  assert.equal(contexto.document.getElementById("painelComumAno").textContent, "R$ 57,59");
+  assert.match(contexto.document.getElementById("painelComumMesInfo").textContent, /custos financeiros documentados/i);
+});
+
+test("Operações Comuns não estimam rateio de custos em nota com várias operações", () => {
+  const { contexto } = criarContexto("2026-12-28T15:00:00.000Z");
+  contexto.FiscalApuracaoDados = {
+    notes: [
+      { id: "nota-dupla", modo: "acoes_a_vista", data_pregao: "2026-12-08",
+        total_costs_cents: 100, linhas: [
+          { tax_modality: "comum" }, { tax_modality: "comum" }
+        ] }
+    ],
+    irrfRecords: [],
+    trades: [
+      trade("buy-petr4", "2026-12-08", "compra", 100, 20000, 0, { noteId: "nota-dupla" }),
+      trade("sell-petr4", "2026-12-08", "venda", 100, 21000, 0, { noteId: "nota-dupla" })
+    ]
+  };
+  contexto.document.getElementById("f_mes").value = "2026-12";
+  vm.runInContext("atualizarPainelApuracao();", contexto);
+  assert.equal(contexto.document.getElementById("painelComumMes").textContent, "n/c");
+  assert.match(contexto.document.getElementById("painelComumMesInfo").textContent, /aguardam rateio financeiro/i);
 });

@@ -322,6 +322,8 @@
         modo: mode,
         data_pregao: note.trade_date,
         total_liquido: legacyTotal,
+        total_costs_cents: note.total_costs === null || note.total_costs === undefined
+          ? null : moneyCents(String(note.total_costs), "notes.total_costs", false),
         irrf_day_trade_cents: dayTradeIrrf,
         irrfDayTradeCents: dayTradeIrrf,
         irrf_net_treatment: "ja_deduzido",

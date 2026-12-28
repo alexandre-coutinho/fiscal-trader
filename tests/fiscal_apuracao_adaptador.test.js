@@ -61,6 +61,7 @@ test("adapta nota, operação, instrumento e rateio fiscal confirmado", () => {
   const output = FiscalApuracaoAdaptador.mapear(fixture());
   assert.equal(output.notes.length, 1);
   assert.equal(output.notes[0].modo, "acoes_a_vista");
+  assert.equal(output.notes[0].total_costs_cents, 100);
   assert.equal(output.trades.length, 1);
   assert.equal(output.trades[0].ticker, "PETR4");
   assert.equal(output.trades[0].taxModality, "comum");
