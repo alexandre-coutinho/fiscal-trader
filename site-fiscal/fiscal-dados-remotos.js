@@ -817,8 +817,14 @@
           const creditApi = root.FiscalAuthCredito;
           const creditMapper = root.FiscalCreditosRemotos;
           if (!api || typeof api.listarNotasCompletas !== "function" ||
-              typeof api.listarTradesCompletos !== "function") {
-            throw new Error("Ponte FiscalAuthNotas indisponível; apuração bloqueada.");
+              typeof api.listarTradesCompletos !== "function" ||
+              typeof api.listarCustosCompletos !== "function" ||
+              typeof api.listarRevisoesCusto !== "function" ||
+              typeof api.listarRateiosCusto !== "function" ||
+              typeof api.listarIRRF !== "function" ||
+              typeof api.listarGruposIRRF !== "function" ||
+              !root.FiscalAuth || typeof root.FiscalAuth.listInstruments !== "function") {
+            throw new Error("Ponte de leitura fiscal completa indisponível; apuração bloqueada.");
           }
           if (!mapper || typeof mapper.mapearRespostaNotas !== "function" ||
               typeof mapper.reconciliarNotasComoFonteOficial !== "function") {
@@ -830,10 +836,18 @@
             throw new Error("Ponte ou mapeador de créditos remotos indisponível; apuração bloqueada.");
           }
           ctx.statusCreditos = "loading";
+          root.FiscalApuracaoDados = null;
+          const opcoesLeitura = { expectedUserId: owner };
           const respostas = await Promise.all([
-            api.listarNotasCompletas({ expectedUserId: owner }),
-            api.listarTradesCompletos({ expectedUserId: owner }),
-            creditApi.carregar({ expectedUserId: owner })
+            api.listarNotasCompletas(opcoesLeitura),
+            api.listarTradesCompletos(opcoesLeitura),
+            api.listarCustosCompletos(opcoesLeitura),
+            api.listarRevisoesCusto(opcoesLeitura),
+            api.listarRateiosCusto(opcoesLeitura),
+            api.listarIRRF(opcoesLeitura),
+            api.listarGruposIRRF(opcoesLeitura),
+            root.FiscalAuth.listInstruments(opcoesLeitura),
+            creditApi.carregar(opcoesLeitura)
           ]);
           if (token !== tokenAtual) return retorno;
           if (ctx.owner !== owner || ctx.geracao !== geracao ||
@@ -863,11 +877,46 @@
           if (ctx.owner !== owner || ctx.geracao !== geracao ||
               ctx.remoteOwner !== owner || ctx.remoteGeracao !== geracao ||
               ctx.status !== "ready") return retorno;
-          const creditResp = respostas[2];
+          const colecoes = [
+            ["itens de custo", respostas[2]],
+            ["revisões fiscais de custo", respostas[3]],
+            ["rateios fiscais", respostas[4]],
+            ["retenções de IRRF", respostas[5]],
+            ["grupos de IRRF", respostas[6]],
+            ["instrumentos", respostas[7]]
+          ];
+          colecoes.forEach(function (item) {
+            if (!item[1] || item[1].error || !Array.isArray(item[1].data)) {
+              const msg = item[1] && item[1].error && item[1].error.message
+                ? item[1].error.message : "Falha ao ler " + item[0] + " do Supabase.";
+              throw new Error(msg);
+            }
+          });
+          const creditResp = respostas[8];
           if (!creditResp || creditResp.error || !creditResp.data) {
             const msg = creditResp && creditResp.error && creditResp.error.message
               ? creditResp.error.message : "Falha ao ler lotes e movimentos de crédito no Supabase.";
             throw new Error(msg);
+          }
+          if (!root.FiscalApuracaoAdaptador ||
+              typeof root.FiscalApuracaoAdaptador.mapear !== "function") {
+            throw new Error("Adaptador de apuração mensal indisponível; DARF bloqueada.");
+          }
+          const dadosApuracao = root.FiscalApuracaoAdaptador.mapear({
+            owner: owner,
+            notes: notasResp.data,
+            trades: tradesResp.data,
+            instruments: respostas[7].data,
+            costItems: respostas[2].data,
+            costReviews: respostas[3].data,
+            costAllocations: respostas[4].data,
+            irrf: respostas[5].data,
+            irrfGroups: respostas[6].data
+          });
+          if (!dadosApuracao || !Array.isArray(dadosApuracao.notes) ||
+              !Array.isArray(dadosApuracao.trades) ||
+              !Array.isArray(dadosApuracao.irrfRecords)) {
+            throw new Error("O adaptador retornou dados mensais incompletos.");
           }
           const estadoAtual = ctx.state;
           if (!estadoAtual || !Array.isArray(estadoAtual.notas) ||
@@ -896,6 +945,10 @@
 
           estadoAtual.notas = reconciliacaoNotas.notas;
           estadoAtual.lotes = reconciliacaoCreditos.lots;
+          // Coleções fiscais enriquecidas são mantidas apenas em memória para
+          // a apuração. Nenhuma dessas linhas é copiada para localStorage,
+          // IndexedDB, sessão ou escrita remota.
+          root.FiscalApuracaoDados = dadosApuracao;
           ctx.pendentesNotas = reconciliacaoNotas.pendentes;
           ctx.pendentesCreditos = reconciliacaoCreditos.pending;
           ctx.statusCreditos = "ready";
@@ -907,6 +960,7 @@
           if (token !== tokenAtual) return retorno;
           if (ctx.owner !== owner || ctx.geracao !== geracao ||
               ctx.remoteOwner !== owner || ctx.remoteGeracao !== geracao) return retorno;
+          root.FiscalApuracaoDados = null;
           ctx.status = "error";
           ctx.statusCreditos = "error";
           ctx.pendentesNotas = [];

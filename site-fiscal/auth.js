@@ -1187,8 +1187,68 @@
     return { data: rows[0], error: null };
   }
 
-  const FISCAL_NOTAS_COMPLETAS_COLUNAS = "id,owner_id,mode,note_number,note_sheet,trade_date,status,source,version,supersedes_id,gross_value,total_costs,total_net,irrf,irrf_day_trade,total_conference,total_purchases,total_sales,account_label_snapshot,content,content_sha256,created_at,updated_at";
-  const FISCAL_TRADES_COMPLETOS_COLUNAS = "id,owner_id,note_id,line_number,client_line_id,side,direction,quantity,price,gross_value,fees,modality,tax_modality,market,operational_strategy,execution_time_status,created_at,updated_at";
+  const FISCAL_NOTAS_COMPLETAS_COLUNAS = "id,owner_id,broker_id,account_id,mode,note_number,note_sheet,trade_date,status,source,version,supersedes_id,gross_value,total_costs,total_net,irrf,irrf_day_trade,total_conference,total_purchases,total_sales,account_label_snapshot,content,content_sha256,created_at,updated_at";
+  const FISCAL_TRADES_COMPLETOS_COLUNAS = "id,owner_id,note_id,line_number,client_line_id,account_id,instrument_id,executed_at,side,direction,quantity,price,gross_value,fees,irrf,modality,tax_modality,market,operational_strategy,execution_time_status,created_at,updated_at";
+
+  async function fiscalAuthNotasListarColecao(opcoes, tabela, colunas, codigo, rotulo) {
+    const ctx = fiscalAuthRiscoContexto(opcoes);
+    if (ctx.error) return ctx.error;
+    let resposta;
+    try {
+      resposta = await ctx.clienteFiscal.from(tabela)
+        .select(colunas)
+        .eq("owner_id", ctx.usuario.id)
+        .limit(10000);
+    } catch (_) {
+      if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+        return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura de " + rotulo + ".", 503);
+      }
+      return respostaErroPonte(codigo + "_QUERY_FAILED", "Falha na consulta read-only de " + rotulo + ".", 503);
+    }
+    if (!fiscalAuthRiscoContextoAindaValido(ctx)) {
+      return respostaErroPonte("AUTH_CONTEXT_CHANGED", "Sessao alterada durante a leitura de " + rotulo + ".", 503);
+    }
+    if (resposta && resposta.error) return resposta;
+    if (!resposta || !Array.isArray(resposta.data) || resposta.data.length >= 10000) {
+      return respostaErroPonte(codigo + "_INDETERMINATE", "A leitura de " + rotulo + " excedeu o limite seguro ou retornou dados ambiguos.", 503);
+    }
+    for (const row of resposta.data) {
+      if (!ehObjetoSimples(row) || row.owner_id !== ctx.usuario.id) {
+        return respostaErroPonte(codigo + "_INVALID", "Registro de " + rotulo + " sem proprietario/identidade valida.", 502);
+      }
+    }
+    return { data: resposta.data, error: null };
+  }
+
+  async function fiscalAuthNotasListarCustosCompletos(opcoes) {
+    return fiscalAuthNotasListarColecao(opcoes, "note_cost_items",
+      "id,owner_id,note_id,item_key,line_number,item_kind,amount_cents,direction,read_status,tax_cost_treatment,current_review_id",
+      "FISCAL_COST_ITEMS", "itens de custo");
+  }
+
+  async function fiscalAuthNotasListarRevisoesCusto(opcoes) {
+    return fiscalAuthNotasListarColecao(opcoes, "note_cost_item_reviews",
+      "id,owner_id,cost_item_id,tax_treatment,tax_status,documentary_reference,normative_reference,justification",
+      "FISCAL_COST_REVIEWS", "revisoes fiscais de custo");
+  }
+
+  async function fiscalAuthNotasListarRateiosCusto(opcoes) {
+    return fiscalAuthNotasListarColecao(opcoes, "note_cost_allocations",
+      "id,owner_id,note_id,cost_item_id,trade_id,allocation_purpose,amount_cents,status,justification",
+      "FISCAL_COST_ALLOCATIONS", "rateios fiscais de custo");
+  }
+
+  async function fiscalAuthNotasListarIRRF(opcoes) {
+    return fiscalAuthNotasListarColecao(opcoes, "note_irrf",
+      "id,owner_id,note_id,tax_modality,irrf_group_id,trade_id,read_status,withheld_value_cents,compensable_balance_cents,net_treatment,validation_status",
+      "FISCAL_NOTE_IRRF", "retenções IRRF");
+  }
+
+  async function fiscalAuthNotasListarGruposIRRF(opcoes) {
+    return fiscalAuthNotasListarColecao(opcoes, "note_irrf_groups",
+      "id,owner_id,note_id,group_key,status",
+      "FISCAL_IRRF_GROUPS", "grupos de IRRF");
+  }
 
   async function fiscalAuthNotasListarNotasCompletas(opcoes) {
     const ctx = fiscalAuthRiscoContexto(opcoes);
@@ -2905,7 +2965,12 @@
 
   window.FiscalAuthNotas = Object.freeze({
     listarNotasCompletas: fiscalAuthNotasListarNotasCompletas,
-    listarTradesCompletos: fiscalAuthNotasListarTradesCompletos
+    listarTradesCompletos: fiscalAuthNotasListarTradesCompletos,
+    listarCustosCompletos: fiscalAuthNotasListarCustosCompletos,
+    listarRevisoesCusto: fiscalAuthNotasListarRevisoesCusto,
+    listarRateiosCusto: fiscalAuthNotasListarRateiosCusto,
+    listarIRRF: fiscalAuthNotasListarIRRF,
+    listarGruposIRRF: fiscalAuthNotasListarGruposIRRF
   });
 
   window.FiscalAuthCredito = Object.freeze({

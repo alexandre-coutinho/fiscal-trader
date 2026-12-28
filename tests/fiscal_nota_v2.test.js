@@ -1105,8 +1105,8 @@ test("local: controle visual de modalidade esta no HTML", () => {
   assert.match(html, /data-c="modalidade"/);
   assert.match(html, /Não classificado/);
   assert.match(html, /data-c="operational_strategy"/);
-  assert.match(html, /painel de apuração ainda usa o agrupamento legado da nota/);
-  assert.match(html, /Etapa 4/);
+  assert.match(html, /A apuração mensal usa a classificação fiscal por operação/);
+  assert.match(html, /notas mistas de Futuros/);
   assert.match(html, /<option value="common"/);
   assert.match(html, /<option value="day_trade"/);
   assert.match(html, /Comum/);

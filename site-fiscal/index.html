@@ -96,8 +96,9 @@ td input,td select{width:100%;min-width:60px;padding:3px 5px;font-size:13px}
 #authUser p{margin:4px 0}
 #authMsg{min-height:1.2em}
 .res{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+#painelApuracao{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 .res .card{background:var(--panel2);border:1px solid var(--border);
-  border-radius:8px;padding:10px 12px}
+  border-radius:8px;padding:10px 12px;min-width:0;overflow-wrap:anywhere}
 .res .card .k{font-size:12px;color:var(--muted)}
 .res .card .v{font-size:19px;font-weight:600;margin-top:2px}
 .res .card .v.darf{color:var(--ok)}
@@ -109,6 +110,7 @@ footer a{color:var(--accent)}
 .nav{display:flex;gap:1rem;margin:.5rem 0}.nav a{color:var(--accent);text-decoration:none;font-size:.9rem}
 .separador{border-top:1px solid var(--border);margin-top:16px;padding-top:6px}
 .label-total-liquido{grid-column:1/-1;min-width:0}
+@media(max-width:560px){#painelApuracao{grid-template-columns:minmax(0,1fr)}}
 .rotulo-agora{display:block;white-space:nowrap;overflow:visible;
   font-size:clamp(9px,2.3vw,12px);line-height:1.4}
 .label-total-liquido .controle-total{display:flex;gap:6px;max-width:320px}
@@ -312,7 +314,7 @@ footer a{color:var(--accent)}
   </div>
 
   <div id="avisoApuracaoModalidadeEtapa2" class="info warn">
-    As modalidades fiscais e estratégias agora são registradas por operação. Porém, o painel de apuração ainda usa o agrupamento legado da nota; ele será adaptado na Etapa 4. Até lá, não trate como definitivo o DARF de notas em que a modalidade por operação não corresponda ao agrupamento legado da nota ou esteja não classificada.
+    A apuração mensal usa a classificação fiscal por operação. A DARF só é calculada quando custos, posições e retenções têm base documental suficiente; notas mistas de Futuros, custos sem rateio fiscal confirmado, posição inicial ausente ou IRRF ambíguo bloqueiam o resultado definitivo.
   </div>
 
   <h3>Resumo da nota</h3>
@@ -435,6 +437,16 @@ footer a{color:var(--accent)}
       <div class="k">Saldo de prejuízo acumulado</div>
       <div class="v" id="painelPrejuizoAnterior">R$ 0,00</div>
       <div class="muted" id="painelPrejuizoAnteriorInfo">Saldo disponível para compensação nos períodos seguintes.</div>
+    </div>
+    <div class="card">
+      <div class="k">Vendas Swing Trade (mês vigente)</div>
+      <div class="v" id="painelSwingVendas">n/c</div>
+      <div class="muted" id="painelSwingVendasInfo">Aguardando dados fiscais válidos.</div>
+    </div>
+    <div class="card">
+      <div class="k">Resultado Swing Trade (ano corrente)</div>
+      <div class="v" id="painelSwingResultado">n/c</div>
+      <div class="muted" id="painelSwingResultadoInfo">Aguardando dados fiscais válidos.</div>
     </div>
   </div>
   <div id="painelApuracaoAviso" class="info" hidden></div>
@@ -665,6 +677,8 @@ footer a{color:var(--accent)}
 <script src="auth.js"></script>
 <script src="fiscal-catalogs.js"></script>
 <script src="fiscal-creditos-remotos.js"></script>
+<script src="fiscal-apuracao-mensal.js"></script>
+<script src="fiscal-apuracao-adaptador.js"></script>
 <script src="fiscal-dados-remotos.js"></script>
 <script src="pdf-import.js"></script>
 <script src="pdf-import-avista.js"></script>
@@ -705,8 +719,8 @@ footer a{color:var(--accent)}
    flutuante; arredondamento meia-unidade para cima na exibição.
    ============================================================ */
 
-const VERSAO_REGRA = "tab-fiscal-2026-12-04";
-const DATA_BASE = "04/12/2026";
+const VERSAO_REGRA = "tab-fiscal-2026-12-28";
+const DATA_BASE = "28/12/2026";
 const SCHEMA = "fiscal-site-v1";
 
 const REGRAS = [
@@ -2999,7 +3013,7 @@ function resultadoDtAnoCorrente(){
   return total;
 }
 
-function atualizarPainelApuracao(){
+function atualizarPainelApuracaoLegado(){
   const mes = document.getElementById("f_mes").value;
   const elDarf = document.getElementById("painelDarf");
   const elInfo = document.getElementById("painelDarfInfo");
@@ -3065,7 +3079,7 @@ function atualizarPainelApuracao(){
   }
 }
 
-function apurar(){
+function apurarLegado(){
   const mes = document.getElementById("f_mes").value;
   const box = document.getElementById("apuraRes");
   if (!fiscalApuracaoRemotaExigirPronto()) {
@@ -3164,6 +3178,301 @@ function apurar(){
   box.innerHTML = html;
   // sem mutação aqui: movimentos são regerados no export (movimentosExport),
   // então clicar "Apurar" N vezes produz sempre o mesmo resultado.
+}
+
+/* ---------- Apuração mensal revisada ---------- */
+function saldoAberturaFiscal(modalidade, mes) {
+  const consolidado = modalidade === "day_trade" ? state.abertura : state.abertura_comum;
+  if (consolidado) {
+    if (consolidado.status !== "homologado" ||
+        mes < (consolidado.inicio_utilizacao || "2026-01")) return 0;
+    return consolidado.valor;
+  }
+  const ano = Number(mes.slice(0, 4));
+  return state.lotes.filter(function (lote) {
+    return lote.status === "homologado" &&
+      (lote.kind || "prejuizo") === "prejuizo" &&
+      ((lote.modality || "day_trade") === modalidade ||
+        (modalidade === "comum" && lote.modality === "common")) &&
+      Number.isInteger(lote.origin_year) && lote.origin_year < ano;
+  }).reduce(function (sum, lote) {
+    return sum + saldoBaseLote(lote);
+  }, 0);
+}
+
+function calcularApuracaoMotor(mes) {
+  if (!fiscalDadosRemotosExigirPronto()) {
+    throw new Error(fiscalApuracaoRemotaMensagem() || "Dados fiscais remotos indisponíveis.");
+  }
+  if (!window.FiscalApuracaoMensal ||
+      typeof window.FiscalApuracaoMensal.calcular !== "function" ||
+      !window.FiscalApuracaoDados) {
+    throw new Error("Motor ou dados completos da apuração mensal indisponíveis.");
+  }
+  const mesesAnterioresPendentes = [];
+  if (mes >= "2026-01") {
+    const anterior = mesAnterior(mes);
+    if (anterior >= "2026-01") {
+      for (const competencia of mesesEntre("2026-01", anterior)) {
+        const status = statusConferencia(competencia);
+        if (status !== "conferido" && status !== "sem_operacoes") {
+          mesesAnterioresPendentes.push(competencia);
+        }
+      }
+    }
+  }
+  const saldosHistoricosPendentes = [];
+  if (state.abertura && state.abertura.status === "pendente_conciliacao") {
+    saldosHistoricosPendentes.push("Day Trade");
+  }
+  if (state.abertura_comum && state.abertura_comum.status === "pendente_conciliacao") {
+    saldosHistoricosPendentes.push("operações comuns");
+  }
+  if (state.lotes.some(function (lote) {
+    return lote.kind === "irrf" && lote.status === "homologado" &&
+      saldoBaseLote(lote) > 0;
+  })) {
+    saldosHistoricosPendentes.push("IRRF histórico ainda não distribuído por competência");
+  }
+  const openingCommonLossCents = saldoAberturaFiscal("comum", mes);
+  const openingDayTradeLossCents = saldoAberturaFiscal("day_trade", mes);
+  const result = window.FiscalApuracaoMensal.calcular({
+    month: mes,
+    startMonth: mes >= "2026-01" ? "2026-01" : mes,
+    notes: window.FiscalApuracaoDados.notes,
+    trades: window.FiscalApuracaoDados.trades,
+    irrfRecords: window.FiscalApuracaoDados.irrfRecords,
+    openingPositions: [],
+    openingCommonLossCents: openingCommonLossCents,
+    openingDayTradeLossCents: openingDayTradeLossCents,
+    openingCommonIrrfCents: 0,
+    openingDayTradeIrrfCents: 0,
+    openingDarfCarryCents: 0
+  });
+  const notasMes = window.FiscalApuracaoDados.notes.filter(function (nota) {
+    return String(nota.data_pregao || "").startsWith(mes);
+  });
+  return {
+    engine: result,
+    notasMes: notasMes,
+    mesesAnterioresPendentes: mesesAnterioresPendentes,
+    saldosHistoricosPendentes: saldosHistoricosPendentes,
+    resultadoProvisorio: mesesAnterioresPendentes.length > 0 ||
+      saldosHistoricosPendentes.length > 0,
+    venc: vencimentoDarf(mes)
+  };
+}
+
+function competenciaAtualSaoPaulo() {
+  if (window.FiscalApuracaoMensal &&
+      typeof window.FiscalApuracaoMensal.competenciaAtualSaoPaulo === "function") {
+    return window.FiscalApuracaoMensal.competenciaAtualSaoPaulo(new Date());
+  }
+  const hoje = new Date();
+  const ano = String(hoje.getFullYear());
+  return { month: ano + "-" + String(hoje.getMonth() + 1).padStart(2, "0"), year: ano };
+}
+
+function atualizarCardsSwing() {
+  const elVendas = document.getElementById("painelSwingVendas");
+  const elVendasInfo = document.getElementById("painelSwingVendasInfo");
+  const elResultado = document.getElementById("painelSwingResultado");
+  const elResultadoInfo = document.getElementById("painelSwingResultadoInfo");
+  function bloquear(motivo) {
+    if (elVendas) elVendas.textContent = "n/c";
+    if (elResultado) elResultado.textContent = "n/c";
+    if (elVendasInfo) elVendasInfo.textContent = motivo;
+    if (elResultadoInfo) elResultadoInfo.textContent = motivo;
+  }
+  if (!fiscalApuracaoRemotaExigirPronto()) {
+    bloquear("Dados fiscais remotos indisponíveis ou pendentes de conciliação.");
+    return;
+  }
+  let atual;
+  try {
+    atual = competenciaAtualSaoPaulo();
+  } catch (error) {
+    bloquear("Não foi possível determinar a data vigente no fuso de São Paulo.");
+    return;
+  }
+  try {
+    const ap = calcularApuracaoMotor(atual.month);
+    const swing = ap.engine && ap.engine.swing;
+    if (!swing) {
+      bloquear("Resultado Swing Trade indisponível no contrato da apuração.");
+      return;
+    }
+    if (swing.status !== "calculada") {
+      const pendentes = Number(swing.pendingCount) || 0;
+      bloquear("Classificação operacional pendente em " + pendentes +
+        " operação(ões) comum(ns); Swing Trade não é presumido.");
+      return;
+    }
+    const vendas = swing.targetMonthSalesSharesCents || 0;
+    const resultado = swing.targetYearResultCents || 0;
+    if (elVendas) elVendas.textContent = "R$ " + fmt(vendas);
+    if (elVendasInfo) {
+      elVendasInfo.textContent = "Mês vigente " + atual.month.slice(5, 7) + "/" + atual.year +
+        " · ações à vista Swing Trade · valor bruto das vendas";
+    }
+    if (elResultado) {
+      elResultado.textContent = (resultado < 0 ? "-R$ " : "R$ ") + fmt(Math.abs(resultado));
+    }
+    if (elResultadoInfo) {
+      elResultadoInfo.textContent = "Ano corrente " + atual.year +
+        " · ações à vista Swing Trade · custo médio ponderado · sem IRRF/DARF";
+    }
+  } catch (error) {
+    bloquear("Apuração Swing Trade bloqueada: " + (error && error.message
+      ? error.message : "dados fiscais incompletos ou inconsistentes."));
+  }
+}
+
+function atualizarPainelApuracao() {
+  if (window.__FISCAL_TESTE_LOCAL__ === true) {
+    return atualizarPainelApuracaoLegado();
+  }
+  const mes = document.getElementById("f_mes").value;
+  const elDarf = document.getElementById("painelDarf");
+  const elInfo = document.getElementById("painelDarfInfo");
+  const elSaldo = document.getElementById("painelSaldo");
+  const elPrejuizo = document.getElementById("painelPrejuizoAnterior");
+  const elPrejuizoInfo = document.getElementById("painelPrejuizoAnteriorInfo");
+  const elAviso = document.getElementById("painelApuracaoAviso");
+  atualizarCardsSwing();
+  if (!fiscalApuracaoRemotaExigirPronto()) {
+    const motivo = fiscalApuracaoRemotaMensagem();
+    if (elDarf) elDarf.textContent = "n/c";
+    if (elSaldo) elSaldo.textContent = "n/c";
+    if (elPrejuizo) elPrejuizo.textContent = "n/c";
+    if (elInfo) elInfo.textContent = motivo;
+    if (elPrejuizoInfo) elPrejuizoInfo.textContent = "Dados fiscais remotos indisponíveis.";
+    if (elAviso) {
+      elAviso.hidden = false;
+      elAviso.textContent = "Apuração bloqueada: " + motivo;
+    }
+    return;
+  }
+  if (!mes) {
+    if (elDarf) elDarf.textContent = "R$ 0,00";
+    if (elInfo) elInfo.textContent = "Selecione a competência.";
+    if (elSaldo) elSaldo.textContent = "R$ 0,00";
+    if (elPrejuizo) elPrejuizo.textContent = "R$ 0,00";
+    if (elPrejuizoInfo) elPrejuizoInfo.textContent = "Selecione a competência.";
+    if (elAviso) { elAviso.hidden = true; elAviso.textContent = ""; }
+    return;
+  }
+  try {
+    const ap = calcularApuracaoMotor(mes);
+    const current = ap.engine.common;
+    const yearResult = ap.engine.monthly.reduce(function (sum, item) {
+      return sum + item.dayTradeResultCents;
+    }, 0);
+    if (elDarf) elDarf.textContent = "R$ " + fmt(ap.engine.totalDarfCents);
+    if (elInfo) {
+      elInfo.textContent = "Vencimento: " + ap.venc + " · código 6015 · " +
+        (ap.engine.totalDarfCents === 0
+          ? (ap.engine.darfCarryCents > 0
+            ? "valor acumulado para a próxima competência: R$ " + fmt(ap.engine.darfCarryCents)
+            : "nenhum DARF a pagar nesta competência")
+          : "valor mínimo de R$ 10,00 respeitado") +
+        " · feriados nacionais ainda precisam ser considerados no vencimento";
+    }
+    if (elSaldo) elSaldo.textContent = "R$ " + fmt(yearResult);
+    if (elPrejuizo) elPrejuizo.textContent =
+      "R$ " + fmt(current.commonLossEndCents + current.dayTradeLossEndCents);
+    if (elPrejuizoInfo) {
+      elPrejuizoInfo.textContent =
+        "Saldo remanescente de prejuízos comuns e Day Trade, mantidos em livros separados.";
+    }
+    if (elAviso) {
+      if (ap.resultadoProvisorio) {
+        const motivos = [];
+        if (ap.mesesAnterioresPendentes.length) {
+          motivos.push("competências anteriores pendentes: " + ap.mesesAnterioresPendentes.join(", "));
+        }
+        if (ap.saldosHistoricosPendentes.length) {
+          motivos.push("conciliações pendentes: " + ap.saldosHistoricosPendentes.join(" e "));
+        }
+        elAviso.hidden = false;
+        elAviso.textContent = "Resultado provisório. " + motivos.join(" · ");
+      } else {
+        elAviso.hidden = true;
+        elAviso.textContent = "";
+      }
+    }
+  } catch (error) {
+    if (elDarf) elDarf.textContent = "n/c";
+    if (elSaldo) elSaldo.textContent = "n/c";
+    if (elPrejuizo) elPrejuizo.textContent = "n/c";
+    if (elInfo) elInfo.textContent = "Apuração não concluída.";
+    if (elPrejuizoInfo) elPrejuizoInfo.textContent = "Nenhum saldo foi presumido.";
+    if (elAviso) {
+      elAviso.hidden = false;
+      elAviso.textContent = "DARF bloqueada: " + (error && error.message
+        ? error.message : "dados fiscais incompletos ou inconsistentes.");
+    }
+  }
+}
+
+function apurar() {
+  if (window.__FISCAL_TESTE_LOCAL__ === true) return apurarLegado();
+  const mes = document.getElementById("f_mes").value;
+  const box = document.getElementById("apuraRes");
+  if (!fiscalApuracaoRemotaExigirPronto()) {
+    box.innerHTML = '<p class="err">Apuração bloqueada: ' +
+      esc(fiscalApuracaoRemotaMensagem()) + '</p>';
+    atualizarPainelApuracao();
+    return;
+  }
+  if (!mes) {
+    box.innerHTML = '<p class="err">Escolha a competência.</p>';
+    atualizarPainelApuracao();
+    return;
+  }
+  try {
+    const ap = calcularApuracaoMotor(mes);
+    atualizarPainelApuracao();
+    if (!ap.notasMes.length && ap.engine.operations === 0) {
+      box.innerHTML = '<p class="muted">Nenhuma operação fiscal registrada em ' + esc(mes) + '.</p>';
+      return;
+    }
+    const r = ap.engine.common;
+    let html = "";
+    if (ap.resultadoProvisorio) {
+      const motivos = ap.mesesAnterioresPendentes.concat(ap.saldosHistoricosPendentes);
+      html += '<div class="info warn"><b>Resultado provisório.</b> ' +
+        esc(motivos.join(" · ")) + '.</div>';
+    }
+    html += '<div class="res">';
+    html += card("Resultado líquido de operações comuns", fmtSigned(r.commonResultCents), r.commonResultCents < 0 ? "warn" : "");
+    html += card("Vendas de ações no mês", fmt(r.commonSalesSharesCents) +
+      (r.exemptShares ? " — isento" : ""), "");
+    html += card("Base tributável comum", fmt(r.commonTaxableBaseCents), "");
+    html += card("IRRF comum retido / utilizado", fmt(r.commonIRRFWithheldCents) +
+      " / " + fmt(r.commonIRRFUsedCents), "");
+    html += card("Imposto comum após IRRF (15%)", fmt(r.commonTaxCents), "");
+    html += card("Resultado Day Trade / Futuros", fmtSigned(r.dayTradeResultCents), r.dayTradeResultCents < 0 ? "warn" : "");
+    html += card("Base tributável Day Trade", fmt(r.dayTradeTaxableBaseCents), "");
+    html += card("IRRF Day Trade retido / utilizado", fmt(r.dayTradeIRRFWithheldCents) +
+      " / " + fmt(r.dayTradeIRRFUsedCents), "");
+    html += card("Imposto Day Trade após IRRF (20%)", fmt(r.dayTradeTaxCents), "");
+    html += card("DARF 6015 desta competência", "R$ " + fmt(ap.engine.totalDarfCents), "darf");
+    html += "</div>";
+    html += '<div class="info"><b>Saldo de DARF a transportar:</b> R$ ' +
+      fmt(ap.engine.darfCarryCents) +
+      ' · <b>IRRF comum a recuperar na declaração anual (dezembro):</b> R$ ' +
+      fmt(r.commonIRRFRefundableCents) +
+      ' · <b>IRRF Day Trade a recuperar na declaração anual (dezembro):</b> R$ ' +
+      fmt(r.dayTradeIRRFRefundableCents) + '.</div>';
+    html += '<div class="info">O cálculo usa custo médio ponderado para ações, compensa prejuízos apenas na mesma modalidade e não presume custo de posição anterior ausente. O vencimento será confirmado conforme calendário de feriados nacionais.</div>';
+    box.innerHTML = html;
+  } catch (error) {
+    atualizarPainelApuracao();
+    box.innerHTML = '<div class="info err"><b>Apuração bloqueada.</b> ' +
+      esc(error && error.message ? error.message : "Dados fiscais incompletos ou inconsistentes.") +
+      '</div><p class="muted">Nenhum custo, retenção ou posição ausente foi estimado.</p>';
+  }
 }
 
 function card(k, v, cls){

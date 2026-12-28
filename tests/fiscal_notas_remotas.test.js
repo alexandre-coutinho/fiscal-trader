@@ -12,6 +12,7 @@ const SITE = path.join(RAIZ, "site-fiscal");
 const Notas = require(path.join(SITE, "fiscal-notas-remotas.js"));
 const Creditos = require(path.join(SITE, "fiscal-creditos-remotos.js"));
 const Dados = require(path.join(SITE, "fiscal-dados-remotos.js"));
+const AdaptadorApuracao = require(path.join(SITE, "fiscal-apuracao-adaptador.js"));
 const AUTH_SOURCE = fs.readFileSync(path.join(SITE, "auth.js"), "utf8");
 
 const OWNER = "26cc9311-870e-4688-a3b6-6382ca0d9c12";
@@ -25,6 +26,15 @@ const LINE_V3 = "77777777-7777-4777-8777-777777777777";
 const TRADE_V1 = "88888888-8888-4888-8888-888888888888";
 const TRADE_V2 = "99999999-9999-4999-8999-999999999999";
 const TRADE_V3 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const ACCOUNT_CLEAR = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const INST_WIN = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const INST_PETR = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const INST_VALE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const INSTRUMENTS = [
+  { id: INST_WIN, ticker: "WINFUT", asset_category: "futuro", expiry_date: null },
+  { id: INST_PETR, ticker: "PETR4", asset_category: "acao", expiry_date: null },
+  { id: INST_VALE, ticker: "VALE3", asset_category: "acao", expiry_date: null }
+];
 const TS = "2026-12-16T19:26:46.932Z";
 
 function clone(v) { return JSON.parse(JSON.stringify(v)); }
@@ -238,6 +248,11 @@ function tradeV1(overrides) {
     note_id: ID_V1,
     line_number: 1,
     client_line_id: null,
+    account_id: null,
+    instrument_id: INST_WIN,
+    executed_at: "2026-12-14T10:00:00-03:00",
+    market: "futuros",
+    trade_date: "2026-12-14",
     side: "compra",
     direction: "D",
     quantity: 1,
@@ -258,6 +273,11 @@ function tradeV2(overrides) {
     note_id: ID_V2,
     line_number: 1,
     client_line_id: LINE_V2,
+    account_id: null,
+    instrument_id: INST_PETR,
+    executed_at: "2026-12-15T11:00:00-03:00",
+    market: "a_vista",
+    trade_date: "2026-12-15",
     side: "venda",
     direction: "C",
     quantity: 10,
@@ -278,6 +298,11 @@ function tradeV3(overrides) {
     note_id: ID_V3,
     line_number: 1,
     client_line_id: LINE_V3,
+    account_id: null,
+    instrument_id: INST_VALE,
+    executed_at: "2026-12-16T12:00:00-03:00",
+    market: "a_vista",
+    trade_date: "2026-12-16",
     side: "compra",
     direction: "D",
     quantity: 2,
@@ -915,7 +940,9 @@ test("ponte de notas completas: API congelada, leitura read-only com owner/limit
   await h.iniciar();
   assert.equal(Object.isFrozen(h.FiscalAuthNotas), true);
   assert.deepEqual(Object.keys(h.FiscalAuthNotas).sort(),
-    ["listarNotasCompletas", "listarTradesCompletos"]);
+    ["listarCustosCompletos", "listarGruposIRRF", "listarIRRF",
+      "listarNotasCompletas", "listarRateiosCusto", "listarRevisoesCusto",
+      "listarTradesCompletos"]);
   assert.equal(h.FiscalAuthNotas.client, undefined);
   assert.equal(h.FiscalAuthNotas.session, undefined);
 
@@ -926,6 +953,23 @@ test("ponte de notas completas: API congelada, leitura read-only com owner/limit
   assert.equal(trades.error, null);
   assert.equal(trades.data.length, 1);
   assert.equal(h.estado.schemaCalls[0], "fiscal");
+  const leiturasNovas = [
+    ["listarCustosCompletos", "note_cost_items", /\bamount_cents\b/],
+    ["listarRevisoesCusto", "note_cost_item_reviews", /\btax_treatment\b/],
+    ["listarRateiosCusto", "note_cost_allocations", /\ballocation_purpose\b/],
+    ["listarIRRF", "note_irrf", /\bwithheld_value_cents\b/],
+    ["listarGruposIRRF", "note_irrf_groups", /\bgroup_key\b/]
+  ];
+  for (const [funcao, tabela, coluna] of leiturasNovas) {
+    const resposta = await h.FiscalAuthNotas[funcao]({ expectedUserId: OWNER });
+    assert.equal(resposta.error, null);
+    assert.equal(resposta.data.length, 1);
+    const chamada = h.estado.calls.filter((c) => c.tabela === tabela).pop();
+    assert.match(chamada.colunas, /\bowner_id\b/);
+    assert.match(chamada.colunas, coluna);
+    assert.deepEqual(chamada.filtros, [["owner_id", OWNER]]);
+    assert.equal(chamada.limite, 10000);
+  }
   const chamadaNotas = h.estado.calls.find((c) => c.tabela === "notes");
   const chamadaTrades = h.estado.calls.find((c) => c.tabela === "trades");
   assert.match(chamadaNotas.colunas, /\bowner_id\b/);
@@ -1046,8 +1090,12 @@ function harnessHook(opcoes) {
   contexto.self = contexto;
   contexto.FiscalAuth = {
     getUserId: function () { return OWNER; },
-    isAuthenticated: function () { return true; }
+    isAuthenticated: function () { return true; },
+    listInstruments: cfg.listInstruments || async function () {
+      return { data: INSTRUMENTS, error: null };
+    }
   };
+  contexto.FiscalApuracaoAdaptador = cfg.FiscalApuracaoAdaptador || AdaptadorApuracao;
   if (cfg.FiscalAuthNotas !== undefined) contexto.FiscalAuthNotas = cfg.FiscalAuthNotas;
   contexto.FiscalAuthCredito = cfg.FiscalAuthCredito || {
     carregar: async function () {
@@ -1152,9 +1200,25 @@ function apiNotasRemotas(opcoes) {
   const cfg = Object.assign({
     notas: [notaV1Row()],
     trades: [tradeV1()],
+    custos: [],
+    revisoes: [],
+    rateios: [],
+    irrf: [],
+    gruposIrrf: [],
     erroNotas: null,
-    erroTrades: null
+    erroTrades: null,
+    erroCustos: null,
+    erroRevisoes: null,
+    erroRateios: null,
+    erroIrrf: null,
+    erroGruposIrrf: null
   }, opcoes || {});
+  function colecao(dados, erro) {
+    return async function () {
+      if (erro) return { data: null, error: { message: erro } };
+      return { data: dados, error: null };
+    };
+  }
   return {
     chamadas: 0,
     listarNotasCompletas: async function (op) {
@@ -1165,7 +1229,12 @@ function apiNotasRemotas(opcoes) {
     listarTradesCompletos: async function () {
       if (cfg.erroTrades) return { data: null, error: { message: cfg.erroTrades } };
       return { data: cfg.trades, error: null };
-    }
+    },
+    listarCustosCompletos: colecao(cfg.custos, cfg.erroCustos),
+    listarRevisoesCusto: colecao(cfg.revisoes, cfg.erroRevisoes),
+    listarRateiosCusto: colecao(cfg.rateios, cfg.erroRateios),
+    listarIRRF: colecao(cfg.irrf, cfg.erroIrrf),
+    listarGruposIRRF: colecao(cfg.gruposIrrf, cfg.erroGruposIrrf)
   };
 }
 
@@ -1345,14 +1414,14 @@ test("hook: resposta remota invalida/owner divergente bloqueia sem perda e sem d
 
 test("hook: geracao alterada durante a leitura remota descarta resposta antiga", async () => {
   let resolverNotas;
-  const api = {
+  const api = Object.assign({}, apiNotasRemotas(), {
     listarNotasCompletas: function () {
       return new Promise(function (resolve) {
         resolverNotas = function () { resolve({ data: [notaV1Row()], error: null }); };
       });
     },
     listarTradesCompletos: async function () { return { data: [tradeV1()], error: null }; }
-  };
+  });
   const h = harnessHook({ FiscalAuthNotas: api });
   await h.disparar();
   const promessa = h.contexto.__inlineCarregar(OWNER, 1);
