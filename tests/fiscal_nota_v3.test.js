@@ -387,7 +387,7 @@ test("adaptador: ticker existente, ausente e futuro", function () {
       expiry_date: "2027-01-04"
     }]
   }));
-  assert.ok(codigos(futuro).includes("INSTRUMENTO_NAO_AVISTA"));
+  assert.ok(codigos(futuro).includes("INSTRUMENTO_MERCADO_DIVERGENTE"));
 
   const numerico = adaptar(nota(), opcoes({
     instrumentos: [{
@@ -402,7 +402,7 @@ test("adaptador: ticker existente, ausente e futuro", function () {
   assert.throws(function () { adapter.validarPayload(payload); }, /ticker|texto/i);
 });
 
-test("adaptador: modalidades common, day_trade e nao classificada", function () {
+test("adaptador: modalidade fiscal aceita somente common e day_trade", function () {
   const comum = exigirOk(adaptar(nota(), opcoes()));
   assert.equal(comum.payload.p_content.lines[0].tax_modality, "comum");
   assert.equal(comum.payload.p_content.lines[0].modality_original, "comum");
@@ -413,11 +413,39 @@ test("adaptador: modalidades common, day_trade e nao classificada", function () 
   assert.equal(dayTradeResultado.payload.p_content.lines[0].tax_modality, "day_trade");
   assert.equal(dayTradeResultado.payload.p_content.lines[0].modality_original, "day_trade");
 
-  const naoClassificada = nota();
-  naoClassificada.linhas[0].modalidade = "";
-  const naoClassificadaResultado = exigirOk(adaptar(naoClassificada, opcoes()));
-  assert.equal(naoClassificadaResultado.payload.p_content.lines[0].tax_modality, "nao_classificado");
-  assert.equal(naoClassificadaResultado.payload.p_content.lines[0].modality_original, null);
+  const semModalidade = nota();
+  semModalidade.linhas[0].modalidade = "";
+  const semModalidadeResultado = adaptar(semModalidade, opcoes());
+  assert.equal(semModalidadeResultado.ok, false);
+  assert.ok(codigos(semModalidadeResultado).includes("MODALIDADE_INVALIDA"));
+});
+
+test("adaptador: mercado por linha aceita Opções e Futuros com instrumentos da categoria correta", function () {
+  const notaOpcoes = nota();
+  notaOpcoes.linhas[0].mercadoria = "PETRC27";
+  notaOpcoes.linhas[1].mercadoria = "VALEC30";
+  notaOpcoes.linhas.forEach((linha) => { linha.market = "opcoes"; });
+  const opcoesResultado = exigirOk(adaptar(notaOpcoes, opcoes({
+    instrumentos: [
+      { id: fixture.PETR4_ID, ticker: "PETRC27", asset_category: "opcao", expiry_date: null },
+      { id: fixture.VALE3_ID, ticker: "VALEC30", asset_category: "opcao", expiry_date: null }
+    ]
+  })));
+  assert.equal(opcoesResultado.payload.p_content.header.market, "a_vista");
+  assert.ok(opcoesResultado.payload.p_content.lines.every((linha) => linha.market === "opcoes"));
+
+  const notaFuturos = nota();
+  notaFuturos.linhas[0].mercadoria = "WINJ27";
+  notaFuturos.linhas[1].mercadoria = "WDOF27";
+  notaFuturos.linhas.forEach((linha) => { linha.market = "futuro"; });
+  const futurosResultado = exigirOk(adaptar(notaFuturos, opcoes({
+    instrumentos: [
+      { id: fixture.PETR4_ID, ticker: "WINJ27", asset_category: "futuro_indice", expiry_date: null },
+      { id: fixture.VALE3_ID, ticker: "WDOF27", asset_category: "futuro_dolar", expiry_date: null }
+    ]
+  })));
+  assert.equal(futurosResultado.payload.p_content.header.market, "a_vista");
+  assert.ok(futurosResultado.payload.p_content.lines.every((linha) => linha.market === "futuro"));
 });
 
 test("adaptador: futuros e PDF sao bloqueados", function () {
@@ -428,15 +456,18 @@ test("adaptador: futuros e PDF sao bloqueados", function () {
   assert.ok(codigos(pdf).includes("PDF_PROVENIENCIA_BLOQUEADA"));
 });
 
-test("adaptador: lote e estrategia vem de metadados explicitos", function () {
-  const resultado = exigirOk(adaptar(nota(), opcoes({
+test("adaptador: mercado da linha é enviado e estratégia antiga fica apenas como compatibilidade", function () {
+  const entrada = nota();
+  entrada.linhas[0].market = "a_vista";
+  const resultado = exigirOk(adaptar(entrada, opcoes({
     lineExtras: {
       "linha-1": { lot_type: "fracionario", operational_strategy: "swing_trade" }
     }
   })));
+  assert.equal(resultado.payload.p_content.lines[0].market, "a_vista");
   assert.equal(resultado.payload.p_content.lines[0].lot_type, "fracionario");
-  assert.equal(resultado.payload.p_content.lines[0].operational_strategy, "swing_trade");
-  assert.equal(resultado.payload.p_content.lines[1].lot_type, null);
+  assert.equal(resultado.payload.p_content.lines[0].operational_strategy, "nao_informada");
+  assert.equal(resultado.payload.p_content.lines[1].market, "a_vista");
   assert.equal(resultado.payload.p_content.lines[1].operational_strategy, "nao_informada");
 });
 

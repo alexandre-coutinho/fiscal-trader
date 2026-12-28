@@ -30,10 +30,12 @@ const ACCOUNT_CLEAR = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const INST_WIN = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const INST_PETR = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const INST_VALE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const INST_OPTION = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 const INSTRUMENTS = [
-  { id: INST_WIN, ticker: "WINFUT", asset_category: "futuro", expiry_date: null },
+  { id: INST_WIN, ticker: "WINFUT", asset_category: "futuro_indice", expiry_date: null },
   { id: INST_PETR, ticker: "PETR4", asset_category: "acao", expiry_date: null },
-  { id: INST_VALE, ticker: "VALE3", asset_category: "acao", expiry_date: null }
+  { id: INST_VALE, ticker: "VALE3", asset_category: "acao", expiry_date: null },
+  { id: INST_OPTION, ticker: "PETRC27", asset_category: "opcao", expiry_date: null }
 ];
 const TS = "2026-12-16T19:26:46.932Z";
 
@@ -251,7 +253,7 @@ function tradeV1(overrides) {
     account_id: null,
     instrument_id: INST_WIN,
     executed_at: "2026-12-14T10:00:00-03:00",
-    market: "futuros",
+    market: "futuro",
     trade_date: "2026-12-14",
     side: "compra",
     direction: "D",
@@ -340,6 +342,7 @@ test("mapeia notas remotas v1, v2 e v3 e trades para notas locais validas", () =
   assert.equal(n1.linhas[0].valor_signed, -10000);
   assert.equal(n1.linhas[0].taxa, 100);
   assert.equal(n1.linhas[0].tax_modality, "day_trade");
+  assert.equal(n1.linhas[0].market, "futuro");
   assert.equal(n1.classification_schema, "fiscal-note-classification-v1");
   assert.equal(n1.market, "futuros");
   assert.equal(n1.entry_model, "futuros_v1");
@@ -363,11 +366,32 @@ test("mapeia notas remotas v1, v2 e v3 e trades para notas locais validas", () =
   assert.equal(n3.linhas[0].id, LINE_V3);
   assert.equal(n3.linhas[0].modalidade, "common");
   assert.equal(n3.linhas[0].taxa, 50);
+  assert.equal(n3.linhas[0].market, "a_vista");
   assert.equal(n3.linhas[0].operational_strategy, "swing_trade");
   assert.equal(n3.linhas[0].valor_signed, -10000);
   assert.equal(n3.total_liquido, 9950);
   assert.equal(n3.total_conferencia, 10000);
   assert.equal(n3.resumo.dc.total_liquido_dc, "C");
+});
+
+test("mapeia e confere mercado de Opções da linha V3, separado do padrão do documento", () => {
+  const row = notaV3Row();
+  row.content.lines[0].market = "opcoes";
+  row.content.lines[0].ticker = "PETRC27";
+  const trade = tradeV3({
+    market: "opcoes",
+    instrument_id: INST_OPTION
+  });
+  const mapeado = Notas.mapearRespostaNotas({
+    owner: OWNER,
+    notes: [row],
+    trades: [trade],
+    instruments: INSTRUMENTS
+  }, OWNER);
+  assert.equal(mapeado.notas.length, 1);
+  assert.equal(mapeado.notas[0].market, "a_vista");
+  assert.equal(mapeado.notas[0].linhas[0].market, "opcoes");
+  assert.equal(mapeado.notas[0].linhas[0].mercadoria, "PETRC27");
 });
 
 const Classificacao = require(path.join(SITE, "fiscal-nota-classificacao.js"));

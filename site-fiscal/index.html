@@ -278,7 +278,7 @@ footer a{color:var(--accent)}
       <table id="tLinhas">
         <thead><tr>
           <th>C/V</th><th>Contrato</th><th>Vencimento</th><th>Qtd</th>
-          <th>Preço/Ajuste</th><th>Tipo negócio</th><th>Modalidade</th><th>Estratégia</th>
+          <th>Preço/Ajuste</th><th>Tipo negócio</th><th>Modalidade fiscal</th><th>Mercado</th>
           <th>Vlr Operação/Ajuste</th><th>D/C</th><th>Taxa Oper.</th><th></th>
         </tr></thead>
         <tbody></tbody>
@@ -298,14 +298,14 @@ footer a{color:var(--accent)}
             <th>Negociação</th><th>C/V</th><th>Tipo mercado</th><th>Prazo</th>
             <th>Especificação do título</th><th>Observação</th><th>Quantidade</th>
             <th>Preço/Ajuste</th><th>Valor operação/ajuste</th><th>D/C</th>
-            <th>Ticker confirmado</th><th>Modalidade fiscal</th><th>Estratégia operacional</th><th></th>
+            <th>Ticker confirmado</th><th>Modalidade fiscal</th><th>Mercado</th><th></th>
           </tr>
         </thead>
         <tbody></tbody>
       </table>
     </div>
     <p><button id="btnAddLinhaAcoes" class="small" type="button">+ adicionar operação à vista</button></p>
-    <div class="info">Ticker confirmado, modalidade fiscal e estratégia operacional são dados complementares do Fiscal Trader; não são copiados como se constassem no PDF. Confirme o ticker no catálogo e classifique a modalidade e a estratégia sem inferência automática.</div>
+    <div class="info">Ticker confirmado, modalidade fiscal e mercado são dados complementares do Fiscal Trader; não são copiados como se constassem no PDF. Confirme o ticker no catálogo e classifique a modalidade fiscal e o mercado da operação. No padrão Day Trade/Futuros, o mercado é Futuros.</div>
     <div id="pdfResumoAcoes" class="pdf-resumo">
       <h3>Resumo — campos do PDF Clear à vista</h3>
       <p class="muted">Os grupos e campos abaixo seguem o resumo de negócios e o resumo financeiro do documento. Os indicadores D/C permanecem individuais para cada valor.</p>
@@ -972,7 +972,7 @@ function validarLote(l) {
 
 function validarLinhaNota(linha) {
   if (!ehObjetoSimples(linha) || temChavePerigosa(linha)) throw new Error("linha de negociação inválida");
-  const permitidas = new Set(["id", "lado", "mercadoria", "vencimento", "qtd", "preco", "tipo", "valor", "dc", "taxa", "valor_signed", "tax_modality", "operational_strategy", "pdf_negociacao", "pdf_tipo_mercado", "pdf_prazo", "pdf_especificacao_titulo", "pdf_observacao", "pdf_ticker_candidato"]);
+  const permitidas = new Set(["id", "lado", "mercadoria", "vencimento", "qtd", "preco", "tipo", "valor", "dc", "taxa", "valor_signed", "tax_modality", "operational_strategy", "market", "pdf_negociacao", "pdf_tipo_mercado", "pdf_prazo", "pdf_especificacao_titulo", "pdf_observacao", "pdf_ticker_candidato"]);
   permitidas.add("modalidade");
   if (chavesDesconhecidas(linha, permitidas)) throw new Error("linha contém campos não permitidos");
   const resultado = {};
@@ -1000,6 +1000,12 @@ function validarLinhaNota(linha) {
   }
   if (linha.tax_modality !== undefined) resultado.tax_modality = validarTextoSeguro(linha.tax_modality, 30, true);
   if (linha.operational_strategy !== undefined) resultado.operational_strategy = validarTextoSeguro(linha.operational_strategy, 30, true);
+  if (linha.market !== undefined) {
+    resultado.market = validarTextoSeguro(linha.market, 30, true);
+    if (["a_vista", "opcoes", "futuro"].indexOf(resultado.market) < 0) {
+      throw new Error("mercado da linha inválido");
+    }
+  }
   ["pdf_negociacao", "pdf_tipo_mercado", "pdf_prazo", "pdf_especificacao_titulo", "pdf_observacao", "pdf_ticker_candidato"].forEach(function(campo){
     if (linha[campo] !== undefined) resultado[campo] = validarTextoSeguro(linha[campo], campo === "pdf_especificacao_titulo" || campo === "pdf_observacao" ? 500 : 120, false);
   });
@@ -1744,19 +1750,21 @@ function atualizarFormularioMercado(){
   });
 }
 function htmlModalidadeSelecionada(modalidade){
-  return '<select data-c="modalidade">' +
-    '<option value=""' + (modalidade === "" ? " selected" : "") + '>Não classificado</option>' +
-    '<option value="common"' + (modalidade === "common" ? " selected" : "") + '>Comum</option>' +
-    '<option value="day_trade"' + (modalidade === "day_trade" ? " selected" : "") + '>Day Trade</option>' +
+  const valor = modalidade === "common" || modalidade === "day_trade" ? modalidade : "";
+  return '<select data-c="modalidade" required>' +
+    '<option value="" disabled' + (valor === "" ? " selected" : "") + '>Selecione</option>' +
+    '<option value="common"' + (valor === "common" ? " selected" : "") + '>Comum</option>' +
+    '<option value="day_trade"' + (valor === "day_trade" ? " selected" : "") + '>Day Trade</option>' +
   '</select>';
 }
-function htmlEstrategiaSelecionada(estrategia){
-  const valor = ["swing_trade", "outra", "nao_informada"].indexOf(estrategia) >= 0
-    ? estrategia : "nao_informada";
-  return '<select data-c="operational_strategy">' +
-    '<option value="nao_informada"' + (valor === "nao_informada" ? " selected" : "") + '>Não informada</option>' +
-    '<option value="swing_trade"' + (valor === "swing_trade" ? " selected" : "") + '>Swing Trade</option>' +
-    '<option value="outra"' + (valor === "outra" ? " selected" : "") + '>Outra</option>' +
+function htmlMercadoSelecionado(mercado, fixo){
+  const valores = ["a_vista", "opcoes", "futuro"];
+  const valor = valores.indexOf(mercado) >= 0 ? mercado : "a_vista";
+  const disabled = fixo === true;
+  return '<select data-c="market"' + (disabled ? ' disabled aria-label="Mercado Futuros fixo pelo padrão da nota"' : '') + '>' +
+    '<option value="a_vista"' + (valor === "a_vista" ? " selected" : "") + (disabled ? " disabled" : "") + '>À Vista</option>' +
+    '<option value="opcoes"' + (valor === "opcoes" ? " selected" : "") + (disabled ? " disabled" : "") + '>Opções</option>' +
+    '<option value="futuro"' + (valor === "futuro" ? " selected" : "") + '>Futuros</option>' +
   '</select>';
 }
 
@@ -1866,13 +1874,16 @@ function addLinha(vals){
   const tr = document.createElement("tr");
   const v = vals || {};
   const modalidade = v.modalidade === "common" || v.modalidade === "day_trade" ? v.modalidade : "";
-  const estrategia = v.operational_strategy || "nao_informada";
+  const mercado = v.market || (modo === "acoes_a_vista" ? "a_vista" : "futuro");
+  const estrategiaLegada = ["swing_trade", "outra", "nao_informada"].indexOf(v.operational_strategy) >= 0
+    ? v.operational_strategy : "nao_informada";
   const lado = v.lado === "V" ? "V" : "C";
   const dc = v.dc === "C" ? "C" : v.dc === "" ? "" : "D";
   const camposComuns =
     '<td><input type="hidden" data-c="id" value="' + esc(v.id || "") + '"><select data-c="lado"><option value="C"' + (lado==="C"?" selected":"") + '>C</option><option value="V"' + (lado==="V"?" selected":"") + '>V</option></select></td>';
   const colunaModalidade = '<td>' + htmlModalidadeSelecionada(modalidade) + '</td>';
-  const colunaEstrategia = '<td>' + htmlEstrategiaSelecionada(estrategia) + '</td>';
+  const colunaMercado = '<td>' + htmlMercadoSelecionado(mercado, modo !== "acoes_a_vista") +
+    '<input type="hidden" data-c="operational_strategy" value="' + esc(estrategiaLegada) + '"></td>';
   const colunaValor =
     '<td><input data-c="valor" value="' + esc(v.valor === undefined ? "" : v.valor) + '" placeholder="100,00"></td>' +
     '<td><select data-c="dc"><option value="D"' + (dc==="D"?" selected":"") + '>D</option><option value="C"' + (dc==="C"?" selected":"") + '>C</option><option value=""' + (dc===""?" selected":"") + '>—</option></select></td>';
@@ -1904,7 +1915,7 @@ function addLinha(vals){
       (tickerCandidato ? '<small class="muted">Candidato do PDF: ' + esc(tickerCandidato) + '</small>' : '') +
       '<input type="hidden" data-c="pdf_ticker_candidato" value="' + esc(tickerCandidato) + '"></td>' +
       '<td>' + htmlModalidadeSelecionada(modalidade) + '</td>' +
-      '<td>' + htmlEstrategiaSelecionada(estrategia) + '</td>' +
+      colunaMercado +
       colunaRemover;
     tr.querySelector("[data-del]").onclick = () => tr.remove();
     tb.appendChild(tr);
@@ -1916,7 +1927,7 @@ function addLinha(vals){
       '<td><input data-c="qtd" value="' + esc(v.qtd === undefined ? "" : v.qtd) + '" placeholder="1"></td>' +
       '<td><input data-c="preco" value="' + esc(v.preco || "") + '" placeholder="1.000,00"></td>' +
       '<td><input data-c="tipo" value="' + esc(v.tipo || "") + '" placeholder="Tipo conforme nota"></td>' +
-      colunaModalidade + colunaEstrategia + colunaValor + colunaTaxa + colunaRemover;
+      colunaModalidade + colunaMercado + colunaValor + colunaTaxa + colunaRemover;
   }
   tr.querySelector("[data-del]").onclick = () => tr.remove();
   tb.appendChild(tr);
@@ -1936,6 +1947,7 @@ function lerLinhas(){
       const lado = g("lado");
       const dc = g("dc");
       const modalidade = g("modalidade");
+      const mercadoLinha = g("market") || "a_vista";
       const estrategia = g("operational_strategy") || "nao_informada";
       const idExistente = g("id");
       const ticker = g("mercadoria");
@@ -1945,17 +1957,17 @@ function lerLinhas(){
       const tipoMercado = g("pdf_tipo_mercado").toUpperCase();
       if (!ticker) erros.push("Linha " + (i+1) + ": confirme o ticker no catálogo.");
       if (lado !== "C" && lado !== "V") erros.push("Linha " + (i+1) + ": C/V inválido.");
-      if (["VISTA", "FRACIONARIO"].indexOf(tipoMercado) < 0) erros.push("Linha " + (i+1) + ": tipo de mercado deve ser VISTA ou FRACIONARIO.");
+      if (!tipoMercado) erros.push("Linha " + (i+1) + ": tipo de mercado original do PDF não informado.");
       if (!g("pdf_especificacao_titulo")) erros.push("Linha " + (i+1) + ": especificação do título vazia.");
       if (!Number.isInteger(quantidade) || quantidade <= 0) erros.push("Linha " + (i+1) + ": quantidade inteira > 0.");
       if (!isFinite(preco) || preco <= 0) erros.push("Linha " + (i+1) + ": preço unitário inválido.");
       if (!isFinite(valor) || valor < 0) erros.push("Linha " + (i+1) + ": valor da operação inválido.");
       if (!dcValido(dc)) erros.push("Linha " + (i+1) + ": indicador D/C não informado.");
-      if (modalidade !== "" && modalidade !== "common" && modalidade !== "day_trade") {
-        erros.push("Linha " + (i+1) + ": modalidade fiscal inválida.");
+      if (modalidade !== "common" && modalidade !== "day_trade") {
+        erros.push("Linha " + (i+1) + ": selecione a modalidade fiscal Comum ou Day Trade.");
       }
-      if (["swing_trade", "outra", "nao_informada"].indexOf(estrategia) < 0) {
-        erros.push("Linha " + (i+1) + ": estratégia operacional inválida.");
+      if (["a_vista", "opcoes", "futuro"].indexOf(mercadoLinha) < 0) {
+        erros.push("Linha " + (i+1) + ": selecione um mercado válido.");
       }
       const linha = {
         id: idExistente || uid(),
@@ -1966,6 +1978,7 @@ function lerLinhas(){
         preco: g("preco"),
         tipo: "",
         modalidade: modalidade,
+        market: mercadoLinha,
         operational_strategy: estrategia,
         valor: valor,
         dc: dc,
@@ -1988,6 +2001,7 @@ function lerLinhas(){
     const g = c => { const el = tr.querySelector('[data-c="' + c + '"]'); return el ? el.value.trim() : ""; };
     const lado = g("lado"), dc = g("dc");
     const modalidade = g("modalidade");
+    const mercadoLinha = g("market") || "futuro";
     const estrategia = g("operational_strategy") || "nao_informada";
     const idExistente = g("id");
     const valor = parseBR(g("valor"));
@@ -1998,11 +2012,11 @@ function lerLinhas(){
     if (!isFinite(valor)) erros.push("Linha " + (i+1) + ": valor da operação inválido.");
     if (!dcValido(dc)) erros.push("Linha " + (i+1) + ": indicador D/C não informado.");
     if (!isFinite(taxa) || taxa < 0) erros.push("Linha " + (i+1) + ": taxa inválida.");
-    if (modalidade !== "" && modalidade !== "common" && modalidade !== "day_trade") {
-      erros.push("Linha " + (i+1) + ": modalidade fiscal inválida.");
+    if (modalidade !== "common" && modalidade !== "day_trade") {
+      erros.push("Linha " + (i+1) + ": selecione a modalidade fiscal Comum ou Day Trade.");
     }
-    if (["swing_trade", "outra", "nao_informada"].indexOf(estrategia) < 0) {
-      erros.push("Linha " + (i+1) + ": estratégia operacional inválida.");
+    if (mercadoLinha !== "futuro") {
+      erros.push("Linha " + (i+1) + ": o padrão Day Trade/Futuros exige mercado Futuros.");
     }
     const linha = {
       id: uid(),
@@ -2010,7 +2024,7 @@ function lerLinhas(){
       vencimento: modo === "day_trade_futuros" ? g("vencimento") : "",
       qtd: qtd, preco: g("preco"),
       tipo: modo === "day_trade_futuros" ? g("tipo") : "",
-      modalidade: modalidade, operational_strategy: estrategia,
+      modalidade: modalidade, market: mercadoLinha, operational_strategy: estrategia,
       valor: valor, dc: dc, taxa: taxa,
       valor_signed: isFinite(valor) ? signedFrom(valor, dc) : NaN
     };
@@ -2460,6 +2474,7 @@ function aplicarImportacaoPdf(resultado){
         valor: op.valor,
         dc: op.dc,
         modalidade: "",
+        market: "a_vista",
         operational_strategy: "nao_informada"
       });
     });
@@ -2574,7 +2589,7 @@ function renderResultadoPdfAvista(resultado){
       '<h4>Negócios realizados</h4>' + tabelaOperacoes +
       '<h4>Resumo financeiro do PDF</h4>' + (tabelasResumo || '<p class="muted">Nenhum campo de resumo foi associado com segurança.</p>') +
       '<p class="warn">O ticker não é inferido a partir da descrição do papel. Confirme o instrumento no catálogo e revise cada coluna antes de salvar. O resumo específico da Clear fica nesta prévia e não é convertido para os campos legados de futuros, evitando mistura de conceitos.</p>' +
-      '<p class="muted">Revise os campos editáveis do formulário. O ticker confirmado, modalidade fiscal e estratégia operacional são dados complementares; a classificação não é inferida pelo leitor.</p>';
+      '<p class="muted">Revise os campos editáveis do formulário. Ticker confirmado, modalidade fiscal e mercado são dados complementares; a classificação não é inferida pelo leitor.</p>';
   }
 
   const pendentes = resultado.pendentes || [];
@@ -4847,7 +4862,7 @@ function exportarCsv(){
     return;
   }
   // Mantem as 13 colunas legadas nas mesmas posicoes e acrescenta a classificacao canonica ao final.
-  const head = ["data_pregao","modo","nr_nota","lado","mercadoria","vencimento","qtd","preco","tipo","modalidade","valor","dc","taxa","market","entry_model","tax_modality","operational_strategy"];
+  const head = ["data_pregao","modo","nr_nota","lado","mercadoria","vencimento","qtd","preco","tipo","modalidade","valor","dc","taxa","market","entry_model","tax_modality","market_line"];
   const rows = [head.join(";")];
   for (const n of state.notas) {
     const classificacao = FiscalNotaClassificacao.classificarNota(n);
@@ -4857,7 +4872,7 @@ function exportarCsv(){
       rows.push([n.data_pregao, n.modo, n.nr_nota, l.lado, l.mercadoria, l.vencimento,
         l.qtd, l.preco, l.tipo, l.modalidade || "", (Math.abs(l.valor)/100).toFixed(2).replace(".",","), l.dc,
         (l.taxa/100).toFixed(2).replace(".",","), classificacao.market, classificacao.entry_model,
-        linhaClassificacao.tax_modality, linhaClassificacao.operational_strategy].join(";"));
+        linhaClassificacao.tax_modality, linhaClassificacao.market].join(";"));
     }
   }
   const blob = new Blob(["﻿" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });

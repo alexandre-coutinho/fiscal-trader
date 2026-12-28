@@ -274,6 +274,15 @@
     const preco = numeroDecimalRemoto(linha.price, "line.price", { permitirZero: false });
     const valor = centavosRemotos(linha.gross_value, "line.gross_value");
     if (valor === null) throw falha("NOTAS_REMOTAS_INVALIDAS", "gross_value remoto ausente.");
+    const mercado = schema === "fiscal-nota-v3"
+      ? (linha.market || "a_vista")
+      : (modo === "day_trade_futuros" ? "futuro" : "a_vista");
+    if (["a_vista", "opcoes", "futuro"].indexOf(mercado) === -1) {
+      throw falha("NOTAS_REMOTAS_INVALIDAS", "market de linha remoto invalido.");
+    }
+    if (modo === "day_trade_futuros" && mercado !== "futuro") {
+      throw falha("NOTAS_REMOTAS_INVALIDAS", "nota Day Trade/Futuros exige market=futuro.");
+    }
     let taxa = 0;
     if (schema !== "fiscal-nota-v3") {
       if (linha.fees === undefined || linha.fees === null) {
@@ -321,6 +330,7 @@
       taxModality: taxModality,
       modalidadeLocal: modalidadeLocal,
       operationalStrategy: schema === "fiscal-nota-v3" ? linha.operational_strategy : null,
+      market: mercado,
       clientLineId: clientLineId,
       tipo: modo === "day_trade_futuros" && taxModality === "day_trade" ? "DAY TRADE" : ""
     };
@@ -489,6 +499,10 @@
       throw falha("NOTAS_REMOTAS_INCONSISTENTES", "client_line_id do trade diverge da nota.");
     }
     if (schema === "fiscal-nota-v3") {
+      if (trade.market !== undefined && trade.market !== null &&
+          trade.market !== linha.market) {
+        throw falha("NOTAS_REMOTAS_INCONSISTENTES", "market do trade diverge da nota.");
+      }
       if (trade.tax_modality !== undefined && trade.tax_modality !== null &&
           trade.tax_modality !== linha.taxModality) {
         throw falha("NOTAS_REMOTAS_INCONSISTENTES", "tax_modality do trade diverge da nota.");
@@ -605,6 +619,7 @@
           taxa: taxa,
           valor_signed: valorSigned,
           tax_modality: linha.taxModality,
+          market: linha.market,
           operational_strategy: estrategia
         };
       });

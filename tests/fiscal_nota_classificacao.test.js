@@ -65,7 +65,7 @@ test("classificação projeta ações à vista e preserva modalidade explícita 
   assert.ok(classificacao.lines.every((linha) => linha.operational_strategy === "nao_informada"));
 });
 
-test("modo legado representa mercado, não presume modalidade fiscal nem Swing Trade", () => {
+test("modo legado representa mercado sem presumir modalidade fiscal", () => {
   const nota = notaLegada("day_trade_futuros", [""]);
   const classificacao = Classificacao.classificarNota(nota);
 
@@ -117,21 +117,21 @@ test("tipo documental DAY TRADE bloqueia conflito com modalidade legada comum", 
 });
 
 test("novas notas podem receber modelo de documento específico mantendo os campos legados", () => {
-  const nota = notaLegada("acoes_a_vista", ["common", ""]);
+  const nota = notaLegada("acoes_a_vista", ["common", "day_trade"]);
   const metadados = Classificacao.criarMetadadosNota(nota, "acoes_a_vista_v1");
 
   assert.equal(metadados.classification_schema, Classificacao.SCHEMA);
   assert.equal(metadados.market, "a_vista");
   assert.equal(metadados.entry_model, "acoes_a_vista_v1");
   assert.deepEqual(metadados.lines, [
-    { tax_modality: "comum", operational_strategy: "nao_informada" },
-    { tax_modality: "nao_classificado", operational_strategy: "nao_informada" }
+    { tax_modality: "comum", market: "a_vista", operational_strategy: "nao_informada" },
+    { tax_modality: "day_trade", market: "a_vista", operational_strategy: "nao_informada" }
   ]);
   assert.equal(nota.modo, "acoes_a_vista");
   assert.equal(nota.linhas[0].modalidade, "common");
 });
 
-test("estratégia operacional selecionada é preservada sem inferência", () => {
+test("classificação operacional legada é preservada apenas para compatibilidade", () => {
   const nota = notaLegada("acoes_a_vista", ["common"]);
   nota.linhas[0].operational_strategy = "swing_trade";
   const metadados = Classificacao.criarMetadadosNota(nota, "acoes_a_vista_v1");
@@ -143,6 +143,31 @@ test("estratégia operacional selecionada é preservada sem inferência", () => 
     () => Classificacao.criarMetadadosNota(nota, "acoes_a_vista_v1"),
     /operational_strategy invalida/
   );
+});
+
+test("mercado por linha aceita À Vista, Opções e Futuros com códigos canônicos", () => {
+  const nota = notaLegada("acoes_a_vista", ["common"]);
+  for (const mercado of ["a_vista", "opcoes", "futuro"]) {
+    nota.linhas[0].market = mercado;
+    const metadados = Classificacao.criarMetadadosNota(nota, "acoes_a_vista_v1");
+    assert.equal(metadados.lines[0].market, mercado);
+  }
+});
+
+test("padrão Day Trade/Futuros fixa mercado futuro na linha", () => {
+  const nota = notaLegada("day_trade_futuros", ["day_trade"]);
+  const metadados = Classificacao.criarMetadadosNota(nota, "futuros_v1");
+  assert.equal(metadados.lines[0].market, "futuro");
+  const canonica = {
+    ...nota,
+    ...metadados,
+    linhas: nota.linhas.map((linha, i) => ({ ...linha, ...metadados.lines[i] }))
+  };
+  assert.equal(Classificacao.validarNota(canonica), true);
+  assert.throws(() => Classificacao.validarNota({
+    ...canonica,
+    linhas: [{ ...canonica.linhas[0], market: "opcoes" }]
+  }), /exige mercado futuro/);
 });
 
 test("modelo específico de futuros exige mercado de futuros", () => {
@@ -189,9 +214,9 @@ test("classificação canônica exige schema e metadados completos", () => {
   assert.throws(
     () => Classificacao.validarNota({
       ...canonica,
-      linhas: [{ ...canonica.linhas[0], operational_strategy: undefined }]
+      linhas: [{ ...canonica.linhas[0], market: "derivativos" }]
     }),
-    /operational_strategy/
+    /market/
   );
 });
 
@@ -224,6 +249,21 @@ test("notas históricas sem classificação permanecem aceitas pelo contrato loc
   assert.equal(nota.classification_schema, undefined);
   assert.equal(nota.market, undefined);
   assert.equal(nota.entry_model, undefined);
+});
+
+test("interface apresenta somente modalidade fiscal Comum/Day Trade e mercado em três opções", () => {
+  assert.match(INDEX, /<th>Modalidade fiscal<\/th><th>Mercado<\/th>/);
+  assert.match(INDEX, />Comum</);
+  assert.match(INDEX, />Day Trade</);
+  assert.match(INDEX, />À Vista</);
+  assert.match(INDEX, />Opções</);
+  assert.match(INDEX, />Futuros</);
+  assert.doesNotMatch(INDEX, />Não classificado<\/option>/);
+  assert.doesNotMatch(INDEX, />Swing Trade<\/option>/);
+  assert.doesNotMatch(INDEX, />Outra<\/option>/);
+  assert.doesNotMatch(INDEX, />Não informada<\/option>/);
+  assert.doesNotMatch(INDEX, /<select data-c="operational_strategy"/);
+  assert.match(INDEX, /<select id="f_formulario">[\s\S]*?Day Trade \/ Futuros[\s\S]*?Ações à vista/);
 });
 
 test("formulário grava classificação aditiva sem remover modo ou modalidade legados", () => {
