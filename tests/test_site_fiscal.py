@@ -749,3 +749,17 @@ def test_aviso_da_darf_nao_mistura_indicadores_de_operacoes_comuns() -> None:
     assert 'id="painelComumAno"' in html
     assert 'id="painelDarf"' in html
     assert "A DARF permanece bloqueada até a resolução das pendências fiscais identificadas." in html
+
+
+def test_vencimento_darf_considera_feriados_nacionais_e_fechamento_financeiro() -> None:
+    html = _texto(INDEX)
+    calendario = _texto(SITE / "fiscal-calendario.js")
+
+    assert '<script src="fiscal-calendario.js"></script>' in html
+    assert "window.FiscalCalendario.vencimentoDarf(mes)" in html
+    assert "feriados nacionais ainda precisam ser considerados" not in html
+    assert "calendário de feriados nacionais ainda não incluído" not in html
+    assert "Dia Nacional de Zumbi e da Consciência Negra" in calendario
+    assert "Sexta-feira da Paixão (fechamento bancário)" in calendario
+    assert "Carnaval (segunda-feira, fechamento bancário)" in calendario
+    assert "Corpus Christi (fechamento bancário)" in calendario

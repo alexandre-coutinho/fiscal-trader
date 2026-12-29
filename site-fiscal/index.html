@@ -426,7 +426,7 @@ footer a{color:var(--accent)}
     <div class="card">
       <div class="k">DARF do mês (6015)</div>
       <div class="v" id="painelDarf">R$ 0,00</div>
-      <div class="muted" id="painelDarfInfo">Vencimento: — · calendário de feriados nacionais ainda não incluído</div>
+      <div class="muted" id="painelDarfInfo">Vencimento: — · feriados nacionais e fechamento financeiro considerados</div>
     </div>
     <div class="card">
       <div class="k">Resultado Day Trade/Futuros</div>
@@ -678,6 +678,7 @@ footer a{color:var(--accent)}
 <script src="fiscal-catalogs.js"></script>
 <script src="fiscal-creditos-remotos.js"></script>
 <script src="fiscal-apuracao-mensal.js"></script>
+<script src="fiscal-calendario.js"></script>
 <script src="fiscal-apuracao-adaptador.js"></script>
 <script src="fiscal-dados-remotos.js"></script>
 <script src="pdf-import.js"></script>
@@ -2907,15 +2908,11 @@ function simularComumAte(mes){
 }
 
 function vencimentoDarf(mes){
-  // último dia do mês seguinte, voltando enquanto for fim de semana
-  // (feriados nacionais: item em aberto — não incluídos)
-  let [y, m] = mes.split("-").map(Number);
-  m += 1; if (m > 12) { m = 1; y++; }
-  const d = new Date(y, m, 0); // último dia do mês
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  return dd + "/" + mm + "/" + d.getFullYear();
+  if (!window.FiscalCalendario ||
+      typeof window.FiscalCalendario.vencimentoDarf !== "function") {
+    throw new Error("Calendário de feriados para o vencimento da DARF indisponível.");
+  }
+  return window.FiscalCalendario.vencimentoDarf(mes);
 }
 
 function calcularApuracao(mes){
@@ -3088,7 +3085,7 @@ function atualizarPainelApuracaoLegado(){
   if (elInfo) {
     elInfo.textContent = "Vencimento: " + ap.venc +
       " · código 6015 · " + (ap.totalDarf <= 0 ? "Nenhum DARF a pagar nesta competência · " : "") +
-      "calendário de feriados nacionais ainda não incluído";
+      "feriados nacionais e fechamento financeiro considerados";
   }
   if (elAviso) {
     if (ap.resultadoProvisorio) {
@@ -3152,7 +3149,7 @@ function apurarLegado(){
 
   html += '<div class="info"><b>DARF 6015 total do mês: R$ ' + fmt(darfDt + impostoComum) +
     '</b> · vencimento <b>' + venc + '</b> (último dia útil do mês seguinte; ' +
-    '<span class="warn">calendário de feriados nacionais ainda não incluído — item em aberto</span>).' +
+    'considerando fins de semana, feriados nacionais e fechamento financeiro).' +
     (temDarf ? "" : " Nenhum DARF a pagar neste mês.") + '</div>';
 
   if (state.abertura_comum && state.abertura_comum.status !== "homologado" && mes >= (state.abertura_comum.inicio_utilizacao || "2026-01")) {
@@ -3664,7 +3661,7 @@ function atualizarPainelApuracao() {
             ? "valor acumulado para a próxima competência: R$ " + fmt(engine.darfCarryCents)
             : "nenhum DARF a pagar nesta competência")
           : "valor mínimo de R$ 10,00 respeitado") +
-        " · feriados nacionais ainda precisam ser considerados no vencimento";
+        " · feriados nacionais e fechamento financeiro considerados no vencimento";
     }
   } else {
     if (elDarf) elDarf.textContent = "n/c";
@@ -3808,7 +3805,7 @@ function apurar() {
       fmt(r.commonIRRFRefundableCents) +
       ' · <b>IRRF Day Trade a recuperar na declaração anual (dezembro):</b> R$ ' +
       fmt(r.dayTradeIRRFRefundableCents) + '.</div>';
-    html += '<div class="info">O cálculo usa custo médio ponderado para ações, compensa prejuízos apenas na mesma modalidade e não presume custo de posição anterior ausente. O vencimento será confirmado conforme calendário de feriados nacionais.</div>';
+    html += '<div class="info">O cálculo usa custo médio ponderado para ações, compensa prejuízos apenas na mesma modalidade e não presume custo de posição anterior ausente. O vencimento considera fins de semana, feriados nacionais e a Sexta-feira da Paixão no calendário financeiro.</div>';
     box.innerHTML = html;
   } catch (error) {
     atualizarPainelApuracao();
