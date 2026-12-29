@@ -763,3 +763,15 @@ def test_vencimento_darf_considera_feriados_nacionais_e_fechamento_financeiro() 
     assert "Sexta-feira da Paixão (fechamento bancário)" in calendario
     assert "Carnaval (segunda-feira, fechamento bancário)" in calendario
     assert "Corpus Christi (fechamento bancário)" in calendario
+
+def test_painel_exibe_resultados_day_trade_anuais_e_mensais() -> None:
+    html = _texto(INDEX)
+
+    assert "Resultado de Operações Day Trade (ano corrente)" in html
+    assert "Resultado de Operações Day Trade (mês vigente)" in html
+    assert 'id="painelSaldoMes"' in html
+    assert 'id="painelSaldoMesInfo"' in html
+    assert "monthResultCents: mesCalculado.dayTradeResultCents" in html
+    assert "yearResultCents: mensal.reduce" in html
+    assert ' · Modalidade fiscal Day Trade · resultado líquido realizado, com custos financeiros documentados.' in html
+    assert 'fmt(resultadosDayTrade.monthResultCents)' in html
