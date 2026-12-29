@@ -16,19 +16,13 @@ test("inclui feriados nacionais fixos de 2027, inclusive 20 de novembro", () => 
   }
 });
 
-test("considera a Sexta-feira da Paixão no calendário financeiro", () => {
+test("considera fechamentos bancários de Carnaval, Sexta-feira da Paixão e Corpus Christi", () => {
   const feriados = FiscalCalendario.diasNaoUteisFinanceiros(2027);
-  assert.ok(feriados.some((item) =>
-    item.data === "2027-03-26" &&
-    item.nome.includes("Sexta-feira da Paixão")
-  ));
-});
-
-test("não classifica Carnaval e Corpus Christi como feriados nacionais", () => {
-  const datas = FiscalCalendario.diasNaoUteisFinanceiros(2027).map((item) => item.data);
-  assert.equal(datas.includes("2027-02-08"), false);
-  assert.equal(datas.includes("2027-02-09"), false);
-  assert.equal(datas.includes("2027-05-27"), false);
+  const porData = new Map(feriados.map((item) => [item.data, item.nome]));
+  assert.match(porData.get("2027-03-26"), /Sexta-feira da Paixão/);
+  assert.match(porData.get("2027-02-08"), /Carnaval.*segunda-feira/);
+  assert.match(porData.get("2027-02-09"), /Carnaval.*terça-feira/);
+  assert.match(porData.get("2027-05-27"), /Corpus Christi/);
 });
 
 test("retrocede sobre fim de semana e Sexta-feira da Paixão", () => {

@@ -1,7 +1,8 @@
-/* Calendário nacional e financeiro de dias não úteis para o vencimento do DARF 6015.
- * A lista combina feriados nacionais legais e a Sexta-feira da Paixão como
- * fechamento do calendário financeiro. Pontos facultativos (Carnaval e
- * Corpus Christi) e feriados locais não são tratados como feriados nacionais.
+/* Calendário de dias sem expediente para o vencimento do DARF 6015.
+ * Combina feriados nacionais legais com fechamentos do sistema financeiro.
+ * A Resolução CMN 4.880/2020 também exclui segunda/terça de Carnaval e
+ * Corpus Christi dos dias úteis financeiros. A Sexta-feira da Paixão é
+ * considerada fechamento bancário. Feriados locais não entram neste módulo.
  */
 (function (root, factory) {
   "use strict";
@@ -66,14 +67,30 @@
       datas.set(chaveData(ano, 11, 20), "Dia Nacional de Zumbi e da Consciência Negra");
     }
 
-    const sextaFeiraDaPaixao = domingoPascoa(ano);
+    const pascoa = domingoPascoa(ano);
+    function registrarFechamento(data, nome) {
+      datas.set(chaveData(
+        data.getUTCFullYear(),
+        data.getUTCMonth() + 1,
+        data.getUTCDate()
+      ), nome);
+    }
+
+    const sextaFeiraDaPaixao = new Date(pascoa.getTime());
     sextaFeiraDaPaixao.setUTCDate(sextaFeiraDaPaixao.getUTCDate() - 2);
-    const chavePaixao = chaveData(
-      sextaFeiraDaPaixao.getUTCFullYear(),
-      sextaFeiraDaPaixao.getUTCMonth() + 1,
-      sextaFeiraDaPaixao.getUTCDate()
-    );
-    datas.set(chavePaixao, "Sexta-feira da Paixão (fechamento financeiro)");
+    registrarFechamento(sextaFeiraDaPaixao, "Sexta-feira da Paixão (fechamento bancário)");
+
+    const carnavalSegunda = new Date(pascoa.getTime());
+    carnavalSegunda.setUTCDate(carnavalSegunda.getUTCDate() - 48);
+    registrarFechamento(carnavalSegunda, "Carnaval (segunda-feira, fechamento bancário)");
+
+    const carnavalTerca = new Date(pascoa.getTime());
+    carnavalTerca.setUTCDate(carnavalTerca.getUTCDate() - 47);
+    registrarFechamento(carnavalTerca, "Carnaval (terça-feira, fechamento bancário)");
+
+    const corpusChristi = new Date(pascoa.getTime());
+    corpusChristi.setUTCDate(corpusChristi.getUTCDate() + 60);
+    registrarFechamento(corpusChristi, "Corpus Christi (fechamento bancário)");
 
     return Array.from(datas, function (entrada) {
       return Object.freeze({ data: entrada[0], nome: entrada[1] });

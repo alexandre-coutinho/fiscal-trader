@@ -760,4 +760,6 @@ def test_vencimento_darf_considera_feriados_nacionais_e_fechamento_financeiro() 
     assert "feriados nacionais ainda precisam ser considerados" not in html
     assert "calendário de feriados nacionais ainda não incluído" not in html
     assert "Dia Nacional de Zumbi e da Consciência Negra" in calendario
-    assert "Sexta-feira da Paixão (fechamento financeiro)" in calendario
+    assert "Sexta-feira da Paixão (fechamento bancário)" in calendario
+    assert "Carnaval (segunda-feira, fechamento bancário)" in calendario
+    assert "Corpus Christi (fechamento bancário)" in calendario
