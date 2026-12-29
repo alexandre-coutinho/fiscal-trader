@@ -740,3 +740,12 @@ def test_sinais_ponte_local_lummios_com_token_e_origem_restrita() -> None:
     assert "Write-Host $apiKeyText" not in bridge
     assert "HKCU:\\Software\\Classes\\fiscaltrader" in installer
     assert "lummios-local-bridge.ps1" in installer
+
+
+def test_aviso_da_darf_nao_mistura_indicadores_de_operacoes_comuns() -> None:
+    html = _texto(INDEX)
+    assert "O resultado financeiro das Operações Comuns é apresentado separadamente" not in html
+    assert 'id="painelComumMes"' in html
+    assert 'id="painelComumAno"' in html
+    assert 'id="painelDarf"' in html
+    assert "A DARF permanece bloqueada até a conclusão das revisões fiscais pendentes." in html
