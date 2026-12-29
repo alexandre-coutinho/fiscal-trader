@@ -127,11 +127,100 @@
       return note.mode === "acoes_a_vista" ? "comum" : "geral";
     }
 
-    // Cada custo fiscal elegível precisa estar identificado, revisado e
-    // integralmente rateado a operações; subtotais não entram novamente.
+    function codigoCustoCanonico(item) {
+      const code = typeof item.normalized_code === "string" ? item.normalized_code : "";
+      // O backup legado e a transcrição do PDF usam dois nomes para o mesmo campo.
+      if (code === "clear.outros") return "clear.outros_custos";
+      return code;
+    }
+
+    function ehPdfClearOriginal(item) {
+      return typeof item.item_key === "string" &&
+        item.item_key.indexOf("pdf_clear:pdf_original:") === 0;
+    }
+
+    // Quando há transcrição do PDF original para o mesmo componente, ela é
+    // a fonte primária. Cópias do backup não são somadas novamente.
+    function selecionarItensCusto(rows) {
+      const grupos = new Map();
+      const selecionados = [];
+      rows.forEach(function (item) {
+        if (!notesById.has(item.note_id) || item.item_kind === "subtotal") return;
+        const code = codigoCustoCanonico(item);
+        if (!code) {
+          selecionados.push(item);
+          return;
+        }
+        const key = item.note_id + "::" + code;
+        if (!grupos.has(key)) grupos.set(key, []);
+        grupos.get(key).push(item);
+      });
+
+      grupos.forEach(function (grupo) {
+        const pdfOriginal = grupo.filter(ehPdfClearOriginal);
+        if (!pdfOriginal.length) {
+          selecionados.push.apply(selecionados, grupo);
+          return;
+        }
+
+        selecionados.push.apply(selecionados, pdfOriginal);
+        const outrasOrigens = grupo.filter(function (item) {
+          return !ehPdfClearOriginal(item);
+        });
+        if (!outrasOrigens.length) return;
+
+        const modalidade = modalidadeDaNota(pdfOriginal[0].note_id);
+        if (pdfOriginal.length === 1) {
+          const principal = pdfOriginal[0];
+          outrasOrigens.forEach(function (copia) {
+            const mesmoValor = principal.amount_cents === copia.amount_cents;
+            const mesmaDirecao = !principal.direction || !copia.direction ||
+              principal.direction === copia.direction;
+            const mesmaLeitura = principal.read_status === copia.read_status;
+            if (!mesmoValor || !mesmaDirecao || !mesmaLeitura) {
+              registrar("CUSTO_ORIGEM_DIVERGENTE",
+                "O componente do PDF original diverge de um registro de outra origem; a conciliação exige revisão.",
+                {
+                  note: principal.note_id,
+                  component: codigoCustoCanonico(principal),
+                  pdfItem: principal.item_key,
+                  otherItem: copia.item_key
+                }, "custos", modalidade);
+            }
+          });
+          return;
+        }
+
+        const somaPdf = pdfOriginal.reduce(function (sum, item) {
+          return sum + (Number.isSafeInteger(Number(item.amount_cents))
+            ? Number(item.amount_cents) : 0);
+        }, 0);
+        const somaOutras = outrasOrigens.reduce(function (sum, item) {
+          return sum + (Number.isSafeInteger(Number(item.amount_cents))
+            ? Number(item.amount_cents) : 0);
+        }, 0);
+        if (somaPdf !== somaOutras) {
+          registrar("CUSTO_ORIGEM_DIVERGENTE",
+            "O total do componente no PDF original diverge do registro de outra origem; a conciliação exige revisão.",
+            {
+              note: pdfOriginal[0].note_id,
+              component: codigoCustoCanonico(pdfOriginal[0]),
+              pdfItems: pdfOriginal.map(function (item) { return item.item_key; }),
+              otherItems: outrasOrigens.map(function (item) { return item.item_key; }),
+              pdfAmount: somaPdf,
+              otherAmount: somaOutras
+            }, "custos", modalidade);
+        }
+      });
+      return selecionados;
+    }
+
+    // Custos positivos exigem identificação, revisão e rateio fiscal;
+    // componentes documentados com R$ 0,00 não exigem revisão.
     const feesByTrade = new Map();
     const itemsByNote = new Map();
-    costItems.forEach(function (item) {
+    const itensCustoSelecionados = selecionarItensCusto(costItems);
+    itensCustoSelecionados.forEach(function (item) {
       if (!notesById.has(item.note_id) || item.item_kind === "subtotal") return;
       if (!itemsByNote.has(item.note_id)) itemsByNote.set(item.note_id, []);
       itemsByNote.get(item.note_id).push(item);
