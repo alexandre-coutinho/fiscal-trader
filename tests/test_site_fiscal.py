@@ -763,3 +763,9 @@ def test_vencimento_darf_considera_feriados_nacionais_e_fechamento_financeiro() 
     assert "Sexta-feira da Paixão (fechamento bancário)" in calendario
     assert "Carnaval (segunda-feira, fechamento bancário)" in calendario
     assert "Corpus Christi (fechamento bancário)" in calendario
+
+
+def test_descricao_saldo_prejuizos_identifica_periodos_de_referencia() -> None:
+    html = _texto(INDEX)
+    assert "prejuízos acumulados até 31/12/2025 e dos apurados em 2026" in html
+    assert "livros separados para operações comuns e Day Trade" in html
