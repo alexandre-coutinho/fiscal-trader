@@ -96,7 +96,7 @@ td input,td select{width:100%;min-width:60px;padding:3px 5px;font-size:13px}
 #authUser p{margin:4px 0}
 #authMsg{min-height:1.2em}
 .res{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
-#painelApuracao{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+#painelApuracao{grid-template-columns:repeat(3,minmax(0,1fr))}
 .res .card{background:var(--panel2);border:1px solid var(--border);
   border-radius:8px;padding:10px 12px;min-width:0;overflow-wrap:anywhere}
 .res .card .k{font-size:12px;color:var(--muted)}
@@ -110,6 +110,7 @@ footer a{color:var(--accent)}
 .nav{display:flex;gap:1rem;margin:.5rem 0}.nav a{color:var(--accent);text-decoration:none;font-size:.9rem}
 .separador{border-top:1px solid var(--border);margin-top:16px;padding-top:6px}
 .label-total-liquido{grid-column:1/-1;min-width:0}
+@media(max-width:900px){#painelApuracao{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){#painelApuracao{grid-template-columns:minmax(0,1fr)}}
 .rotulo-agora{display:block;white-space:nowrap;overflow:visible;
   font-size:clamp(9px,2.3vw,12px);line-height:1.4}
@@ -429,9 +430,9 @@ footer a{color:var(--accent)}
       <div class="muted" id="painelDarfInfo">Vencimento: — · feriados nacionais e fechamento financeiro considerados</div>
     </div>
     <div class="card">
-      <div class="k">Resultado de Operações Day Trade (ano corrente)</div>
-      <div class="v" id="painelSaldo">R$ 0,00</div>
-      <div class="muted">Resultado líquido realizado no ano corrente, com custos financeiros documentados.</div>
+      <div class="k">Resultado de Operações Comuns (mês vigente)</div>
+      <div class="v" id="painelComumMes">n/c</div>
+      <div class="muted" id="painelComumMesInfo">Aguardando dados fiscais válidos.</div>
     </div>
     <div class="card">
       <div class="k">Resultado de Operações Day Trade (mês vigente)</div>
@@ -444,14 +445,14 @@ footer a{color:var(--accent)}
       <div class="muted" id="painelPrejuizoAnteriorInfo">Saldo disponível para compensação nos períodos seguintes.</div>
     </div>
     <div class="card">
-      <div class="k">Resultado de Operações Comuns (mês vigente)</div>
-      <div class="v" id="painelComumMes">n/c</div>
-      <div class="muted" id="painelComumMesInfo">Aguardando dados fiscais válidos.</div>
-    </div>
-    <div class="card">
       <div class="k">Resultado de Operações Comuns (ano corrente)</div>
       <div class="v" id="painelComumAno">n/c</div>
       <div class="muted" id="painelComumAnoInfo">Aguardando dados fiscais válidos.</div>
+    </div>
+    <div class="card">
+      <div class="k">Resultado de Operações Day Trade (ano corrente)</div>
+      <div class="v" id="painelSaldo">R$ 0,00</div>
+      <div class="muted">Resultado líquido realizado no ano corrente, com custos financeiros documentados.</div>
     </div>
   </div>
   <div id="painelApuracaoAviso" class="info" hidden></div>
