@@ -769,3 +769,15 @@ def test_descricao_saldo_prejuizos_identifica_periodos_de_referencia() -> None:
     html = _texto(INDEX)
     assert "prejuízos acumulados até 31/12/2025 e dos apurados em 2026" in html
     assert "livros separados para operações comuns e Day Trade" in html
+
+def test_painel_exibe_resultados_day_trade_anuais_e_mensais() -> None:
+    html = _texto(INDEX)
+
+    assert "Resultado de Operações Day Trade (ano corrente)" in html
+    assert "Resultado de Operações Day Trade (mês vigente)" in html
+    assert 'id="painelSaldoMes"' in html
+    assert 'id="painelSaldoMesInfo"' in html
+    assert "monthResultCents: mesCalculado.dayTradeResultCents" in html
+    assert "yearResultCents: mensal.reduce" in html
+    assert ' · Modalidade fiscal Day Trade · resultado líquido realizado, com custos financeiros documentados.' in html
+    assert 'fmt(resultadosDayTrade.monthResultCents)' in html
