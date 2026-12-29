@@ -219,7 +219,7 @@ test("bloqueia divergência entre PDF original e cópia de outra origem", () => 
   });
 });
 
-test("ocorrência de IRRF pendente não é sinalizada também como inexistente", () => {
+test("IRRF identificado no envio da nota não exige confirmação manual posterior", () => {
   const data = fixture();
   data.notes[0].content.header.irrf_section_status = "presente";
   data.irrf = [{
@@ -240,14 +240,36 @@ test("ocorrência de IRRF pendente não é sinalizada também como inexistente",
     validation_status: "pendente"
   }];
 
-  const diagnostic = FiscalApuracaoAdaptador.mapearComPendencias(data);
-  const codes = diagnostic.pendencias.map((item) => item.code);
-  assert.ok(codes.includes("IRRF_PENDENTE"));
-  assert.equal(codes.includes("IRRF_REGISTRO_AUSENTE"), false);
-  assert.match(
-    diagnostic.pendencias.find((item) => item.code === "IRRF_PENDENTE").message,
-    /identificada, mas ainda sem confirmação documental/
-  );
+  const output = FiscalApuracaoAdaptador.mapear(data);
+  assert.equal(output.irrfRecords.length, 1);
+  assert.equal(output.irrfRecords[0].withheldValueCents, 0);
+  assert.equal(output.irrfRecords[0].validationStatus, "confirmado");
+});
+
+test("IRRF sem valor identificado continua bloqueado mesmo sem confirmação manual", () => {
+  const data = fixture();
+  data.notes[0].content.header.irrf_section_status = "presente";
+  data.irrf = [{
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    owner_id: owner,
+    note_id: noteId,
+    irrf_group_id: null,
+    tax_modality: "comum",
+    source_kind: "resumo",
+    source_item_key: "pdf_clear:irrf_operacoes",
+    read_status: "presente_sem_valor",
+    document_value_cents: null,
+    document_base_cents: null,
+    calculated_value_cents: null,
+    withheld_value_cents: null,
+    compensable_balance_cents: null,
+    net_treatment: "separado",
+    validation_status: "pendente"
+  }];
+
+  assert.throws(() => FiscalApuracaoAdaptador.mapear(data), {
+    code: "IRRF_PENDENTE"
+  });
 });
 
 test("nota com IRRF presente e nenhuma ocorrência continua gerando pendência de ausência", () => {

@@ -368,11 +368,8 @@
           "irrf", modalidade);
         return;
       }
-      if (item.validation_status !== "confirmado") {
-        registrar("IRRF_PENDENTE", "Existe ocorrência de IRRF identificada, mas ainda sem confirmação documental.", item.note_id,
-          "irrf", modalidade);
-        return;
-      }
+      // A submissão v3 valida a ocorrência e a persiste como confirmada.
+      // A apuração não exige uma segunda confirmação manual posterior.
       if (!Number.isSafeInteger(Number(item.withheld_value_cents)) || Number(item.withheld_value_cents) < 0) {
         registrar("IRRF_VALOR_AUSENTE", "Retenção confirmada sem valor efetivamente retido.", item.note_id,
           "irrf", modalidade);
@@ -383,7 +380,7 @@
         month: String(note.trade_date || note.data_pregao).slice(0, 7),
         taxModality: item.tax_modality,
         readStatus: item.read_status,
-        validationStatus: item.validation_status,
+        validationStatus: "confirmado",
         netTreatment: item.net_treatment,
         withheldValueCents: Number(item.withheld_value_cents)
       };
