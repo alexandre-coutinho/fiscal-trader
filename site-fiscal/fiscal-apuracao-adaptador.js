@@ -327,9 +327,11 @@
     });
 
     const irrfRecords = [];
-    const irrfByNote = new Map();
+    const irrfOccurrencesByNote = new Map();
     irrfRows.forEach(function (item) {
       if (!notesById.has(item.note_id)) return;
+      irrfOccurrencesByNote.set(item.note_id,
+        (irrfOccurrencesByNote.get(item.note_id) || 0) + 1);
       const modalidade = item.tax_modality === "day_trade" ? "day_trade"
         : (item.tax_modality === "comum" ? "comum" : modalidadeDaNota(item.note_id));
       if (item.irrf_group_id) {
@@ -340,8 +342,13 @@
           return;
         }
       }
-      if (item.validation_status !== "confirmado" || item.read_status !== "identificado") {
-        registrar("IRRF_PENDENTE", "Existe retenção de IRRF sem identificação e confirmação documental.", item.note_id,
+      if (item.read_status !== "identificado") {
+        registrar("IRRF_PENDENTE", "Existe ocorrência de IRRF ainda sem identificação documental.", item.note_id,
+          "irrf", modalidade);
+        return;
+      }
+      if (item.validation_status !== "confirmado") {
+        registrar("IRRF_PENDENTE", "Existe ocorrência de IRRF identificada, mas ainda sem confirmação documental.", item.note_id,
           "irrf", modalidade);
         return;
       }
@@ -360,8 +367,6 @@
         withheldValueCents: Number(item.withheld_value_cents)
       };
       irrfRecords.push(record);
-      if (!irrfByNote.has(item.note_id)) irrfByNote.set(item.note_id, []);
-      irrfByNote.get(item.note_id).push(item);
     });
 
     const notesOut = [];
@@ -380,7 +385,7 @@
         return;
       }
       if (v3 && header.irrf_section_status === "presente" &&
-          (!irrfByNote.has(note.id) || irrfByNote.get(note.id).length === 0)) {
+          !irrfOccurrencesByNote.has(note.id)) {
         registrar("IRRF_REGISTRO_AUSENTE", "Nota declara IRRF presente, mas não há ocorrência documental registrada.", note.id,
           "irrf", modalidade);
       }
