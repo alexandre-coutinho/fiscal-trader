@@ -121,7 +121,7 @@ test("rateia automaticamente custos comuns por valor bruto e preserva todos os c
   assert.equal(output.trades.reduce((sum, trade) => sum + trade.taxFeesCents, 0), 100);
 });
 
-test("soma custos documentados automaticamente aos encargos específicos da operação", () => {
+test("não duplica encargos por operação quando há custos documentais na nota", () => {
   const data = fixture();
   data.costReviews = [];
   data.costAllocations = [];
@@ -129,7 +129,17 @@ test("soma custos documentados automaticamente aos encargos específicos da oper
   data.trades[0].fees = "0.05";
 
   const output = FiscalApuracaoAdaptador.mapear(data);
-  assert.equal(output.trades[0].taxFeesCents, 105);
+  assert.equal(output.trades[0].taxFeesCents, 100);
+});
+
+test("preserva encargos específicos quando não há itens de custo na nota", () => {
+  const data = fixture();
+  data.costItems = [];
+  data.notes[0].total_costs = "0.00";
+  data.trades[0].fees = "0.05";
+
+  const output = FiscalApuracaoAdaptador.mapear(data);
+  assert.equal(output.trades[0].taxFeesCents, 5);
 });
 
 test("bloqueia ocorrência de IRRF sem confirmação documental/grupo", () => {

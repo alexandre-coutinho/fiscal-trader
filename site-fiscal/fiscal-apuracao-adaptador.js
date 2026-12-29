@@ -112,10 +112,20 @@
       if (note.mode === "day_trade_futuros") return "day_trade";
       let comum = false;
       let dayTrade = false;
+      const lines = note.content && Array.isArray(note.content.lines) ? note.content.lines : [];
       trades.forEach(function (trade) {
         if (trade.note_id !== noteId) return;
-        if (trade.tax_modality === "day_trade" || trade.modality === "day_trade") dayTrade = true;
-        else if (trade.tax_modality === "comum" || trade.modality === "comum") comum = true;
+        const line = lines.find(function (item) {
+          return Number(item.line_number) === Number(trade.line_number);
+        });
+        const modality = [
+          trade.tax_modality,
+          line && line.tax_modality,
+          trade.modality,
+          line && line.modality
+        ].find(function (value) { return value === "comum" || value === "day_trade"; });
+        if (modality === "day_trade") dayTrade = true;
+        else if (modality === "comum") comum = true;
       });
       if (dayTrade && !comum) return "day_trade";
       if (dayTrade && comum) return "geral";
@@ -174,7 +184,7 @@
             const mesmaLeitura = principal.read_status === copia.read_status;
             if (!mesmoValor || !mesmaDirecao || !mesmaLeitura) {
               registrar("CUSTO_ORIGEM_DIVERGENTE",
-                "O componente do PDF original diverge de um registro de outra origem; a conciliação exige revisão.",
+                "O componente do PDF original diverge de um registro de outra origem; há inconsistência documental.",
                 {
                   note: principal.note_id,
                   component: codigoCustoCanonico(principal),
@@ -196,7 +206,7 @@
         }, 0);
         if (somaPdf !== somaOutras) {
           registrar("CUSTO_ORIGEM_DIVERGENTE",
-            "O total do componente no PDF original diverge do registro de outra origem; a conciliação exige revisão.",
+            "O total do componente no PDF original diverge do registro de outra origem; há inconsistência documental.",
             {
               note: pdfOriginal[0].note_id,
               component: codigoCustoCanonico(pdfOriginal[0]),
@@ -487,10 +497,13 @@
         registrar("CUSTOS_FISCAIS_NAO_APURAVEIS", "Nota V3 possui custos, mas não há itens documentais para classificá-los.", note.id,
           "custos", modalidadeTrade);
       }
-      const feeCents =
-        moneyCents(String(trade.fees === null || trade.fees === undefined ? "0" : trade.fees),
-          "trades.fees", false) +
-        (feesByTrade.get(trade.id) || 0);
+      // Quando há itens de custo na nota, o rateio automático representa o
+      // total documental e substitui o fallback legado de encargos por linha.
+      // Sem itens documentais, preserva-se o valor específico do próprio trade.
+      const feeCents = itemsByNote.has(note.id)
+        ? (feesByTrade.get(trade.id) || 0)
+        : moneyCents(String(trade.fees === null || trade.fees === undefined ? "0" : trade.fees),
+            "trades.fees", false);
       const market = trade.market || line.market || headerMarket(note);
       tradesOut.push({
         id: trade.id,
