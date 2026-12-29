@@ -2660,13 +2660,37 @@
     if(!contextoAutenticacaoValido(usuario.id,geracao))return respostaErroPonte("PGRST301","Contexto autenticado alterado antes do upload.",401);
     if(!window.crypto||!window.crypto.subtle||typeof window.crypto.randomUUID!=="function")return respostaErroPonte("CRYPTO_INDISPONIVEL","Web Crypto indisponivel; upload bloqueado.",500);
     let hash;
-    try{const buffer=await args.file.arrayBuffer();if(buffer.byteLength!==args.file.size)throw new Error("Tamanho alterado");const magic=new Uint8Array(buffer);if(magic.length<5||magic[0]!==37||magic[1]!==80||magic[2]!==68||magic[3]!==70||magic[4]!==45)throw new Error("Assinatura PDF invalida");const digest=await window.crypto.subtle.digest("SHA-256",buffer);hash=Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");}catch(_){return respostaErroPonte("PDF_HASH_FAILED","Nao foi possivel calcular SHA-256 do PDF.",400);}
+    let arquivoPdfUpload;
+    try {
+      const buffer = await args.file.arrayBuffer();
+      if (buffer.byteLength !== args.file.size) throw new Error("Tamanho alterado");
+      const magic = new Uint8Array(buffer);
+      if (magic.length < 5 || magic[0] !== 37 || magic[1] !== 80 || magic[2] !== 68 || magic[3] !== 70 || magic[4] !== 45) {
+        throw new Error("Assinatura PDF invalida");
+      }
+      // O arquivo original pode carregar application/octet-stream no Linux.
+      // Recria o arquivo a partir dos mesmos bytes, fixando o MIME validado.
+      if (typeof File === "function") {
+        arquivoPdfUpload = new File([buffer], args.filename, { type: "application/pdf" });
+      } else if (typeof Blob === "function") {
+        arquivoPdfUpload = new Blob([buffer], { type: "application/pdf" });
+      } else {
+        throw new Error("API File/Blob indisponivel");
+      }
+      if (arquivoPdfUpload.type !== "application/pdf" || arquivoPdfUpload.size !== args.file.size) {
+        throw new Error("Nao foi possivel normalizar o MIME e tamanho do PDF");
+      }
+      const digest = await window.crypto.subtle.digest("SHA-256", new Uint8Array(buffer));
+      hash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+    } catch (_) {
+      return respostaErroPonte("PDF_HASH_FAILED", "Nao foi possivel validar o PDF, preparar o arquivo application/pdf e calcular SHA-256.", 400);
+    }
     if(!contextoAutenticacaoValido(usuario.id,geracao))return respostaErroPonte("AUTH_CONTEXT_CHANGED","Sessao mudou durante a leitura do PDF.",503);
     const documentId=args.documentId, importId=args.importId;
     const safeName=args.filename.normalize("NFKC").replace(/[^A-Za-z0-9._-]+/g,"_").slice(0,180)||"nota.pdf";
     const storagePath=usuario.id+"/"+documentId+"/"+safeName;
     let upload;
-    try{upload=await state.client.storage.from("fiscal-documents").upload(storagePath,args.file,{contentType:"application/pdf",upsert:false,cacheControl:"3600"});}catch(_){return respostaErroPonte("PDF_UPLOAD_FAILED","Falha ao enviar PDF ao armazenamento privado.",503);}
+    try{upload=await state.client.storage.from("fiscal-documents").upload(storagePath,arquivoPdfUpload,{contentType:"application/pdf",upsert:false,cacheControl:"3600"});}catch(_){return respostaErroPonte("PDF_UPLOAD_FAILED","Falha ao enviar PDF ao armazenamento privado.",503);}
     if(!upload||upload.error)return respostaErroPonte("PDF_UPLOAD_FAILED",(upload&&upload.error&&upload.error.message)||"Falha ao enviar PDF ao armazenamento privado.",503);
     if(!contextoAutenticacaoValido(usuario.id,geracao)){try{await state.client.storage.from("fiscal-documents").remove([storagePath]);}catch(_){}return respostaErroPonte("AUTH_CONTEXT_CHANGED","Sessao mudou durante o upload; objeto removido quando possivel.",503);}
     let resposta;
