@@ -127,11 +127,100 @@
       return note.mode === "acoes_a_vista" ? "comum" : "geral";
     }
 
-    // Cada custo fiscal elegível precisa estar identificado, revisado e
-    // integralmente rateado a operações; subtotais não entram novamente.
+    function codigoCustoCanonico(item) {
+      const code = typeof item.normalized_code === "string" ? item.normalized_code : "";
+      // O backup legado e a transcrição do PDF usam dois nomes para o mesmo campo.
+      if (code === "clear.outros") return "clear.outros_custos";
+      return code;
+    }
+
+    function ehPdfClearOriginal(item) {
+      return typeof item.item_key === "string" &&
+        item.item_key.indexOf("pdf_clear:pdf_original:") === 0;
+    }
+
+    // Quando há transcrição do PDF original para o mesmo componente, ela é
+    // a fonte primária. Cópias do backup não são somadas novamente.
+    function selecionarItensCusto(rows) {
+      const grupos = new Map();
+      const selecionados = [];
+      rows.forEach(function (item) {
+        if (!notesById.has(item.note_id) || item.item_kind === "subtotal") return;
+        const code = codigoCustoCanonico(item);
+        if (!code) {
+          selecionados.push(item);
+          return;
+        }
+        const key = item.note_id + "::" + code;
+        if (!grupos.has(key)) grupos.set(key, []);
+        grupos.get(key).push(item);
+      });
+
+      grupos.forEach(function (grupo) {
+        const pdfOriginal = grupo.filter(ehPdfClearOriginal);
+        if (!pdfOriginal.length) {
+          selecionados.push.apply(selecionados, grupo);
+          return;
+        }
+
+        selecionados.push.apply(selecionados, pdfOriginal);
+        const outrasOrigens = grupo.filter(function (item) {
+          return !ehPdfClearOriginal(item);
+        });
+        if (!outrasOrigens.length) return;
+
+        const modalidade = modalidadeDaNota(pdfOriginal[0].note_id);
+        if (pdfOriginal.length === 1) {
+          const principal = pdfOriginal[0];
+          outrasOrigens.forEach(function (copia) {
+            const mesmoValor = principal.amount_cents === copia.amount_cents;
+            const mesmaDirecao = !principal.direction || !copia.direction ||
+              principal.direction === copia.direction;
+            const mesmaLeitura = principal.read_status === copia.read_status;
+            if (!mesmoValor || !mesmaDirecao || !mesmaLeitura) {
+              registrar("CUSTO_ORIGEM_DIVERGENTE",
+                "O componente do PDF original diverge de um registro de outra origem; a conciliação exige revisão.",
+                {
+                  note: principal.note_id,
+                  component: codigoCustoCanonico(principal),
+                  pdfItem: principal.item_key,
+                  otherItem: copia.item_key
+                }, "custos", modalidade);
+            }
+          });
+          return;
+        }
+
+        const somaPdf = pdfOriginal.reduce(function (sum, item) {
+          return sum + (Number.isSafeInteger(Number(item.amount_cents))
+            ? Number(item.amount_cents) : 0);
+        }, 0);
+        const somaOutras = outrasOrigens.reduce(function (sum, item) {
+          return sum + (Number.isSafeInteger(Number(item.amount_cents))
+            ? Number(item.amount_cents) : 0);
+        }, 0);
+        if (somaPdf !== somaOutras) {
+          registrar("CUSTO_ORIGEM_DIVERGENTE",
+            "O total do componente no PDF original diverge do registro de outra origem; a conciliação exige revisão.",
+            {
+              note: pdfOriginal[0].note_id,
+              component: codigoCustoCanonico(pdfOriginal[0]),
+              pdfItems: pdfOriginal.map(function (item) { return item.item_key; }),
+              otherItems: outrasOrigens.map(function (item) { return item.item_key; }),
+              pdfAmount: somaPdf,
+              otherAmount: somaOutras
+            }, "custos", modalidade);
+        }
+      });
+      return selecionados;
+    }
+
+    // Custos positivos exigem identificação, revisão e rateio fiscal;
+    // componentes documentados com R$ 0,00 não exigem revisão.
     const feesByTrade = new Map();
     const itemsByNote = new Map();
-    costItems.forEach(function (item) {
+    const itensCustoSelecionados = selecionarItensCusto(costItems);
+    itensCustoSelecionados.forEach(function (item) {
       if (!notesById.has(item.note_id) || item.item_kind === "subtotal") return;
       if (!itemsByNote.has(item.note_id)) itemsByNote.set(item.note_id, []);
       itemsByNote.get(item.note_id).push(item);
@@ -148,6 +237,16 @@
       }
       if ((item.amount_cents === null || item.amount_cents === undefined) &&
           item.read_status === "ausente") return;
+      if (item.read_status !== "identificado" ||
+          !Number.isSafeInteger(Number(item.amount_cents)) || Number(item.amount_cents) < 0) {
+        registrar("CUSTO_FISCAL_PENDENTE", "Existe custo elegível sem valor documental identificado.", {
+          note: item.note_id, item: item.item_key
+        }, "custos", modalidade);
+        return;
+      }
+      const amount = Number(item.amount_cents);
+      // R$ 0,00 documentado comprova que não houve despesa nesse componente.
+      if (amount === 0) return;
       const review = item.current_review_id ? reviewsById.get(item.current_review_id) : null;
       if (!review || review.owner_id !== owner || review.cost_item_id !== item.id ||
           review.tax_status !== "confirmado") {
@@ -164,15 +263,6 @@
         }, "custos", modalidade);
         return;
       }
-      if (item.read_status !== "identificado" ||
-          !Number.isSafeInteger(Number(item.amount_cents)) || Number(item.amount_cents) < 0) {
-        registrar("CUSTO_FISCAL_PENDENTE", "Existe custo elegível sem valor documental identificado.", {
-          note: item.note_id, item: item.item_key
-        }, "custos", modalidade);
-        return;
-      }
-      const amount = Number(item.amount_cents);
-      if (amount === 0) return;
       const parts = (allocationsByCost.get(item.id) || []).filter(function (allocation) {
         return allocation.allocation_purpose === "fiscal" && allocation.status === "confirmada";
       });
@@ -237,9 +327,11 @@
     });
 
     const irrfRecords = [];
-    const irrfByNote = new Map();
+    const irrfOccurrencesByNote = new Map();
     irrfRows.forEach(function (item) {
       if (!notesById.has(item.note_id)) return;
+      irrfOccurrencesByNote.set(item.note_id,
+        (irrfOccurrencesByNote.get(item.note_id) || 0) + 1);
       const modalidade = item.tax_modality === "day_trade" ? "day_trade"
         : (item.tax_modality === "comum" ? "comum" : modalidadeDaNota(item.note_id));
       if (item.irrf_group_id) {
@@ -250,8 +342,13 @@
           return;
         }
       }
-      if (item.validation_status !== "confirmado" || item.read_status !== "identificado") {
-        registrar("IRRF_PENDENTE", "Existe retenção de IRRF sem identificação e confirmação documental.", item.note_id,
+      if (item.read_status !== "identificado") {
+        registrar("IRRF_PENDENTE", "Existe ocorrência de IRRF ainda sem identificação documental.", item.note_id,
+          "irrf", modalidade);
+        return;
+      }
+      if (item.validation_status !== "confirmado") {
+        registrar("IRRF_PENDENTE", "Existe ocorrência de IRRF identificada, mas ainda sem confirmação documental.", item.note_id,
           "irrf", modalidade);
         return;
       }
@@ -270,8 +367,6 @@
         withheldValueCents: Number(item.withheld_value_cents)
       };
       irrfRecords.push(record);
-      if (!irrfByNote.has(item.note_id)) irrfByNote.set(item.note_id, []);
-      irrfByNote.get(item.note_id).push(item);
     });
 
     const notesOut = [];
@@ -290,7 +385,7 @@
         return;
       }
       if (v3 && header.irrf_section_status === "presente" &&
-          (!irrfByNote.has(note.id) || irrfByNote.get(note.id).length === 0)) {
+          !irrfOccurrencesByNote.has(note.id)) {
         registrar("IRRF_REGISTRO_AUSENTE", "Nota declara IRRF presente, mas não há ocorrência documental registrada.", note.id,
           "irrf", modalidade);
       }
