@@ -81,8 +81,11 @@
       }
     });
     const costItems = requiredOwnerRows(args.costItems || [], owner, "note_cost_items");
-    const costReviews = requiredOwnerRows(args.costReviews || [], owner, "note_cost_item_reviews");
-    const allocations = requiredOwnerRows(args.costAllocations || [], owner, "note_cost_allocations");
+    // Revisões e rateios manuais legados são validados quanto ao proprietário,
+    // mas não participam mais da apuração: custos documentados são tratados
+    // automaticamente a partir das notas e distribuídos pelas operações.
+    requiredOwnerRows(args.costReviews || [], owner, "note_cost_item_reviews");
+    requiredOwnerRows(args.costAllocations || [], owner, "note_cost_allocations");
     const irrfRows = requiredOwnerRows(args.irrf || [], owner, "note_irrf");
     const irrfGroups = requiredOwnerRows(args.irrfGroups || [], owner, "note_irrf_groups");
     const pendencias = [];
@@ -101,15 +104,7 @@
     });
     const notesById = new Map(activeNotes.map(function (note) { return [note.id, note]; }));
     const instrumentsById = new Map(instruments.map(function (item) { return [item.id, item]; }));
-    const reviewsById = new Map(costReviews.map(function (item) { return [item.id, item]; }));
     const groupsById = new Map(irrfGroups.map(function (item) { return [item.id, item]; }));
-    const allocationsByCost = new Map();
-    allocations.forEach(function (allocation) {
-      if (!notesById.has(allocation.note_id)) return;
-      const key = allocation.cost_item_id;
-      if (!allocationsByCost.has(key)) allocationsByCost.set(key, []);
-      allocationsByCost.get(key).push(allocation);
-    });
 
     function modalidadeDaNota(noteId) {
       const note = notesById.get(noteId);
@@ -117,10 +112,20 @@
       if (note.mode === "day_trade_futuros") return "day_trade";
       let comum = false;
       let dayTrade = false;
+      const lines = note.content && Array.isArray(note.content.lines) ? note.content.lines : [];
       trades.forEach(function (trade) {
         if (trade.note_id !== noteId) return;
-        if (trade.tax_modality === "day_trade" || trade.modality === "day_trade") dayTrade = true;
-        else if (trade.tax_modality === "comum" || trade.modality === "comum") comum = true;
+        const line = lines.find(function (item) {
+          return Number(item.line_number) === Number(trade.line_number);
+        });
+        const modality = [
+          trade.tax_modality,
+          line && line.tax_modality,
+          trade.modality,
+          line && line.modality
+        ].find(function (value) { return value === "comum" || value === "day_trade"; });
+        if (modality === "day_trade") dayTrade = true;
+        else if (modality === "comum") comum = true;
       });
       if (dayTrade && !comum) return "day_trade";
       if (dayTrade && comum) return "geral";
@@ -179,7 +184,7 @@
             const mesmaLeitura = principal.read_status === copia.read_status;
             if (!mesmoValor || !mesmaDirecao || !mesmaLeitura) {
               registrar("CUSTO_ORIGEM_DIVERGENTE",
-                "O componente do PDF original diverge de um registro de outra origem; a conciliação exige revisão.",
+                "O componente do PDF original diverge de um registro de outra origem; há inconsistência documental.",
                 {
                   note: principal.note_id,
                   component: codigoCustoCanonico(principal),
@@ -201,7 +206,7 @@
         }, 0);
         if (somaPdf !== somaOutras) {
           registrar("CUSTO_ORIGEM_DIVERGENTE",
-            "O total do componente no PDF original diverge do registro de outra origem; a conciliação exige revisão.",
+            "O total do componente no PDF original diverge do registro de outra origem; há inconsistência documental.",
             {
               note: pdfOriginal[0].note_id,
               component: codigoCustoCanonico(pdfOriginal[0]),
@@ -215,9 +220,13 @@
       return selecionados;
     }
 
-    // Custos positivos exigem identificação, revisão e rateio fiscal;
-    // componentes documentados com R$ 0,00 não exigem revisão.
+    // Revisão fiscal e rateio manuais não são exigidos. Em Futuros, os custos
+    // já integram o total líquido da nota. Nas operações comuns, os custos
+    // identificados no documento são distribuídos automaticamente entre as
+    // operações da nota, proporcionalmente ao valor bruto de cada operação.
+    // Componentes documentados com R$ 0,00 não geram custo.
     const feesByTrade = new Map();
+    const custosDocumentadosPorNota = new Map();
     const itemsByNote = new Map();
     const itensCustoSelecionados = selecionarItensCusto(costItems);
     itensCustoSelecionados.forEach(function (item) {
@@ -247,48 +256,60 @@
       const amount = Number(item.amount_cents);
       // R$ 0,00 documentado comprova que não houve despesa nesse componente.
       if (amount === 0) return;
-      const review = item.current_review_id ? reviewsById.get(item.current_review_id) : null;
-      if (!review || review.owner_id !== owner || review.cost_item_id !== item.id ||
-          review.tax_status !== "confirmado") {
-        registrar("CUSTO_FISCAL_PENDENTE", "Existe custo sem revisão fiscal confirmada.", {
-          note: item.note_id, item: item.item_key
-        }, "custos", modalidade);
+      // O resultado de Day Trade/Futuros usa o total líquido da nota, que já
+      // contém os custos da corretora. Somá-los novamente duplicaria a despesa.
+      const noteDoCusto = notesById.get(item.note_id);
+      if (noteDoCusto && noteDoCusto.mode === "day_trade_futuros") return;
+      custosDocumentadosPorNota.set(item.note_id,
+        (custosDocumentadosPorNota.get(item.note_id) || 0) + amount);
+    });
+
+    // Rateio automático em centavos inteiros. O valor é distribuído pelo
+    // valor bruto de cada operação da nota, com método dos maiores restos:
+    // a soma distribuída permanece exatamente igual ao custo documental.
+    custosDocumentadosPorNota.forEach(function (amount, noteId) {
+      const noteTrades = trades.filter(function (trade) { return trade.note_id === noteId; });
+      const modalidade = modalidadeDaNota(noteId);
+      if (!noteTrades.length) {
+        registrar("CUSTO_RATEIO_INDISPONIVEL",
+          "Há custo operacional documentado, mas a nota não possui operações para distribuí-lo.",
+          { note: noteId, amount: amount }, "custos", modalidade);
         return;
       }
-      const treatment = review.tax_treatment;
-      if (treatment === "nao_elegivel") return;
-      if (treatment !== "adicionar_custo_aquisicao" && treatment !== "deduzir_valor_venda") {
-        registrar("CUSTO_FISCAL_PENDENTE", "Existe custo sem tratamento tributário definido.", {
-          note: item.note_id, item: item.item_key
-        }, "custos", modalidade);
-        return;
-      }
-      const parts = (allocationsByCost.get(item.id) || []).filter(function (allocation) {
-        return allocation.allocation_purpose === "fiscal" && allocation.status === "confirmada";
+      const weighted = noteTrades.map(function (trade) {
+        return {
+          trade: trade,
+          weight: BigInt(moneyCents(String(trade.gross_value), "trades.gross_value", false))
+        };
       });
-      const allocated = parts.reduce(function (sum, allocation) {
-        if (!Number.isSafeInteger(Number(allocation.amount_cents)) || Number(allocation.amount_cents) <= 0) {
-          registrar("RATEIO_FISCAL_INVALIDO", "Rateio fiscal com valor inválido.", allocation.id,
-            "custos", modalidade);
-          return sum;
-        }
-        if (!trades.some(function (trade) {
-          return trade.id === allocation.trade_id && trade.note_id === item.note_id;
-        })) {
-          registrar("RATEIO_FISCAL_INVALIDO", "Rateio fiscal aponta para operação inexistente.", allocation.id,
-            "custos", modalidade);
-          return sum;
-        }
-        feesByTrade.set(allocation.trade_id,
-          (feesByTrade.get(allocation.trade_id) || 0) + Number(allocation.amount_cents));
-        return sum + Number(allocation.amount_cents);
-      }, 0);
-      if (allocated !== amount) {
-        registrar("RATEIO_FISCAL_INCOMPLETO",
-          "Custo fiscal elegível não está integralmente rateado às operações.", {
-            note: item.note_id, item: item.item_key, amount: amount, allocated: allocated
-          }, "custos", modalidade);
+      const totalWeight = weighted.reduce(function (sum, item) { return sum + item.weight; }, 0n);
+      if (totalWeight <= 0n) {
+        registrar("CUSTO_RATEIO_INDISPONIVEL",
+          "Não há valor bruto positivo nas operações para distribuir os custos documentados.",
+          { note: noteId, amount: amount }, "custos", modalidade);
+        return;
       }
+      let allocatedBase = 0n;
+      const parts = weighted.map(function (item) {
+        const numerator = BigInt(amount) * item.weight;
+        const cents = numerator / totalWeight;
+        allocatedBase += cents;
+        return {
+          trade: item.trade,
+          cents: cents,
+          remainder: numerator % totalWeight
+        };
+      });
+      let remainderCents = Number(BigInt(amount) - allocatedBase);
+      parts.sort(function (a, b) {
+        if (a.remainder !== b.remainder) return a.remainder > b.remainder ? -1 : 1;
+        return String(a.trade.id).localeCompare(String(b.trade.id));
+      });
+      for (let index = 0; index < remainderCents; index += 1) parts[index].cents += 1n;
+      parts.forEach(function (part) {
+        feesByTrade.set(part.trade.id,
+          (feesByTrade.get(part.trade.id) || 0) + Number(part.cents));
+      });
     });
 
     activeNotes.forEach(function (note) {
@@ -441,9 +462,13 @@
         return Number(item.line_number) === Number(trade.line_number);
       });
       const instrument = instrumentsById.get(trade.instrument_id);
-      const modalidadeTrade = trade.tax_modality === "day_trade" || note.mode === "day_trade_futuros"
-        ? "day_trade"
-        : (trade.tax_modality === "comum" ? "comum" : modalidadeDaNota(note.id));
+      const taxModality = [
+        trade.tax_modality,
+        line && line.tax_modality,
+        trade.modality,
+        line && line.modality
+      ].find(function (value) { return value === "comum" || value === "day_trade"; }) || null;
+      const modalidadeTrade = taxModality || modalidadeDaNota(note.id);
       if (!line || !instrument) {
         registrar("OPERACAO_INSTRUMENTO_AUSENTE", "Operação sem linha documental ou instrumento resolvido.", trade.id,
           "operacao", modalidadeTrade);
@@ -467,13 +492,15 @@
           ? note.account_id
           : ((content.header && content.header.account_id) || null));
       const institutionId = note.broker_id || (content.header && content.header.broker_id);
-      const itemReviewExists = itemsByNote.has(note.id);
-      if (!itemReviewExists && note.content && note.content.schema === "fiscal-nota-v3" &&
+      if (!itemsByNote.has(note.id) && note.content && note.content.schema === "fiscal-nota-v3" &&
           moneyCents(String(note.total_costs || "0"), "notes.total_costs", false) > 0) {
         registrar("CUSTOS_FISCAIS_NAO_APURAVEIS", "Nota V3 possui custos, mas não há itens documentais para classificá-los.", note.id,
           "custos", modalidadeTrade);
       }
-      const feeCents = itemReviewExists
+      // Quando há itens de custo na nota, o rateio automático representa o
+      // total documental e substitui o fallback legado de encargos por linha.
+      // Sem itens documentais, preserva-se o valor específico do próprio trade.
+      const feeCents = itemsByNote.has(note.id)
         ? (feesByTrade.get(trade.id) || 0)
         : moneyCents(String(trade.fees === null || trade.fees === undefined ? "0" : trade.fees),
             "trades.fees", false);
@@ -483,7 +510,7 @@
         noteId: note.id,
         lineNumber: Number(trade.line_number),
         mode: note.mode,
-        taxModality: trade.tax_modality || line.tax_modality || trade.modality || line.modality,
+        taxModality: taxModality,
         operationalStrategy: operationalStrategy,
         side: trade.side,
         ticker: instrument.ticker,

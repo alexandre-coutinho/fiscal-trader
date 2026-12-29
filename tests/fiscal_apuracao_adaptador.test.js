@@ -70,12 +70,76 @@ test("adapta nota, operação, instrumento e rateio fiscal confirmado", () => {
   assert.equal(output.irrfRecords.length, 0);
 });
 
-test("bloqueia custo fiscal elegível sem rateio integral confirmado", () => {
+test("custos documentados de notas de Futuros não exigem revisão nem rateio fiscal manual", () => {
   const data = fixture();
+  data.notes[0].mode = "day_trade_futuros";
+  data.notes[0].content.header.mode = "day_trade_futuros";
+  data.notes[0].content.header.irrf_section_status = "ausente";
+  data.notes[0].content.lines[0].tax_modality = "day_trade";
+  data.notes[0].irrf_day_trade = "0.00";
+  data.trades = [];
+  data.costReviews = [];
   data.costAllocations = [];
-  assert.throws(() => FiscalApuracaoAdaptador.mapear(data), {
-    code: "RATEIO_FISCAL_INCOMPLETO"
+  data.costItems[0].current_review_id = null;
+
+  const output = FiscalApuracaoAdaptador.mapear(data);
+  assert.equal(output.notes.length, 1);
+  assert.equal(output.notes[0].total_liquido, 19900);
+  assert.equal(output.notes[0].total_costs_cents, 100);
+  assert.equal(output.trades.length, 0);
+});
+
+test("custos comuns documentados são aceitos sem revisão ou rateio manual", () => {
+  const data = fixture();
+  data.costReviews = [];
+  data.costAllocations = [];
+  data.costItems[0].current_review_id = null;
+
+  const output = FiscalApuracaoAdaptador.mapear(data);
+  assert.equal(output.trades[0].taxFeesCents, 100);
+});
+
+test("rateia automaticamente custos comuns por valor bruto e preserva todos os centavos", () => {
+  const data = fixture();
+  data.costReviews = [];
+  data.costAllocations = [];
+  data.costItems[0].current_review_id = null;
+  data.notes[0].content.lines.push({
+    line_number: 2, ticker: "PETR4", modality: "comum",
+    tax_modality: "comum", side: "compra", market: "a_vista"
   });
+  data.trades.push({
+    ...data.trades[0],
+    id: "99999999-9999-4999-8999-999999999999",
+    line_number: 2,
+    gross_value: "400.00",
+    fees: "0.00"
+  });
+
+  const output = FiscalApuracaoAdaptador.mapear(data);
+  assert.deepEqual(output.trades.map((trade) => trade.taxFeesCents), [33, 67]);
+  assert.equal(output.trades.reduce((sum, trade) => sum + trade.taxFeesCents, 0), 100);
+});
+
+test("não duplica encargos por operação quando há custos documentais na nota", () => {
+  const data = fixture();
+  data.costReviews = [];
+  data.costAllocations = [];
+  data.costItems[0].current_review_id = null;
+  data.trades[0].fees = "0.05";
+
+  const output = FiscalApuracaoAdaptador.mapear(data);
+  assert.equal(output.trades[0].taxFeesCents, 100);
+});
+
+test("preserva encargos específicos quando não há itens de custo na nota", () => {
+  const data = fixture();
+  data.costItems = [];
+  data.notes[0].total_costs = "0.00";
+  data.trades[0].fees = "0.05";
+
+  const output = FiscalApuracaoAdaptador.mapear(data);
+  assert.equal(output.trades[0].taxFeesCents, 5);
 });
 
 test("bloqueia ocorrência de IRRF sem confirmação documental/grupo", () => {
@@ -233,6 +297,38 @@ test("mantem classificacao operacional ausente como nao informada, sem presumir 
   assert.equal(result.swing.status, "pendente");
   assert.equal(result.swing.pendingCount, 1);
   assert.equal(result.swing.targetMonthSalesSharesCents, 0);
+});
+
+
+test("usa classificação fiscal válida da linha e calcula operações quando o trade está não classificado", () => {
+  const data = fixture();
+  data.trades[0].tax_modality = "nao_classificado";
+  data.trades[0].modality = "comum";
+  data.trades[0].executed_at = "2026-03-02T10:00:00-03:00";
+  data.trades[0].gross_value = "200.00";
+  data.trades[0].side = "compra";
+  data.notes[0].content.lines[0].tax_modality = "day_trade";
+  data.notes[0].content.lines.push({
+    line_number: 2, ticker: "PETR4", modality: "comum",
+    tax_modality: "day_trade", side: "venda", market: "a_vista"
+  });
+  data.trades.push({
+    ...data.trades[0],
+    id: "99999999-9999-4999-8999-999999999999",
+    line_number: 2,
+    side: "venda",
+    gross_value: "220.00",
+    executed_at: "2026-03-02T11:00:00-03:00"
+  });
+
+  const output = FiscalApuracaoAdaptador.mapear(data);
+  assert.deepEqual(output.trades.map((trade) => trade.taxModality), ["day_trade", "day_trade"]);
+  assert.doesNotThrow(() => FiscalApuracaoMensal.calcular({
+    month: "2026-03",
+    notes: output.notes,
+    trades: output.trades,
+    openingPositions: []
+  }));
 });
 
 test("bloqueia estrategia operacional divergente entre trade e linha documental", () => {

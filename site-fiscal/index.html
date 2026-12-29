@@ -7262,7 +7262,7 @@ function fiscalApuracaoRemotaMensagem() {
       .filter(function (m, i, arr) { return m && arr.indexOf(m) === i; })
       .slice(0, 3);
     return (primeiras.length ? primeiras.join(" ") : (fiscalApuracaoRemotaErro || "Há pendências fiscais.")) +
-      " A DARF permanece bloqueada até a conclusão das revisões fiscais pendentes.";
+      " A DARF permanece bloqueada até a resolução das pendências fiscais identificadas.";
   }
   return "";
 }
