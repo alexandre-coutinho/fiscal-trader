@@ -237,6 +237,16 @@
       }
       if ((item.amount_cents === null || item.amount_cents === undefined) &&
           item.read_status === "ausente") return;
+      if (item.read_status !== "identificado" ||
+          !Number.isSafeInteger(Number(item.amount_cents)) || Number(item.amount_cents) < 0) {
+        registrar("CUSTO_FISCAL_PENDENTE", "Existe custo elegível sem valor documental identificado.", {
+          note: item.note_id, item: item.item_key
+        }, "custos", modalidade);
+        return;
+      }
+      const amount = Number(item.amount_cents);
+      // R$ 0,00 documentado comprova que não houve despesa nesse componente.
+      if (amount === 0) return;
       const review = item.current_review_id ? reviewsById.get(item.current_review_id) : null;
       if (!review || review.owner_id !== owner || review.cost_item_id !== item.id ||
           review.tax_status !== "confirmado") {
@@ -253,15 +263,6 @@
         }, "custos", modalidade);
         return;
       }
-      if (item.read_status !== "identificado" ||
-          !Number.isSafeInteger(Number(item.amount_cents)) || Number(item.amount_cents) < 0) {
-        registrar("CUSTO_FISCAL_PENDENTE", "Existe custo elegível sem valor documental identificado.", {
-          note: item.note_id, item: item.item_key
-        }, "custos", modalidade);
-        return;
-      }
-      const amount = Number(item.amount_cents);
-      if (amount === 0) return;
       const parts = (allocationsByCost.get(item.id) || []).filter(function (allocation) {
         return allocation.allocation_purpose === "fiscal" && allocation.status === "confirmada";
       });
