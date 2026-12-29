@@ -781,3 +781,29 @@ def test_painel_exibe_resultados_day_trade_anuais_e_mensais() -> None:
     assert "yearResultCents: mensal.reduce" in html
     assert ' · Modalidade fiscal Day Trade · resultado líquido realizado, com custos financeiros documentados.' in html
     assert 'fmt(resultadosDayTrade.monthResultCents)' in html
+
+def test_painel_apuracao_exibe_cards_em_duas_linhas_na_ordem_solicitada() -> None:
+    html = _texto(INDEX)
+    painel = html.split('<div class="res" id="painelApuracao">', 1)[1].split(
+        '<div id="painelApuracaoAviso"', 1
+    )[0]
+    titulos = [
+        "DARF do mês (6015)",
+        "Resultado de Operações Comuns (mês vigente)",
+        "Resultado de Operações Day Trade (mês vigente)",
+        "Saldo de prejuízo acumulado",
+        "Resultado de Operações Comuns (ano corrente)",
+        "Resultado de Operações Day Trade (ano corrente)",
+    ]
+    posicoes = [painel.index(f'<div class="k">{titulo}</div>') for titulo in titulos]
+
+    assert posicoes == sorted(posicoes)
+    assert "#painelApuracao{grid-template-columns:repeat(3,minmax(0,1fr))}" in html
+    assert (
+        "@media(max-width:900px){#painelApuracao{grid-template-columns:repeat(2,minmax(0,1fr))}}"
+        in html
+    )
+    assert (
+        "@media(max-width:560px){#painelApuracao{grid-template-columns:minmax(0,1fr)}}"
+        in html
+    )
