@@ -429,9 +429,14 @@ footer a{color:var(--accent)}
       <div class="muted" id="painelDarfInfo">Vencimento: — · feriados nacionais e fechamento financeiro considerados</div>
     </div>
     <div class="card">
-      <div class="k">Resultado Day Trade/Futuros</div>
+      <div class="k">Resultado de Operações Day Trade (ano corrente)</div>
       <div class="v" id="painelSaldo">R$ 0,00</div>
-      <div class="muted">Resultado de Day Trade gerado no ano corrente</div>
+      <div class="muted">Resultado líquido realizado no ano corrente, com custos financeiros documentados.</div>
+    </div>
+    <div class="card">
+      <div class="k">Resultado de Operações Day Trade (mês vigente)</div>
+      <div class="v" id="painelSaldoMes">n/c</div>
+      <div class="muted" id="painelSaldoMesInfo">Mês vigente — · Modalidade fiscal Day Trade · resultado líquido realizado, com custos financeiros documentados.</div>
     </div>
     <div class="card">
       <div class="k">Saldo de prejuízo acumulado</div>
@@ -3530,7 +3535,7 @@ function calcularIndicadoresOperacoesComuns(mes) {
   };
 }
 
-function calcularResultadoDayTradeAnual(mes) {
+function calcularResultadosDayTrade(mes) {
   if (!window.FiscalApuracaoMensal ||
       typeof window.FiscalApuracaoMensal.calcular !== "function" ||
       !window.FiscalApuracaoDados) {
@@ -3544,8 +3549,8 @@ function calcularResultadoDayTradeAnual(mes) {
     const mod = t && (t.taxModality === "common" ? "comum" : (t.taxModality || t.tax_modality || t.modality));
     return mod === "day_trade";
   });
-  // O card representa o resultado antes de IRRF/DARF: retenções e pendências
-  // de IRRF não alteram nem bloqueiam este indicador.
+  // Os cards representam resultado realizado antes de IRRF/DARF.
+  // Custos financeiros documentados permanecem incorporados ao resultado.
   const resultado = window.FiscalApuracaoMensal.calcular({
     month: mes,
     startMonth: mes >= "2026-01" ? "2026-01" : mes,
@@ -3559,9 +3564,22 @@ function calcularResultadoDayTradeAnual(mes) {
     openingDayTradeIrrfCents: 0,
     openingDarfCarryCents: 0
   });
-  return (resultado.monthly || []).reduce(function (sum, item) {
-    return sum + item.dayTradeResultCents;
+  const mensal = resultado.monthly || [];
+  const mesCalculado = mensal.find(function (item) {
+    return item.month === mes;
+  });
+  if (!mesCalculado) {
+    throw new Error("O resultado da competência não foi produzido pelo motor.");
+  }
+  const ano = mes.slice(0, 4);
+  const resultadoAno = mensal.reduce(function (sum, item) {
+    return item.month.slice(0, 4) === ano
+      ? sum + item.dayTradeResultCents : sum;
   }, 0);
+  return {
+    monthResultCents: mesCalculado.dayTradeResultCents,
+    yearResultCents: resultadoAno
+  };
 }
 
 /* Vendas Swing classificadas no período: mesma regra de seleção do motor
@@ -3614,6 +3632,8 @@ function atualizarPainelApuracao() {
   const elDarf = document.getElementById("painelDarf");
   const elInfo = document.getElementById("painelDarfInfo");
   const elSaldo = document.getElementById("painelSaldo");
+  const elSaldoMes = document.getElementById("painelSaldoMes");
+  const elSaldoMesInfo = document.getElementById("painelSaldoMesInfo");
   const elPrejuizo = document.getElementById("painelPrejuizoAnterior");
   const elPrejuizoInfo = document.getElementById("painelPrejuizoAnteriorInfo");
   const elAviso = document.getElementById("painelApuracaoAviso");
@@ -3668,21 +3688,53 @@ function atualizarPainelApuracao() {
     if (elInfo) elInfo.textContent = "Apuração não concluída.";
   }
 
-  // 2) Resultado Day Trade/Futuros: depende de dados/operações de Day Trade.
+  // 2) Resultados Day Trade: os cards anual e mensal usam as mesmas competências.
   if (!mes) {
     if (elSaldo) elSaldo.textContent = "R$ 0,00";
+    if (elSaldoMes) elSaldoMes.textContent = "R$ 0,00";
+    if (elSaldoMesInfo) elSaldoMesInfo.textContent = "Selecione a competência.";
   } else if (!dadosDisponiveis || bloqueiosDayTrade.length) {
     if (elSaldo) elSaldo.textContent = "n/c";
+    if (elSaldoMes) elSaldoMes.textContent = "n/c";
+    if (elSaldoMesInfo) {
+      elSaldoMesInfo.textContent = "Dados fiscais de Day Trade indisponíveis ou pendentes de conciliação.";
+    }
   } else {
     try {
-      const yearResult = apCompleta
-        ? apCompleta.engine.monthly.reduce(function (sum, item) {
-            return sum + item.dayTradeResultCents;
+      let resultadosDayTrade;
+      if (apCompleta) {
+        const mensal = apCompleta.engine.monthly || [];
+        const mesCalculado = mensal.find(function (item) {
+          return item.month === mes;
+        });
+        if (!mesCalculado) {
+          throw new Error("O resultado da competência não foi produzido pelo motor.");
+        }
+        const ano = mes.slice(0, 4);
+        resultadosDayTrade = {
+          monthResultCents: mesCalculado.dayTradeResultCents,
+          yearResultCents: mensal.reduce(function (sum, item) {
+            return item.month.slice(0, 4) === ano
+              ? sum + item.dayTradeResultCents : sum;
           }, 0)
-        : calcularResultadoDayTradeAnual(mes);
-      if (elSaldo) elSaldo.textContent = "R$ " + fmt(yearResult);
-    } catch (_) {
+        };
+      } else {
+        resultadosDayTrade = calcularResultadosDayTrade(mes);
+      }
+      if (elSaldo) elSaldo.textContent = "R$ " + fmt(resultadosDayTrade.yearResultCents);
+      if (elSaldoMes) elSaldoMes.textContent = "R$ " + fmt(resultadosDayTrade.monthResultCents);
+      if (elSaldoMesInfo) {
+        elSaldoMesInfo.textContent =
+          "Mês vigente " + mes.slice(5, 7) + "/" + mes.slice(0, 4) +
+          " · Modalidade fiscal Day Trade · resultado líquido realizado, com custos financeiros documentados.";
+      }
+    } catch (error) {
       if (elSaldo) elSaldo.textContent = "n/c";
+      if (elSaldoMes) elSaldoMes.textContent = "n/c";
+      if (elSaldoMesInfo) {
+        elSaldoMesInfo.textContent = "Resultado de Operações Day Trade indisponível: " +
+          (error && error.message ? error.message : "dados não conciliados.");
+      }
     }
   }
 
