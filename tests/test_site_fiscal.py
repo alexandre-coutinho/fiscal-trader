@@ -748,4 +748,4 @@ def test_aviso_da_darf_nao_mistura_indicadores_de_operacoes_comuns() -> None:
     assert 'id="painelComumMes"' in html
     assert 'id="painelComumAno"' in html
     assert 'id="painelDarf"' in html
-    assert "A DARF permanece bloqueada até a conclusão das revisões fiscais pendentes." in html
+    assert "A DARF permanece bloqueada até a resolução das pendências fiscais identificadas." in html

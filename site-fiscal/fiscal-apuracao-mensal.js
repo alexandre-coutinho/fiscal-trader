@@ -11,8 +11,8 @@
  *   - prejuízos e IRRF comuns/DT em livros separados;
  *   - acumulação de DARF abaixo do mínimo de R$ 10,00.
  *
- * Dados ausentes, classificação ambígua, custos sem rateio fiscal confirmado,
- * posições iniciais não reconciliadas e escopos não suportados bloqueiam o
+ * Dados ausentes, classificação ambígua, custos de operações comuns sem
+ * rateio fiscal confirmado, posições iniciais não reconciliadas e escopos não suportados bloqueiam o
  * resultado definitivo. Nenhuma estimativa ou rateio implícito é criado.
  */
 (function (root, factory) {

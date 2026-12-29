@@ -215,8 +215,10 @@
       return selecionados;
     }
 
-    // Custos positivos exigem identificação, revisão e rateio fiscal;
-    // componentes documentados com R$ 0,00 não exigem revisão.
+    // Em notas de Futuros, o líquido da corretora já incorpora os custos;
+    // não se exige revisão nem rateio adicional. Em operações comuns, custos
+    // continuam sujeitos à identificação, revisão e rateio às operações.
+    // Componentes documentados com R$ 0,00 não exigem revisão.
     const feesByTrade = new Map();
     const itemsByNote = new Map();
     const itensCustoSelecionados = selecionarItensCusto(costItems);
@@ -247,6 +249,11 @@
       const amount = Number(item.amount_cents);
       // R$ 0,00 documentado comprova que não houve despesa nesse componente.
       if (amount === 0) return;
+      // O resultado de Day Trade/Futuros usa o total líquido da nota, que já
+      // contém os custos da corretora. Exigir revisão/rateio por operação aqui
+      // seria redundante e poderia bloquear a DARF sem alterar o cálculo.
+      const noteDoCusto = notesById.get(item.note_id);
+      if (noteDoCusto && noteDoCusto.mode === "day_trade_futuros") return;
       const review = item.current_review_id ? reviewsById.get(item.current_review_id) : null;
       if (!review || review.owner_id !== owner || review.cost_item_id !== item.id ||
           review.tax_status !== "confirmado") {

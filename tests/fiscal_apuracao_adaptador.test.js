@@ -70,6 +70,25 @@ test("adapta nota, operação, instrumento e rateio fiscal confirmado", () => {
   assert.equal(output.irrfRecords.length, 0);
 });
 
+test("custos documentados de notas de Futuros não exigem revisão nem rateio fiscal manual", () => {
+  const data = fixture();
+  data.notes[0].mode = "day_trade_futuros";
+  data.notes[0].content.header.mode = "day_trade_futuros";
+  data.notes[0].content.header.irrf_section_status = "ausente";
+  data.notes[0].content.lines[0].tax_modality = "day_trade";
+  data.notes[0].irrf_day_trade = "0.00";
+  data.trades = [];
+  data.costReviews = [];
+  data.costAllocations = [];
+  data.costItems[0].current_review_id = null;
+
+  const output = FiscalApuracaoAdaptador.mapear(data);
+  assert.equal(output.notes.length, 1);
+  assert.equal(output.notes[0].total_liquido, 19900);
+  assert.equal(output.notes[0].total_costs_cents, 100);
+  assert.equal(output.trades.length, 0);
+});
+
 test("bloqueia custo fiscal elegível sem rateio integral confirmado", () => {
   const data = fixture();
   data.costAllocations = [];
