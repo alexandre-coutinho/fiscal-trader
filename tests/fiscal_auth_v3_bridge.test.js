@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const webcrypto = require("node:crypto").webcrypto;
+const { File: BufferFile, Blob: BufferBlob } = require("node:buffer");
 const adapter = require("../site-fiscal/fiscal-nota-v3.js");
 const componentes = require("../site-fiscal/fiscal-componentes.js");
 const fixture = require("./fixtures/nota-v3-sintetica.js");
@@ -108,7 +109,7 @@ function harness(opcoes) {
       from: function (bucket) {
         return {
           upload: function (path, file, options) {
-            estado.storageCalls.push({ op: "upload", bucket: bucket, path: path, size: file.size, options: options });
+            estado.storageCalls.push({ op: "upload", bucket: bucket, path: path, size: file.size, type: file.type, name: file.name || null, options: options });
             return Promise.resolve(estado.storageError
               ? { data: null, error: estado.storageError }
               : { data: { path: path }, error: null });
@@ -191,6 +192,8 @@ function harness(opcoes) {
     RegExp: RegExp,
     Error: Error,
     TypeError: TypeError,
+    File: BufferFile,
+    Blob: BufferBlob,
     Set: Set,
     Map: Map,
     isFinite: isFinite,
@@ -653,7 +656,7 @@ test("ponte PDF: upload autenticado e registro atomico usam owner validado e has
   });
   await h.iniciar();
   const file = {
-    name: "nota-clear.pdf", size: 5, type: "",
+    name: "nota-clear.pdf", size: 5, type: "application/octet-stream",
     arrayBuffer: function () { return Promise.resolve(Uint8Array.from([37,80,68,70,45]).buffer); }
   };
   const result = await h.FiscalAuthV3.registrarPdfClear({
@@ -669,8 +672,14 @@ test("ponte PDF: upload autenticado e registro atomico usam owner validado e has
   assert.equal(h.estado.storageCalls.length, 1);
   assert.equal(h.estado.storageCalls[0].op, "upload");
   assert.equal(h.estado.storageCalls[0].bucket, "fiscal-documents");
+  assert.equal(h.estado.storageCalls[0].size, file.size);
+  assert.equal(h.estado.storageCalls[0].type, "application/pdf");
+  assert.equal(h.estado.storageCalls[0].name, file.name);
+  assert.equal(h.estado.storageCalls[0].options.contentType, "application/pdf");
   assert.equal(h.estado.rpcCalls.length, 1);
   assert.equal(h.estado.rpcCalls[0].funcao, "register_pdf_import_v1");
+  assert.equal(h.estado.rpcCalls[0].args.p_mime_type, "application/pdf");
+  assert.equal(result.data.sha256, "38523c087796e5d5dd1cf9bad1fb026781a838dd9dd2cf8af58b9f6502a46778");
 });
 
 test("ponte PDF: owner divergente e manifesto incompleto bloqueiam antes do Storage", async function () {
