@@ -96,6 +96,106 @@ test("bloqueia ocorrência de IRRF sem confirmação documental/grupo", () => {
   });
 });
 
+test("componente identificado com valor zero não exige revisão fiscal", () => {
+  const data = fixture();
+  data.costItems.push({
+    id: "99999999-9999-4999-8999-999999999999",
+    owner_id: owner,
+    note_id: noteId,
+    item_key: "pdf_clear:pdf_original:taxa_operacional",
+    normalized_code: "clear.taxa_operacional",
+    item_kind: "folha",
+    amount_cents: 0,
+    read_status: "identificado",
+    current_review_id: null
+  });
+
+  const output = FiscalApuracaoAdaptador.mapear(data);
+  assert.equal(output.trades[0].taxFeesCents, 100);
+});
+
+test("prioriza PDF original e não soma novamente a cópia do backup", () => {
+  const data = fixture();
+  Object.assign(data.costItems[0], {
+    item_key: "pdf_clear:pdf_original:taxa_registro",
+    normalized_code: "clear.taxa_registro"
+  });
+  data.costItems.push({
+    ...data.costItems[0],
+    id: "99999999-9999-4999-8999-999999999999",
+    item_key: "pdf_clear:clearing:taxa_registro",
+    current_review_id: null
+  });
+
+  const output = FiscalApuracaoAdaptador.mapear(data);
+  assert.equal(output.notes[0].total_costs_cents, 100);
+  assert.equal(output.trades[0].taxFeesCents, 100);
+});
+
+test("bloqueia divergência entre PDF original e cópia de outra origem", () => {
+  const data = fixture();
+  Object.assign(data.costItems[0], {
+    item_key: "pdf_clear:pdf_original:taxa_registro",
+    normalized_code: "clear.taxa_registro"
+  });
+  data.costItems.push({
+    ...data.costItems[0],
+    id: "99999999-9999-4999-8999-999999999999",
+    item_key: "pdf_clear:clearing:taxa_registro",
+    amount_cents: 99,
+    current_review_id: null
+  });
+
+  const diagnostic = FiscalApuracaoAdaptador.mapearComPendencias(data);
+  assert.ok(diagnostic.pendencias.some((item) =>
+    item.code === "CUSTO_ORIGEM_DIVERGENTE"
+  ));
+  assert.throws(() => FiscalApuracaoAdaptador.mapear(data), {
+    code: "CUSTO_ORIGEM_DIVERGENTE"
+  });
+});
+
+test("ocorrência de IRRF pendente não é sinalizada também como inexistente", () => {
+  const data = fixture();
+  data.notes[0].content.header.irrf_section_status = "presente";
+  data.irrf = [{
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    owner_id: owner,
+    note_id: noteId,
+    irrf_group_id: null,
+    tax_modality: "comum",
+    source_kind: "resumo",
+    source_item_key: "pdf_clear:irrf_operacoes",
+    read_status: "identificado",
+    document_value_cents: 0,
+    document_base_cents: null,
+    calculated_value_cents: null,
+    withheld_value_cents: 0,
+    compensable_balance_cents: null,
+    net_treatment: "separado",
+    validation_status: "pendente"
+  }];
+
+  const diagnostic = FiscalApuracaoAdaptador.mapearComPendencias(data);
+  const codes = diagnostic.pendencias.map((item) => item.code);
+  assert.ok(codes.includes("IRRF_PENDENTE"));
+  assert.equal(codes.includes("IRRF_REGISTRO_AUSENTE"), false);
+  assert.match(
+    diagnostic.pendencias.find((item) => item.code === "IRRF_PENDENTE").message,
+    /identificada, mas ainda sem confirmação documental/
+  );
+});
+
+test("nota com IRRF presente e nenhuma ocorrência continua gerando pendência de ausência", () => {
+  const data = fixture();
+  data.notes[0].content.header.irrf_section_status = "presente";
+
+  const diagnostic = FiscalApuracaoAdaptador.mapearComPendencias(data);
+  assert.ok(diagnostic.pendencias.some((item) =>
+    item.code === "IRRF_REGISTRO_AUSENTE"
+  ));
+});
+
 test("não aceita dados de proprietário divergente", () => {
   const data = fixture();
   data.trades[0].owner_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
