@@ -1,0 +1,26 @@
+name: Validacao temporaria do envio PDF Clear
+
+on:
+  push:
+    branches:
+      - fix/pdf-clear-mime-application-pdf
+    paths:
+      - '.github/workflows/test-clear-pdf.yml'
+      - 'site-fiscal/auth.js'
+      - 'tests/fiscal_auth_v3_bridge.test.js'
+
+permissions:
+  contents: read
+
+jobs:
+  teste-ponte-pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Executar testes da ponte de autenticacao e PDF
+        run: node --test tests/fiscal_auth_v3_bridge.test.js
