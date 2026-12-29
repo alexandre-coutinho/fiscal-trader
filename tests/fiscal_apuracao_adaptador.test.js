@@ -300,15 +300,29 @@ test("mantem classificacao operacional ausente como nao informada, sem presumir 
 });
 
 
-test("usa a classificação fiscal válida da linha quando o trade está não classificado", () => {
+test("usa classificação fiscal válida da linha e calcula operações quando o trade está não classificado", () => {
   const data = fixture();
   data.trades[0].tax_modality = "nao_classificado";
   data.trades[0].modality = "comum";
   data.trades[0].executed_at = "2026-03-02T10:00:00-03:00";
+  data.trades[0].gross_value = "200.00";
+  data.trades[0].side = "compra";
   data.notes[0].content.lines[0].tax_modality = "day_trade";
+  data.notes[0].content.lines.push({
+    line_number: 2, ticker: "PETR4", modality: "comum",
+    tax_modality: "day_trade", side: "venda", market: "a_vista"
+  });
+  data.trades.push({
+    ...data.trades[0],
+    id: "99999999-9999-4999-8999-999999999999",
+    line_number: 2,
+    side: "venda",
+    gross_value: "220.00",
+    executed_at: "2026-03-02T11:00:00-03:00"
+  });
 
   const output = FiscalApuracaoAdaptador.mapear(data);
-  assert.equal(output.trades[0].taxModality, "day_trade");
+  assert.deepEqual(output.trades.map((trade) => trade.taxModality), ["day_trade", "day_trade"]);
   assert.doesNotThrow(() => FiscalApuracaoMensal.calcular({
     month: "2026-03",
     notes: output.notes,
