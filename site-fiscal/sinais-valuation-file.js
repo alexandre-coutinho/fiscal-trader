@@ -46,7 +46,7 @@
   for(let index=1;index<periods.length;index++){
    const previous=periods[index-1].netIncome;
    const current=periods[index].netIncome;
-   const denominator=Math.max(Math.abs(previous),Math.abs(current),1);
+   const denominator=Math.max(Math.abs(previous),1);
    variations.push((current-previous)/denominator);
   }
   const threshold=0.03;
