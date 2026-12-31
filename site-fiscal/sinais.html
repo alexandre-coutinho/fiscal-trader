@@ -331,10 +331,11 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   const meta=[period,referenceDate].filter(Boolean).map(escapeHtml).join(" · ");
   return '<b>'+fmtNumber(value,2)+'%</b>'+(meta?'<small>'+meta+'</small>':"");
  }
- function profitTrendCell(history){
+ function profitTrendCell(history,historyError){
   const trend=window.SinaisValuationFile.classifyProfitTrend(history||[]);
   const years=trend.years.length?trend.years[0]+"–"+trend.years[trend.years.length-1]:"";
-  return '<span class="profit-trend-badge '+trend.key+'" title="'+escapeHtml(trend.detail)+'">'+trend.label+'</span>'+(years?'<small>'+years+'</small>':"");
+  const detail=historyError?trend.detail+" Fonte: "+historyError:trend.detail;
+  return '<span class="profit-trend-badge '+trend.key+'" title="'+escapeHtml(detail)+'">'+trend.label+'</span>'+(years?'<small>'+years+'</small>':"");
  }
  function hideDiagnostics(){
   const panel=$("diagnosticsPanel");if(panel)panel.hidden=true;
@@ -504,7 +505,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   target.innerHTML=sorted.map(row=>{
    const pl=valuationBySymbol.get(row.symbol);
    return '<tr data-result="'+row.result+'"><td><b>'+escapeHtml(row.symbol)+'</b></td><td>'+escapeHtml(row.filterLabel)+'</td><td>'+escapeHtml(row.resultLabel)+'</td><td>'+escapeHtml(row.detail)+'</td>'+
-    '<td>'+profitTrendCell(pl&&pl.profitHistory)+'</td>'+
+    '<td>'+profitTrendCell(pl&&pl.profitHistory,pl&&pl.profitHistoryError)+'</td>'+
     '<td>'+valuationCell(pl&&pl.current,pl&&pl.currentPeriod,pl&&pl.currentReferenceDate)+'</td>'+
     '<td>'+valuationCell(pl&&pl.minimum,pl&&pl.minimumPeriod)+'</td>'+
     '<td>'+valuationCell(pl&&pl.maximum,pl&&pl.maximumPeriod)+'</td>'+
