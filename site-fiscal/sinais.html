@@ -156,6 +156,9 @@ th{color:var(--muted)}
 .valuation-key button{flex:0 0 auto}
 .valuation-step-number{display:inline-grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border:1px solid currentColor;border-radius:50%;font-weight:700}
 #valuationStatus{margin:8px 0 0;white-space:pre-wrap}
+.valuation-launch-link{display:inline-flex;align-items:center;justify-content:center;margin-top:7px;padding:9px 13px;border:1px solid var(--accent);border-radius:7px;color:var(--accent);font-weight:700;text-decoration:none;background:var(--panel)}
+.valuation-launch-link:hover{background:var(--panel2);text-decoration:underline}
+.valuation-launch-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #diagnosticRows td:nth-child(n+5){white-space:nowrap;font-variant-numeric:tabular-nums}
 .profit-trend-badge{display:inline-block;padding:2px 6px;border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
 .profit-trend-badge.ascendente{color:var(--ok);border-color:var(--ok)}
@@ -238,7 +241,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
      </div>
      <div class="valuation-step">
       <button id="btnValuationStep2" type="button" class="ghost" disabled><span class="valuation-step-number">2</span><span>Executar no PowerShell</span></button>
-      <small>Abre o PowerShell automaticamente. Quando a ponte local estiver pronta, informe a chave API no campo exibido nesta página.</small>
+      <small>Primeiro prepara a abertura segura. Depois clique no link “Abrir PowerShell” que aparecerá abaixo e autorize a abertura no Brave, caso seja solicitado.</small>
      </div>
      <div class="valuation-step">
       <button id="btnValuationStep3" type="button" class="ghost" disabled><span class="valuation-step-number">3</span><span>Selecionar JSON gerado</span></button>
@@ -258,6 +261,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
    </div>
     <input id="filesValuation" type="file" accept=".json,application/json" hidden aria-label="Arquivo JSON de P/L e ROE gerado pelo script local">
     <p id="valuationStatus" class="muted" role="status" aria-live="polite">Siga as etapas na ordem. Na primeira utilização, será necessário registrar a ponte local no Windows e permitir o acesso de loopback solicitado pelo Brave.</p>
+    <a id="valuationLaunchLink" class="valuation-launch-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir PowerShell</a>
    </div>
    <div id="diagnosticPrintWrap">
     <h3>Diagnóstico por ativo — resultados da sessão</h3>
@@ -299,7 +303,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   const signalDateFormatter=new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"});
   let valuationBySymbol=new Map(),lastDiagnostics=[],lastDiagnosticsTotal=0;
   let valuationStep1Done=false,valuationStep2Done=false,valuationFileReady=false;
-  let valuationBridgeLaunching=false,valuationBridgePort=null,valuationBridgeToken="",valuationJsonPayload=null;
+  let valuationBridgeLaunching=false,valuationLaunchPrepared=false,valuationBridgePort=null,valuationBridgeToken="",valuationJsonPayload=null;
  const inputs=[["D1","filesD1"],["H1","filesH1"]];
  function adjustments(){const a=$("adjDividends").value,b=$("adjSplits").value;if(!a||!b)return null;return{dividendsInterestBonifications:a==="true",splitsReverseSplits:b==="true"};}
  function adjustmentLabel(a){return(a.dividendsInterestBonifications?"Sim":"Não")+" / "+(a.splitsReverseSplits?"Sim":"Não");}
@@ -352,7 +356,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  }
  function updateValuationStepButtons(){
   $("btnValuationStep1").disabled=lastDiagnostics.length===0;
-  $("btnValuationStep2").disabled=!valuationStep1Done||valuationBridgeLaunching||valuationStep2Done;
+  $("btnValuationStep2").disabled=!valuationStep1Done||valuationBridgeLaunching||valuationStep2Done||valuationLaunchPrepared;
   $("btnValuationStep3").disabled=!valuationJsonPayload;
   $("btnValuationStep4").disabled=!valuationFileReady;
   $("btnConfirmValuationApiKey").disabled=!valuationStep2Done||!$("valuationApiKey").value.trim()||valuationBridgeLaunching;
@@ -366,7 +370,8 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
    await navigator.clipboard.writeText(value);
    statusEl.textContent="Etapa 1 concluída: "+symbols.length+" ticker(s) copiado(s): "+value;
   }catch(e){statusEl.textContent="Etapa 1: copie manualmente esta lista: "+value;}
-  valuationStep2Done=false;valuationFileReady=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;
+  valuationStep2Done=false;valuationFileReady=false;valuationLaunchPrepared=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;
+  $("valuationLaunchLink").hidden=true;$("valuationLaunchLink").removeAttribute("href");
   $("filesValuation").value="";$("valuationApiKey").value="";$("valuationApiKeyPanel").hidden=true;
   valuationStep1Done=true;updateValuationStepButtons();
  }
@@ -392,50 +397,64 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   const portBytes=new Uint16Array(1);window.crypto.getRandomValues(portBytes);
   valuationBridgePort=42000+(portBytes[0]%18001);
   valuationBridgeToken=newBridgeToken();
-  valuationBridgeLaunching=true;valuationStep2Done=false;valuationJsonPayload=null;
+  valuationBridgeLaunching=false;valuationLaunchPrepared=true;valuationStep2Done=false;valuationJsonPayload=null;
   $("valuationApiKeyPanel").hidden=true;$("valuationApiKey").value="";
-  statusEl.textContent="Abrindo o PowerShell e iniciando a ponte local do Fiscal Trader...";
+  const launchUri="fiscaltrader://lummios?port="+valuationBridgePort+"&token="+valuationBridgeToken;
+  const launchLink=$("valuationLaunchLink");
+  launchLink.href=launchUri;launchLink.hidden=false;
+  statusEl.textContent="A abertura está preparada. Clique no link “Abrir PowerShell” abaixo. Se o Brave pedir confirmação para abrir um aplicativo externo, autorize.";
   updateValuationStepButtons();
-  try{
-   const launchUri="fiscaltrader://lummios?port="+valuationBridgePort+"&token="+valuationBridgeToken;
-   const launchLink=document.createElement("a");launchLink.href=launchUri;launchLink.target="_blank";launchLink.rel="noopener";launchLink.hidden=true;document.body.appendChild(launchLink);launchLink.click();launchLink.remove();
-   const healthOptions={method:"GET",headers:{"X-Fiscal-Token":valuationBridgeToken},cache:"no-store",credentials:"omit",targetAddressSpace:"loopback"};
-   let firstHealthRequest=fetch(bridgeAddress("/health"),healthOptions);
-   let pendingFirstHealth=true;
-   const deadline=Date.now()+30000;
-   let lastError=null;
-   while(Date.now()<deadline){
-    const controller=new AbortController(),timer=window.setTimeout(()=>controller.abort(),1800);
-    try{
-     const response=pendingFirstHealth?await firstHealthRequest:await fetch(bridgeAddress("/health"),{...healthOptions,signal:controller.signal});
-     pendingFirstHealth=false;
-     if(response.ok){
-      const health=await response.json();
-      if(health.ready===true){
-       valuationStep2Done=true;$("valuationApiKeyPanel").hidden=false;
-       $("valuationApiKey").focus();
-       statusEl.textContent="Etapa 2 concluída: PowerShell conectado. Informe a chave API abaixo e confirme para executar a consulta.";
-       return;
-      }
-     }
-    }catch(error){
-     pendingFirstHealth=false;lastError=error;
-     if(error&&error.name==="NotAllowedError"){
-      const permissionState=await loopbackPermissionState();
-      if(permissionState==="denied")break;
+  launchLink.focus();
+ }
+ async function waitForValuationBridge(){
+  const statusEl=$("valuationStatus");
+  const healthOptions={method:"GET",headers:{"X-Fiscal-Token":valuationBridgeToken},cache:"no-store",credentials:"omit",targetAddressSpace:"loopback"};
+  let firstHealthRequest=fetch(bridgeAddress("/health"),healthOptions);
+  let pendingFirstHealth=true;
+  const deadline=Date.now()+30000;
+  let lastError=null;
+  while(Date.now()<deadline){
+   const controller=new AbortController(),timer=window.setTimeout(()=>controller.abort(),1800);
+   try{
+    const response=pendingFirstHealth?await firstHealthRequest:await fetch(bridgeAddress("/health"),{...healthOptions,signal:controller.signal});
+    pendingFirstHealth=false;
+    if(response.ok){
+     const health=await response.json();
+     if(health.ready===true){
+      valuationStep2Done=true;$("valuationApiKeyPanel").hidden=false;
+      $("valuationLaunchLink").hidden=true;
+      $("valuationApiKey").focus();
+      statusEl.textContent="Etapa 2 concluída: PowerShell conectado. Informe a chave API abaixo e confirme para executar a consulta.";
+      return;
      }
     }
-    finally{window.clearTimeout(timer);}
-    await waitForBridge(500);
+   }catch(error){
+    pendingFirstHealth=false;lastError=error;
+    if(error&&error.name==="NotAllowedError"){
+     const permissionState=await loopbackPermissionState();
+     if(permissionState==="denied")break;
+    }
    }
-   const permissionState=await loopbackPermissionState();
-   const detail=permissionState==="denied"?"O Brave bloqueou o acesso à rede de loopback. Abra as permissões deste site pelo ícone ao lado do endereço, localize “Rede de loopback” / “Acesso à rede local”, altere para Permitir e recarregue a página.":lastError&&lastError.name==="NotAllowedError"?"Permita o acesso à rede de loopback para o Fiscal Trader nas permissões deste site no Brave.":"Verifique se o protocolo fiscaltrader:// está instalado e se o Brave permitiu abrir o PowerShell.";
-   statusEl.textContent="Não foi possível conectar à ponte local. "+detail+" Execute uma vez tools\\install-lummios-bridge.ps1 no PowerShell e tente novamente.";
-  }catch(error){
-   statusEl.textContent="Falha ao iniciar o PowerShell: "+(error&&error.message?error.message:"erro desconhecido")+". Verifique a instalação da ponte local.";
-  }finally{
-   valuationBridgeLaunching=false;updateValuationStepButtons();
+   finally{window.clearTimeout(timer);}
+   await waitForBridge(500);
   }
+  const permissionState=await loopbackPermissionState();
+  const detail=permissionState==="denied"?"O Brave bloqueou o acesso à rede de loopback. Abra as permissões deste site pelo ícone ao lado do endereço, localize “Rede de loopback” / “Acesso à rede local”, altere para Permitir e recarregue a página.":lastError&&lastError.name==="NotAllowedError"?"Permita o acesso à rede de loopback para o Fiscal Trader nas permissões deste site no Brave.":"O Windows não iniciou a ponte. Clique novamente em “Abrir PowerShell”. Se nada abrir, registre o protocolo uma vez executando no PowerShell: Set-Location 'C:\\Users\\User\\GitHub\\fiscal-trader'; & '.\\tools\\install-lummios-bridge.ps1'.";
+  statusEl.textContent="Não foi possível conectar à ponte local. "+detail;
+ }
+ function openValuationBridge(event){
+  if(!valuationLaunchPrepared||!valuationBridgePort||!valuationBridgeToken){
+   event.preventDefault();$("valuationStatus").textContent="Prepare primeiro a abertura na etapa 2.";return;
+  }
+  if(valuationBridgeLaunching||valuationStep2Done){event.preventDefault();return;}
+  valuationBridgeLaunching=true;
+  $("valuationStatus").textContent="Solicitação enviada ao Windows. Autorize a abertura do PowerShell no aviso do Brave, caso apareça. Aguardando a ponte local...";
+  updateValuationStepButtons();
+  void waitForValuationBridge().catch(error=>{
+   $("valuationStatus").textContent="Falha ao verificar a ponte local: "+(error&&error.message?error.message:"erro desconhecido")+". Tente clicar novamente em “Abrir PowerShell”.";
+  }).finally(()=>{
+   valuationBridgeLaunching=false;updateValuationStepButtons();
+  });
  }
  async function confirmValuationApiKey(){
   const symbols=valuationSymbols(),keyInput=$("valuationApiKey"),confirmButton=$("btnConfirmValuationApiKey"),statusEl=$("valuationStatus");
@@ -667,13 +686,14 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   }catch(e){status("Lote cancelado; nenhum arquivo deste lote foi adicionado. "+(e&&e.message?e.message:"Erro desconhecido."),"error");}
   finally{updateControls();}
  }
- function clearSession(){session.clear();for(const [,id] of inputs)$(id).value="";$("filesValuation").value="";$("valuationApiKey").value="";$("valuationApiKeyPanel").hidden=true;valuationBySymbol.clear();valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;valuationBridgeLaunching=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;updateValuationStepButtons();$("valuationStatus").textContent="P/L, ROE e dados técnicos desta sessão foram limpos. Importe novamente as séries para reiniciar as etapas.";render();renderSignals();status("Dados e resultados em memória limpos.","success");updateControls();}
+ function clearSession(){session.clear();for(const [,id] of inputs)$(id).value="";$("filesValuation").value="";$("valuationApiKey").value="";$("valuationApiKeyPanel").hidden=true;$("valuationLaunchLink").hidden=true;$("valuationLaunchLink").removeAttribute("href");valuationBySymbol.clear();valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;valuationBridgeLaunching=false;valuationLaunchPrepared=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;updateValuationStepButtons();$("valuationStatus").textContent="P/L, ROE e dados técnicos desta sessão foram limpos. Importe novamente as séries para reiniciar as etapas.";render();renderSignals();status("Dados e resultados em memória limpos.","success");updateControls();}
  for(const [,id] of inputs)$(id).addEventListener("change",updateControls);
  $("adjDividends").addEventListener("change",updateControls);$("adjSplits").addEventListener("change",updateControls);
  $("btnImport").addEventListener("click",importFiles);$("btnClear").addEventListener("click",clearSession);
  $("btnPrintDiagnostics").addEventListener("click",function(){window.print();});
  $("btnValuationStep1").addEventListener("click",copyValuationTickers);
  $("btnValuationStep2").addEventListener("click",copyValuationCommand);
+ $("valuationLaunchLink").addEventListener("click",openValuationBridge);
  $("btnValuationStep3").addEventListener("click",chooseValuationFile);
  $("valuationApiKey").addEventListener("input",updateValuationStepButtons);
  $("btnConfirmValuationApiKey").addEventListener("click",confirmValuationApiKey);
