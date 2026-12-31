@@ -121,12 +121,13 @@ th{color:var(--muted)}
  #diagnosticPrintWrap th:nth-child(4),#diagnosticPrintWrap td:nth-child(4){display:none!important}
  #diagnosticPrintWrap th{font-size:5.5pt!important;font-weight:700!important}
  #diagnosticPrintWrap th:nth-child(1){width:8%}
- #diagnosticPrintWrap th:nth-child(2){width:12%}
- #diagnosticPrintWrap th:nth-child(3){width:22%}
+ #diagnosticPrintWrap th:nth-child(2){width:10%}
+ #diagnosticPrintWrap th:nth-child(3){width:17%}
  #diagnosticPrintWrap th:nth-child(5){width:12%}
- #diagnosticPrintWrap th:nth-child(6){width:16%}
- #diagnosticPrintWrap th:nth-child(7){width:16%}
+ #diagnosticPrintWrap th:nth-child(6){width:11%}
+ #diagnosticPrintWrap th:nth-child(7){width:14%}
  #diagnosticPrintWrap th:nth-child(8){width:14%}
+ #diagnosticPrintWrap th:nth-child(9){width:14%}
  #diagnosticPrintWrap td:nth-child(4){font-size:5.2pt!important;line-height:1.2!important}
  #diagnosticPrintWrap td:nth-child(n+5){font-size:5.3pt!important;font-variant-numeric:tabular-nums}
  #diagnosticPrintWrap .diagnostic-rules-guide{margin:0 0 5px!important;padding:4px 5px!important;border:1px solid #888!important;border-radius:0!important;font-size:5.8pt!important;line-height:1.2!important;color:#000!important}
@@ -156,6 +157,10 @@ th{color:var(--muted)}
 .valuation-step-number{display:inline-grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border:1px solid currentColor;border-radius:50%;font-weight:700}
 #valuationStatus{margin:8px 0 0;white-space:pre-wrap}
 #diagnosticRows td:nth-child(n+5){white-space:nowrap;font-variant-numeric:tabular-nums}
+.profit-trend-badge{display:inline-block;padding:2px 6px;border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.profit-trend-badge.ascendente{color:var(--ok);border-color:var(--ok)}
+.profit-trend-badge.descendente{color:var(--err);border-color:var(--err)}
+.profit-trend-badge.estavel,.profit-trend-badge.indefinida{color:var(--muted)}
 #diagnosticRows td small{display:block;color:var(--muted);font-size:11px;white-space:normal}
 .snapshot-detail p{margin:8px 0}
 #status{margin-top:12px;white-space:pre-wrap}
@@ -262,11 +267,12 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
      <p><b>Resultado H1:</b> considera apenas candles H1 fechados do último pregão. Pullback: HL e LH confirmados (pivôs 2+2) e fechamento acima do LH. Rompimento direto: HL confirmado e fechamento acima da resistência, sem reteste. Rompimento com reteste: rompimento, reteste sustentado acima da resistência, HL confirmado e novo fechamento acima da máxima do candle de reteste. O gatilho só é elegível com D1 aprovado; sem confirmação ou com dados insuficientes, não há gatilho elegível.</p>
     </div>
     <div id="diagnosticSummary" class="diagnostic-summary" aria-live="polite"></div>
-    <div class="diagnostic-table-wrap"><table><thead><tr><th>Ativo</th><th>Filtro D1</th><th>Resultado H1</th><th>Diagnóstico</th><th>P/L atual</th><th>P/L mínimo histórico</th><th>P/L máximo histórico</th><th>ROE atual</th></tr></thead><tbody id="diagnosticRows"><tr><td colspan="8" class="muted">Aguardando análise.</td></tr></tbody></table></div>
+    <div class="diagnostic-table-wrap"><table><thead><tr><th>Ativo</th><th>Filtro D1</th><th>Resultado H1</th><th>Diagnóstico</th><th>Tendência do lucro</th><th>P/L atual</th><th>P/L mínimo histórico</th><th>P/L máximo histórico</th><th>ROE atual</th></tr></thead><tbody id="diagnosticRows"><tr><td colspan="9" class="muted">Aguardando análise.</td></tr></tbody></table></div>
     <div class="fundamentalist-guide">
      <h4>Como analisar P/L e ROE</h4>
      <p><b>P/L:</b> indica quantas vezes o lucro dos últimos 12 meses está refletido no preço. Abaixo de 10x pode merecer investigação como preço relativamente baixo; acima de 15x indica múltiplo mais elevado. P/L indisponível não deve ser interpretado como zero.</p>
      <p><b>ROE:</b> indica a rentabilidade sobre o patrimônio dos acionistas. Acima de 15% é uma referência de rentabilidade alta; abaixo de 10%, baixa. Observe se o endividamento ou um patrimônio muito pequeno está distorcendo o resultado.</p>
+     <p><b>Tendência do lucro:</b> compara o lucro líquido atribuível aos controladores nos três exercícios anuais consecutivos mais recentes. Ascendente ou descendente exige duas variações anuais acima de 3% na mesma direção; Estável exige variações dentro de ±3%. Direções mistas, exercícios ausentes ou histórico insuficiente aparecem como Indefinida. A redução de prejuízo é reconhecida como melhora quando o resultado numérico aumenta.</p>
      <p><b>Leitura conjunta:</b> ROE alto + P/L baixo pode ser oportunidade a investigar; ROE alto + P/L alto pode refletir prêmio por qualidade; ROE baixo + P/L baixo exige atenção a uma possível armadilha de valor; ROE baixo + P/L alto pede cautela. As faixas são referências iniciais: compare empresas do mesmo setor e não trate a combinação como sinal automático de compra.</p>
     </div>
    </div>
@@ -325,10 +331,15 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   const meta=[period,referenceDate].filter(Boolean).map(escapeHtml).join(" · ");
   return '<b>'+fmtNumber(value,2)+'%</b>'+(meta?'<small>'+meta+'</small>':"");
  }
+ function profitTrendCell(history){
+  const trend=window.SinaisValuationFile.classifyProfitTrend(history||[]);
+  const years=trend.years.length?trend.years[0]+"–"+trend.years[trend.years.length-1]:"";
+  return '<span class="profit-trend-badge '+trend.key+'" title="'+escapeHtml(trend.detail)+'">'+trend.label+'</span>'+(years?'<small>'+years+'</small>':"");
+ }
  function hideDiagnostics(){
   const panel=$("diagnosticsPanel");if(panel)panel.hidden=true;
   $("diagnosticSummary").innerHTML="";
-  $("diagnosticRows").innerHTML='<tr><td colspan="8" class="muted">Diagnóstico indisponível.</td></tr>';
+  $("diagnosticRows").innerHTML='<tr><td colspan="9" class="muted">Diagnóstico indisponível.</td></tr>';
   valuationBySymbol.clear();lastDiagnostics=[];lastDiagnosticsTotal=0;
   valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;valuationBridgeLaunching=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;
   if($("valuationApiKey"))$("valuationApiKey").value="";
@@ -474,7 +485,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
    const matched=[...valuationBySymbol.keys()].filter(symbol=>active.has(symbol));
    const generated=parsed.generatedAt?new Date(parsed.generatedAt).toLocaleString("pt-BR"):"data não informada";
    renderDiagnostics(lastDiagnostics,lastDiagnosticsTotal);
-   statusEl.textContent="Dados Lummios carregados em memória: "+matched.length+"/"+active.size+" ativo(s) desta análise. Arquivo gerado em "+generated+". P/L sem lucro positivo e campos não informados aparecem como N/D; o ROE pode ser negativo e é preservado quando disponível.";
+   statusEl.textContent="Dados Lummios carregados em memória: "+matched.length+"/"+active.size+" ativo(s) desta análise. Arquivo gerado em "+generated+". P/L sem lucro positivo e campos não informados aparecem como N/D; o ROE pode ser negativo e é preservado quando disponível. Tendência do lucro usa três exercícios anuais consecutivos do lucro líquido dos controladores; quando a API não fornece série reconhecível, aparece como Indefinida.";
    input.value="";valuationFileReady=false;valuationJsonPayload=null;valuationBridgeToken="";valuationBridgePort=null;updateValuationStepButtons();
   }catch(e){
    statusEl.textContent="Arquivo de P/L não carregado: "+(e&&e.message?e.message:"formato inválido")+".";
@@ -493,11 +504,12 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   target.innerHTML=sorted.map(row=>{
    const pl=valuationBySymbol.get(row.symbol);
    return '<tr data-result="'+row.result+'"><td><b>'+escapeHtml(row.symbol)+'</b></td><td>'+escapeHtml(row.filterLabel)+'</td><td>'+escapeHtml(row.resultLabel)+'</td><td>'+escapeHtml(row.detail)+'</td>'+
+    '<td>'+profitTrendCell(pl&&pl.profitHistory)+'</td>'+
     '<td>'+valuationCell(pl&&pl.current,pl&&pl.currentPeriod,pl&&pl.currentReferenceDate)+'</td>'+
     '<td>'+valuationCell(pl&&pl.minimum,pl&&pl.minimumPeriod)+'</td>'+
     '<td>'+valuationCell(pl&&pl.maximum,pl&&pl.maximumPeriod)+'</td>'+
     '<td>'+roeCell(pl&&pl.roe,pl&&pl.currentPeriod,pl&&pl.currentReferenceDate)+'</td></tr>';
-  }).join("")||'<tr><td colspan="8" class="muted">Nenhum ativo foi avaliado.</td></tr>';
+  }).join("")||'<tr><td colspan="9" class="muted">Nenhum ativo foi avaliado.</td></tr>';
   panel.hidden=false;
  }
   function renderRiskBudget(){
