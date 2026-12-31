@@ -31,10 +31,12 @@ function Get-FirstObjectField {
         [string[]]$Names
     )
     if ($null -eq $Object) { return $null }
-    $wanted = @($Names | ForEach-Object { Get-NormalizedFieldName $_ })
-    foreach ($property in $Object.PSObject.Properties) {
-        if ($wanted -contains (Get-NormalizedFieldName $property.Name)) {
-            return $property.Value
+    foreach ($name in $Names) {
+        $wanted = Get-NormalizedFieldName $name
+        foreach ($property in $Object.PSObject.Properties) {
+            if ($wanted -eq (Get-NormalizedFieldName $property.Name)) {
+                return $property.Value
+            }
         }
     }
     return $null
@@ -82,7 +84,18 @@ function Get-AnnualProfitRecordsRecursive {
         }
     }
 
-    if ($null -ne $periodValue -and $null -ne $profitValue) {
+    $isTrailingTwelveMonths = $false
+    $periodFieldNames = @("periodo", "period", "periodo_referencia", "period_type", "tipo_periodo", "label", "janela")
+    foreach ($property in $Node.PSObject.Properties) {
+        if ($periodFieldNames -contains (Get-NormalizedFieldName $property.Name)) {
+            if ([string]$property.Value -match "(?i)(TTM|LTM|12M|12\s+meses)") {
+                $isTrailingTwelveMonths = $true
+                break
+            }
+        }
+    }
+
+    if ($null -ne $periodValue -and $null -ne $profitValue -and -not $isTrailingTwelveMonths) {
         $periodText = [string]$periodValue
         if ($periodText -notmatch "(?i)(TTM|LTM|12M|12\s+meses)") {
             $year = 0
