@@ -346,7 +346,8 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   $("diagnosticSummary").innerHTML="";
   $("diagnosticRows").innerHTML='<tr><td colspan="9" class="muted">Diagnóstico indisponível.</td></tr>';
   valuationBySymbol.clear();lastDiagnostics=[];lastDiagnosticsTotal=0;
-  valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;valuationBridgeLaunching=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;
+  valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;valuationBridgeLaunching=false;valuationLaunchPrepared=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;
+  $("valuationLaunchLink").hidden=true;$("valuationLaunchLink").removeAttribute("href");
   if($("valuationApiKey"))$("valuationApiKey").value="";
   if($("valuationApiKeyPanel"))$("valuationApiKeyPanel").hidden=true;
   updateValuationStepButtons();
