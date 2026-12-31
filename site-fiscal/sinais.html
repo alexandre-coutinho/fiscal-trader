@@ -440,7 +440,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
    await waitForBridge(500);
   }
   const permissionState=await loopbackPermissionState();
-  const detail=permissionState==="denied"?"O Brave bloqueou o acesso à rede de loopback. Abra as permissões deste site pelo ícone ao lado do endereço, localize “Rede de loopback” / “Acesso à rede local”, altere para Permitir e recarregue a página.":lastError&&lastError.name==="NotAllowedError"?"Permita o acesso à rede de loopback para o Fiscal Trader nas permissões deste site no Brave.":"O Windows não iniciou a ponte. Clique novamente em “Abrir PowerShell”. Se nada abrir, registre o protocolo uma vez executando no PowerShell: powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\\Users\\User\\GitHub\\fiscal-trader\\tools\\install-lummios-bridge.ps1".";
+  const detail=permissionState==="denied"?"O Brave bloqueou o acesso à rede de loopback. Abra as permissões deste site pelo ícone ao lado do endereço, localize “Rede de loopback” / “Acesso à rede local”, altere para Permitir e recarregue a página.":lastError&&lastError.name==="NotAllowedError"?"Permita o acesso à rede de loopback para o Fiscal Trader nas permissões deste site no Brave.":"O Windows não iniciou a ponte. Clique novamente em “Abrir PowerShell”. Se nada abrir, registre o protocolo uma vez executando no PowerShell: powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\\Users\\User\\GitHub\\fiscal-trader\\tools\\install-lummios-bridge.ps1'.";
   statusEl.textContent="Não foi possível conectar à ponte local. "+detail;
  }
  function openValuationBridge(event){
