@@ -22,6 +22,11 @@ test("oculta somente a coluna Diagnóstico na impressão", () => {
   );
 });
 
+test("posiciona Tendência do lucro entre Diagnóstico e P/L atual", () => {
+  assert.match(html, /<th>Diagnóstico<\\/th><th>Tendência do lucro<\\/th><th>P\\/L atual<\\/th>/);
+  assert.match(printCss, /#diagnosticPrintWrap th:nth-child\\(9\\)\\{width:14%\\}/);
+});
+
 test("inclui no início do PDF as regras de Filtro D1 e Resultado H1", () => {
   const title = html.indexOf("<h3>Diagnóstico por ativo — resultados da sessão</h3>");
   const guide = html.indexOf('class="diagnostic-rules-guide"', title);
