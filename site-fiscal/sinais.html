@@ -118,21 +118,21 @@ th{color:var(--muted)}
  #diagnosticPrintWrap #diagnosticRows th{position:static!important;top:auto!important;z-index:auto!important}
  #diagnosticPrintWrap tr{break-inside:avoid;page-break-inside:avoid}
  #diagnosticPrintWrap th,#diagnosticPrintWrap td{padding:2px 2.5px!important;color:#000!important;background:#fff!important;border:1px solid #888!important;vertical-align:top!important;white-space:normal!important;overflow-wrap:anywhere!important}
- #diagnosticPrintWrap th:nth-child(4),#diagnosticPrintWrap td:nth-child(4){display:none!important}
+ #diagnosticPrintWrap th:nth-child(3),#diagnosticPrintWrap td:nth-child(3),#diagnosticPrintWrap th:nth-child(4),#diagnosticPrintWrap td:nth-child(4){display:none!important}
  #diagnosticPrintWrap th{font-size:5.5pt!important;font-weight:700!important}
  #diagnosticPrintWrap th:nth-child(1){width:8%}
- #diagnosticPrintWrap th:nth-child(2){width:10%}
- #diagnosticPrintWrap th:nth-child(3){width:17%}
- #diagnosticPrintWrap th:nth-child(5){width:12%}
- #diagnosticPrintWrap th:nth-child(6){width:11%}
- #diagnosticPrintWrap th:nth-child(7){width:14%}
- #diagnosticPrintWrap th:nth-child(8){width:14%}
- #diagnosticPrintWrap th:nth-child(9){width:14%}
+ #diagnosticPrintWrap th:nth-child(2){width:12%}
+ #diagnosticPrintWrap th:nth-child(5){width:14%}
+ #diagnosticPrintWrap th:nth-child(6){width:12%}
+ #diagnosticPrintWrap th:nth-child(7){width:18%}
+ #diagnosticPrintWrap th:nth-child(8){width:18%}
+ #diagnosticPrintWrap th:nth-child(9){width:18%}
  #diagnosticPrintWrap td:nth-child(4){font-size:5.2pt!important;line-height:1.2!important}
  #diagnosticPrintWrap td:nth-child(n+5){font-size:5.3pt!important;font-variant-numeric:tabular-nums}
  #diagnosticPrintWrap .diagnostic-rules-guide{margin:0 0 5px!important;padding:4px 5px!important;border:1px solid #888!important;border-radius:0!important;font-size:5.8pt!important;line-height:1.2!important;color:#000!important}
  #diagnosticPrintWrap .diagnostic-rules-guide h4{font-size:6.2pt!important;margin:0 0 2px!important;color:#000!important}
  #diagnosticPrintWrap .diagnostic-rules-guide p{margin:2px 0!important;color:#000!important}
+ #diagnosticPrintWrap .print-hide-filter-d1-note,#diagnosticPrintWrap .print-hide-result-h1{display:none!important}
  #diagnosticPrintWrap .fundamentalist-guide{margin-top:5px;padding:5px;border:1px solid #888!important;border-radius:0!important;font-size:5.8pt!important;line-height:1.2!important;color:#000!important}
  #diagnosticPrintWrap .fundamentalist-guide h4{font-size:6.2pt!important;margin:0 0 3px!important;color:#000!important}
  #diagnosticPrintWrap .fundamentalist-guide p{margin:2px 0!important;color:#000!important}
@@ -266,8 +266,8 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
     <h3>Diagnóstico por ativo — resultados da sessão</h3>
     <div class="diagnostic-rules-guide">
      <h4>Regras de leitura do diagnóstico técnico</h4>
-     <p><b>Filtro D1:</b> aprovado somente quando o fechamento diário está acima da EMA50, as médias estão alinhadas (EMA9 acima da EMA21 e EMA21 acima da EMA50) e a EMA9 está ascendente em relação ao pregão anterior. Com histórico suficiente, a falha de qualquer condição reprova o filtro; sem ao menos 50 candles D1 e dois pregões elegíveis para comparação, fica indisponível.</p>
-     <p><b>Resultado H1:</b> considera apenas candles H1 fechados do último pregão. Pullback: HL e LH confirmados (pivôs 2+2) e fechamento acima do LH. Rompimento direto: HL confirmado e fechamento acima da resistência, sem reteste. Rompimento com reteste: rompimento, reteste sustentado acima da resistência, HL confirmado e novo fechamento acima da máxima do candle de reteste. O gatilho só é elegível com D1 aprovado; sem confirmação ou com dados insuficientes, não há gatilho elegível.</p>
+     <p><b>Filtro D1:</b> aprovado somente quando o fechamento diário está acima da EMA50, as médias estão alinhadas (EMA9 acima da EMA21 e EMA21 acima da EMA50) e a EMA9 está ascendente em relação ao pregão anterior. <span class="print-hide-filter-d1-note">Com histórico suficiente, a falha de qualquer condição reprova o filtro; sem ao menos 50 candles D1 e dois pregões elegíveis para comparação, fica indisponível.</span></p>
+     <p class="print-hide-result-h1"><b>Resultado H1:</b> considera apenas candles H1 fechados do último pregão. Pullback: HL e LH confirmados (pivôs 2+2) e fechamento acima do LH. Rompimento direto: HL confirmado e fechamento acima da resistência, sem reteste. Rompimento com reteste: rompimento, reteste sustentado acima da resistência, HL confirmado e novo fechamento acima da máxima do candle de reteste. O gatilho só é elegível com D1 aprovado; sem confirmação ou com dados insuficientes, não há gatilho elegível.</p>
     </div>
     <div id="diagnosticSummary" class="diagnostic-summary" aria-live="polite"></div>
     <div class="diagnostic-table-wrap"><table><thead><tr><th>Ativo</th><th>Filtro D1</th><th>Resultado H1</th><th>Diagnóstico</th><th>Tendência do lucro</th><th>P/L atual</th><th>P/L mínimo histórico</th><th>P/L máximo histórico</th><th>ROE atual</th></tr></thead><tbody id="diagnosticRows"><tr><td colspan="9" class="muted">Aguardando análise.</td></tr></tbody></table></div>
