@@ -529,11 +529,12 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
    const pl=valuationBySymbol.get(row.symbol);
    const filterApproved=row.filterLabel==="Aprovado";
    const roeAbove15=typeof (pl&&pl.roe)==="number"&&Number.isFinite(pl.roe)&&pl.roe>15;
+   const maxPlAbove100=typeof (pl&&pl.maximum)==="number"&&Number.isFinite(pl.maximum)&&pl.maximum>100;
    return '<tr data-result="'+row.result+'"><td><b>'+escapeHtml(row.symbol)+'</b></td><td'+(filterApproved?' class="print-highlight-green"':'')+'>'+escapeHtml(row.filterLabel)+'</td><td>'+escapeHtml(row.resultLabel)+'</td><td>'+escapeHtml(row.detail)+'</td>'+
     '<td>'+profitTrendCell(pl&&pl.profitHistory,pl&&pl.profitHistoryError)+'</td>'+
     '<td>'+valuationCell(pl&&pl.current,pl&&pl.currentPeriod,pl&&pl.currentReferenceDate)+'</td>'+
     '<td>'+valuationCell(pl&&pl.minimum,pl&&pl.minimumPeriod)+'</td>'+
-    '<td>'+valuationCell(pl&&pl.maximum,pl&&pl.maximumPeriod)+'</td>'+
+    '<td'+(maxPlAbove100?' class="print-highlight-green"':'')+'>'+valuationCell(pl&&pl.maximum,pl&&pl.maximumPeriod)+'</td>'+
     '<td'+(roeAbove15?' class="print-highlight-green"':'')+'>'+roeCell(pl&&pl.roe,pl&&pl.currentPeriod,pl&&pl.currentReferenceDate)+'</td></tr>';
   }).join("")||'<tr><td colspan="9" class="muted">Nenhum ativo foi avaliado.</td></tr>';
   panel.hidden=false;
