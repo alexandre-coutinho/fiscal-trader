@@ -67,3 +67,15 @@ test("usa o próprio controle da etapa 2 para abrir diretamente o PowerShell", (
   );
   assert.doesNotMatch(html, /valuationLaunchLink|copyValuationCommand|Abrir PowerShell/);
 });
+
+
+test("destaca em verde no PDF o Filtro D1 aprovado e o ROE acima de 15%", () => {
+  assert.match(
+    printCss,
+    /#diagnosticPrintWrap td\.print-highlight-green\{background:#d9ead3!important;color:#14532d!important;border-color:#6aa84f!important;font-weight:700!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important\}/
+  );
+  assert.match(html, /const filterApproved=row\.filterLabel==="Aprovado";/);
+  assert.match(html, /const roeAbove15=typeof \(pl&&pl\.roe\)==="number"&&Number\.isFinite\(pl\.roe\)&&pl\.roe>15;/);
+  assert.match(html, /filterApproved\?' class="print-highlight-green"':''/);
+  assert.match(html, /roeAbove15\?' class="print-highlight-green"':''/);
+});
