@@ -11,30 +11,30 @@ const printCssMatch = html.match(/@media print\s*\{([\s\S]*?)\n\}/);
 assert.ok(printCssMatch, "deve existir uma folha de estilos de impressão");
 const printCss = printCssMatch[1];
 
-test("oculta somente a coluna Diagnóstico na impressão", () => {
+test("oculta as colunas Resultado H1 e Diagnóstico somente na impressão", () => {
   assert.match(
     printCss,
-    /#diagnosticPrintWrap th:nth-child\(4\),#diagnosticPrintWrap td:nth-child\(4\)\s*\{\s*display:none!important/
+    /#diagnosticPrintWrap th:nth-child\(3\),#diagnosticPrintWrap td:nth-child\(3\),#diagnosticPrintWrap th:nth-child\(4\),#diagnosticPrintWrap td:nth-child\(4\)\s*\{\s*display:none!important/
   );
-  assert.match(
-    html,
-    /<th>Diagnóstico<\/th>/
-  );
+  assert.match(html, /<th>Resultado H1<\/th>/);
+  assert.match(html, /<th>Diagnóstico<\/th>/);
 });
 
 test("posiciona Tendência do lucro entre Diagnóstico e P/L atual", () => {
   assert.match(html, /<th>Diagnóstico<\/th><th>Tendência do lucro<\/th><th>P\/L atual<\/th>/);
-  assert.match(printCss, /#diagnosticPrintWrap th:nth-child\(9\)\{width:14%\}/);
+  assert.match(printCss, /#diagnosticPrintWrap th:nth-child\(9\)\{width:18%\}/);
 });
 
-test("inclui no início do PDF as regras de Filtro D1 e Resultado H1", () => {
+test("mantém as regras detalhadas na tela, mas oculta os trechos solicitados no PDF", () => {
   const title = html.indexOf("<h3>Diagnóstico por ativo — resultados da sessão</h3>");
   const guide = html.indexOf('class="diagnostic-rules-guide"', title);
   const metrics = html.indexOf('id="diagnosticSummary"', title);
   assert.ok(title >= 0, "título do diagnóstico deve existir");
-  assert.ok(guide > title && guide < metrics, "resumo técnico deve aparecer logo abaixo do título e antes dos indicadores");
-  assert.match(html, /<b>Filtro D1:<\/b>[\s\S]*EMA50[\s\S]*EMA9[\s\S]*EMA21[\s\S]*indisponível/);
-  assert.match(html, /<b>Resultado H1:<\/b>[\s\S]*Pullback[\s\S]*Rompimento direto[\s\S]*Rompimento com reteste/);
+  assert.ok(guide > title && guide < metrics, "resumo técnico deve permanecer na tela");
+  assert.match(html, /<b>Filtro D1:<\/b>[\s\S]*EMA50[\s\S]*EMA9[\s\S]*EMA21/);
+  assert.match(html, /class="print-hide-filter-d1-note">Com histórico suficiente,[\s\S]*indisponível\.<\/span>/);
+  assert.match(html, /class="print-hide-result-h1"><b>Resultado H1:<\/b>[\s\S]*Pullback[\s\S]*Rompimento direto[\s\S]*Rompimento com reteste/);
+  assert.match(printCss, /#diagnosticPrintWrap \.print-hide-filter-d1-note,#diagnosticPrintWrap \.print-hide-result-h1\{display:none!important\}/);
 });
 
 test("preserva orientação fundamentalista abaixo da tabela", () => {
@@ -43,7 +43,6 @@ test("preserva orientação fundamentalista abaixo da tabela", () => {
   assert.ok(table >= 0 && guide > table);
   assert.match(html, /Como analisar P\/L e ROE/);
 });
-
 
 test("usa o próprio controle da etapa 2 para abrir diretamente o PowerShell", () => {
   assert.match(
