@@ -147,8 +147,11 @@ th{color:var(--muted)}
 .valuation-source{margin:12px 0 16px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--panel2)}
 .valuation-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;margin:12px 0}
 .valuation-step{display:flex;flex-direction:column;gap:5px;min-width:0}
-.valuation-step button{display:flex;align-items:center;gap:9px;min-height:54px;text-align:left;line-height:1.3}
-.valuation-step button:disabled{opacity:.42;cursor:not-allowed}
+.valuation-step button,.valuation-step .valuation-step-launch{display:flex;align-items:center;gap:9px;min-height:54px;text-align:left;line-height:1.3}
+.valuation-step button:disabled,.valuation-step .valuation-step-launch[aria-disabled="true"]{opacity:.42;cursor:not-allowed}
+.valuation-step .valuation-step-launch{font:inherit;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:6px;padding:7px;text-decoration:none}
+.valuation-step .valuation-step-launch:not([aria-disabled="true"]):hover{background:var(--panel2)}
+.valuation-step .valuation-step-launch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .valuation-step small{color:var(--muted);font-size:12px;line-height:1.4}
 .valuation-key{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--panel2)}
 .valuation-key label{display:flex;flex-direction:column;gap:5px;flex:1 1 260px;font-size:13px}
@@ -156,9 +159,6 @@ th{color:var(--muted)}
 .valuation-key button{flex:0 0 auto}
 .valuation-step-number{display:inline-grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border:1px solid currentColor;border-radius:50%;font-weight:700}
 #valuationStatus{margin:8px 0 0;white-space:pre-wrap}
-.valuation-launch-link{display:inline-flex;align-items:center;justify-content:center;margin-top:7px;padding:9px 13px;border:1px solid var(--accent);border-radius:7px;color:var(--accent);font-weight:700;text-decoration:none;background:var(--panel)}
-.valuation-launch-link:hover{background:var(--panel2);text-decoration:underline}
-.valuation-launch-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #diagnosticRows td:nth-child(n+5){white-space:nowrap;font-variant-numeric:tabular-nums}
 .profit-trend-badge{display:inline-block;padding:2px 6px;border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
 .profit-trend-badge.ascendente{color:var(--ok);border-color:var(--ok)}
@@ -240,8 +240,8 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
       <small>Copia a lista de ativos D1 + H1 avaliados nesta sessão.</small>
      </div>
      <div class="valuation-step">
-      <button id="btnValuationStep2" type="button" class="ghost" disabled><span class="valuation-step-number">2</span><span>Executar no PowerShell</span></button>
-      <small>Primeiro prepara a abertura segura. Depois clique no link “Abrir PowerShell” que aparecerá abaixo e autorize a abertura no Brave, caso seja solicitado.</small>
+      <a id="btnValuationStep2" class="ghost valuation-step-launch" role="button" aria-disabled="true" tabindex="-1"><span class="valuation-step-number">2</span><span>Executar no PowerShell</span></a>
+      <small>Abre diretamente a ponte local no PowerShell. Autorize a abertura no Brave, caso seja solicitado.</small>
      </div>
      <div class="valuation-step">
       <button id="btnValuationStep3" type="button" class="ghost" disabled><span class="valuation-step-number">3</span><span>Selecionar JSON gerado</span></button>
@@ -261,7 +261,6 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
    </div>
     <input id="filesValuation" type="file" accept=".json,application/json" hidden aria-label="Arquivo JSON de P/L e ROE gerado pelo script local">
     <p id="valuationStatus" class="muted" role="status" aria-live="polite">Siga as etapas na ordem. Na primeira utilização, será necessário registrar a ponte local no Windows e permitir o acesso de loopback solicitado pelo Brave.</p>
-    <a id="valuationLaunchLink" class="valuation-launch-link" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir PowerShell</a>
    </div>
    <div id="diagnosticPrintWrap">
     <h3>Diagnóstico por ativo — resultados da sessão</h3>
@@ -347,7 +346,6 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   $("diagnosticRows").innerHTML='<tr><td colspan="9" class="muted">Diagnóstico indisponível.</td></tr>';
   valuationBySymbol.clear();lastDiagnostics=[];lastDiagnosticsTotal=0;
   valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;valuationBridgeLaunching=false;valuationLaunchPrepared=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;
-  $("valuationLaunchLink").hidden=true;$("valuationLaunchLink").removeAttribute("href");
   if($("valuationApiKey"))$("valuationApiKey").value="";
   if($("valuationApiKeyPanel"))$("valuationApiKeyPanel").hidden=true;
   updateValuationStepButtons();
@@ -357,7 +355,13 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
  }
  function updateValuationStepButtons(){
   $("btnValuationStep1").disabled=lastDiagnostics.length===0;
-  $("btnValuationStep2").disabled=!valuationStep1Done||valuationBridgeLaunching||valuationStep2Done||valuationLaunchPrepared;
+  const launchLink=$("btnValuationStep2");
+  const launchReady=valuationLaunchPrepared&&!!valuationBridgePort&&!!valuationBridgeToken;
+  const launchUri=launchReady?"fiscaltrader://lummios?port="+valuationBridgePort+"&token="+valuationBridgeToken:"";
+  if(launchReady)launchLink.setAttribute("href",launchUri);else launchLink.removeAttribute("href");
+  const launchEnabled=launchReady&&valuationStep1Done&&!valuationBridgeLaunching&&!valuationStep2Done;
+  launchLink.setAttribute("aria-disabled",String(!launchEnabled));
+  launchLink.tabIndex=launchEnabled?0:-1;
   $("btnValuationStep3").disabled=!valuationJsonPayload;
   $("btnValuationStep4").disabled=!valuationFileReady;
   $("btnConfirmValuationApiKey").disabled=!valuationStep2Done||!$("valuationApiKey").value.trim()||valuationBridgeLaunching;
@@ -366,15 +370,18 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   const symbols=valuationSymbols(),statusEl=$("valuationStatus");
   if(!symbols.length){statusEl.textContent="Não há pares D1 + H1 avaliados para copiar.";return;}
   const value=symbols.join(",");
+  let copyMessage="";
   try{
    if(!navigator.clipboard||typeof navigator.clipboard.writeText!=="function")throw new Error("Área de transferência indisponível neste navegador.");
    await navigator.clipboard.writeText(value);
-   statusEl.textContent="Etapa 1 concluída: "+symbols.length+" ticker(s) copiado(s): "+value;
-  }catch(e){statusEl.textContent="Etapa 1: copie manualmente esta lista: "+value;}
-  valuationStep2Done=false;valuationFileReady=false;valuationLaunchPrepared=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;
-  $("valuationLaunchLink").hidden=true;$("valuationLaunchLink").removeAttribute("href");
+   copyMessage="Etapa 1 concluída: "+symbols.length+" ticker(s) copiado(s): "+value+".";
+  }catch(e){copyMessage="Etapa 1: copie manualmente esta lista: "+value+".";}
+  valuationStep2Done=false;valuationFileReady=false;valuationLaunchPrepared=false;valuationBridgeLaunching=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;
   $("filesValuation").value="";$("valuationApiKey").value="";$("valuationApiKeyPanel").hidden=true;
-  valuationStep1Done=true;updateValuationStepButtons();
+  valuationStep1Done=true;
+  if(!prepareValuationBridge()){updateValuationStepButtons();return;}
+  statusEl.textContent=copyMessage+" Clique em “Executar no PowerShell” para abrir diretamente a ponte local.";
+  updateValuationStepButtons();
  }
  function bridgeAddress(path){return "http://127.0.0.1:"+valuationBridgePort+path;}
  async function loopbackPermissionState(){
@@ -389,23 +396,19 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   const bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);
   return Array.from(bytes).map(value=>value.toString(16).padStart(2,"0")).join("");
  }
- async function copyValuationCommand(){
-  const symbols=valuationSymbols(),statusEl=$("valuationStatus");
-  if(!symbols.length||!valuationStep1Done){statusEl.textContent="Conclua primeiro a etapa 1.";return;}
+ function prepareValuationBridge(){
   if(!window.isSecureContext||!window.crypto||typeof window.crypto.getRandomValues!=="function"){
-   statusEl.textContent="A ponte local exige uma página segura (HTTPS) e um navegador compatível.";return;
+   valuationLaunchPrepared=false;valuationBridgePort=null;valuationBridgeToken="";
+   $("valuationStatus").textContent="A ponte local exige uma página segura (HTTPS) e um navegador compatível.";
+   return false;
   }
   const portBytes=new Uint16Array(1);window.crypto.getRandomValues(portBytes);
   valuationBridgePort=42000+(portBytes[0]%18001);
   valuationBridgeToken=newBridgeToken();
   valuationBridgeLaunching=false;valuationLaunchPrepared=true;valuationStep2Done=false;valuationJsonPayload=null;
   $("valuationApiKeyPanel").hidden=true;$("valuationApiKey").value="";
-  const launchUri="fiscaltrader://lummios?port="+valuationBridgePort+"&token="+valuationBridgeToken;
-  const launchLink=$("valuationLaunchLink");
-  launchLink.href=launchUri;launchLink.hidden=false;
-  statusEl.textContent="A abertura está preparada. Clique no link “Abrir PowerShell” abaixo. Se o Brave pedir confirmação para abrir um aplicativo externo, autorize.";
   updateValuationStepButtons();
-  launchLink.focus();
+  return true;
  }
  async function waitForValuationBridge(){
   const statusEl=$("valuationStatus");
@@ -423,7 +426,6 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
      const health=await response.json();
      if(health.ready===true){
       valuationStep2Done=true;$("valuationApiKeyPanel").hidden=false;
-      $("valuationLaunchLink").hidden=true;
       $("valuationApiKey").focus();
       statusEl.textContent="Etapa 2 concluída: PowerShell conectado. Informe a chave API abaixo e confirme para executar a consulta.";
       return;
@@ -440,7 +442,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
    await waitForBridge(500);
   }
   const permissionState=await loopbackPermissionState();
-  const detail=permissionState==="denied"?"O Brave bloqueou o acesso à rede de loopback. Abra as permissões deste site pelo ícone ao lado do endereço, localize “Rede de loopback” / “Acesso à rede local”, altere para Permitir e recarregue a página.":lastError&&lastError.name==="NotAllowedError"?"Permita o acesso à rede de loopback para o Fiscal Trader nas permissões deste site no Brave.":"O Windows não iniciou a ponte. Clique novamente em “Abrir PowerShell”. Se nada abrir, registre o protocolo uma vez executando no PowerShell: powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\\Users\\User\\GitHub\\fiscal-trader\\tools\\install-lummios-bridge.ps1'.";
+  const detail=permissionState==="denied"?"O Brave bloqueou o acesso à rede de loopback. Abra as permissões deste site pelo ícone ao lado do endereço, localize “Rede de loopback” / “Acesso à rede local”, altere para Permitir e recarregue a página.":lastError&&lastError.name==="NotAllowedError"?"Permita o acesso à rede de loopback para o Fiscal Trader nas permissões deste site no Brave.":"O Windows não iniciou a ponte. Clique novamente em “Executar no PowerShell”. Se nada abrir, registre o protocolo uma vez executando no PowerShell: powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\\Users\\User\\GitHub\\fiscal-trader\\tools\\install-lummios-bridge.ps1'.";
   statusEl.textContent="Não foi possível conectar à ponte local. "+detail;
  }
  function openValuationBridge(event){
@@ -452,7 +454,7 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   $("valuationStatus").textContent="Solicitação enviada ao Windows. Autorize a abertura do PowerShell no aviso do Brave, caso apareça. Aguardando a ponte local...";
   updateValuationStepButtons();
   void waitForValuationBridge().catch(error=>{
-   $("valuationStatus").textContent="Falha ao verificar a ponte local: "+(error&&error.message?error.message:"erro desconhecido")+". Tente clicar novamente em “Abrir PowerShell”.";
+   $("valuationStatus").textContent="Falha ao verificar a ponte local: "+(error&&error.message?error.message:"erro desconhecido")+". Tente clicar novamente em “Executar no PowerShell”.";
   }).finally(()=>{
    valuationBridgeLaunching=false;updateValuationStepButtons();
   });
@@ -687,14 +689,14 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   }catch(e){status("Lote cancelado; nenhum arquivo deste lote foi adicionado. "+(e&&e.message?e.message:"Erro desconhecido."),"error");}
   finally{updateControls();}
  }
- function clearSession(){session.clear();for(const [,id] of inputs)$(id).value="";$("filesValuation").value="";$("valuationApiKey").value="";$("valuationApiKeyPanel").hidden=true;$("valuationLaunchLink").hidden=true;$("valuationLaunchLink").removeAttribute("href");valuationBySymbol.clear();valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;valuationBridgeLaunching=false;valuationLaunchPrepared=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;updateValuationStepButtons();$("valuationStatus").textContent="P/L, ROE e dados técnicos desta sessão foram limpos. Importe novamente as séries para reiniciar as etapas.";render();renderSignals();status("Dados e resultados em memória limpos.","success");updateControls();}
+ function clearSession(){session.clear();for(const [,id] of inputs)$(id).value="";$("filesValuation").value="";$("valuationApiKey").value="";$("valuationApiKeyPanel").hidden=true;valuationBySymbol.clear();valuationStep1Done=false;valuationStep2Done=false;valuationFileReady=false;valuationBridgeLaunching=false;valuationLaunchPrepared=false;valuationBridgePort=null;valuationBridgeToken="";valuationJsonPayload=null;updateValuationStepButtons();$("valuationStatus").textContent="P/L, ROE e dados técnicos desta sessão foram limpos. Importe novamente as séries para reiniciar as etapas.";render();renderSignals();status("Dados e resultados em memória limpos.","success");updateControls();}
  for(const [,id] of inputs)$(id).addEventListener("change",updateControls);
  $("adjDividends").addEventListener("change",updateControls);$("adjSplits").addEventListener("change",updateControls);
  $("btnImport").addEventListener("click",importFiles);$("btnClear").addEventListener("click",clearSession);
  $("btnPrintDiagnostics").addEventListener("click",function(){window.print();});
  $("btnValuationStep1").addEventListener("click",copyValuationTickers);
- $("btnValuationStep2").addEventListener("click",copyValuationCommand);
- $("valuationLaunchLink").addEventListener("click",openValuationBridge);
+ $("btnValuationStep2").addEventListener("click",openValuationBridge);
+ 
  $("btnValuationStep3").addEventListener("click",chooseValuationFile);
  $("valuationApiKey").addEventListener("input",updateValuationStepButtons);
  $("btnConfirmValuationApiKey").addEventListener("click",confirmValuationApiKey);
