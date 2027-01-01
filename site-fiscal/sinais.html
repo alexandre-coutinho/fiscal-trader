@@ -119,6 +119,7 @@ th{color:var(--muted)}
  #diagnosticPrintWrap tr{break-inside:avoid;page-break-inside:avoid}
  #diagnosticPrintWrap th,#diagnosticPrintWrap td{padding:2px 2.5px!important;color:#000!important;background:#fff!important;border:1px solid #888!important;vertical-align:top!important;white-space:normal!important;overflow-wrap:anywhere!important}
  #diagnosticPrintWrap th:nth-child(3),#diagnosticPrintWrap td:nth-child(3),#diagnosticPrintWrap th:nth-child(4),#diagnosticPrintWrap td:nth-child(4){display:none!important}
+ #diagnosticPrintWrap td.print-highlight-green{background:#d9ead3!important;color:#14532d!important;border-color:#6aa84f!important;font-weight:700!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
  #diagnosticPrintWrap th{font-size:5.5pt!important;font-weight:700!important}
  #diagnosticPrintWrap th:nth-child(1){width:8%}
  #diagnosticPrintWrap th:nth-child(2){width:12%}
@@ -526,12 +527,14 @@ footer{width:100%;max-width:1150px;margin:24px auto 0;padding:12px 15px 0;border
   const sorted=rows.slice().sort((a,b)=>a.symbol.localeCompare(b.symbol,"pt-BR"));
   target.innerHTML=sorted.map(row=>{
    const pl=valuationBySymbol.get(row.symbol);
-   return '<tr data-result="'+row.result+'"><td><b>'+escapeHtml(row.symbol)+'</b></td><td>'+escapeHtml(row.filterLabel)+'</td><td>'+escapeHtml(row.resultLabel)+'</td><td>'+escapeHtml(row.detail)+'</td>'+
+   const filterApproved=row.filterLabel==="Aprovado";
+   const roeAbove15=typeof (pl&&pl.roe)==="number"&&Number.isFinite(pl.roe)&&pl.roe>15;
+   return '<tr data-result="'+row.result+'"><td><b>'+escapeHtml(row.symbol)+'</b></td><td'+(filterApproved?' class="print-highlight-green"':'')+'>'+escapeHtml(row.filterLabel)+'</td><td>'+escapeHtml(row.resultLabel)+'</td><td>'+escapeHtml(row.detail)+'</td>'+
     '<td>'+profitTrendCell(pl&&pl.profitHistory,pl&&pl.profitHistoryError)+'</td>'+
     '<td>'+valuationCell(pl&&pl.current,pl&&pl.currentPeriod,pl&&pl.currentReferenceDate)+'</td>'+
     '<td>'+valuationCell(pl&&pl.minimum,pl&&pl.minimumPeriod)+'</td>'+
     '<td>'+valuationCell(pl&&pl.maximum,pl&&pl.maximumPeriod)+'</td>'+
-    '<td>'+roeCell(pl&&pl.roe,pl&&pl.currentPeriod,pl&&pl.currentReferenceDate)+'</td></tr>';
+    '<td'+(roeAbove15?' class="print-highlight-green"':'')+'>'+roeCell(pl&&pl.roe,pl&&pl.currentPeriod,pl&&pl.currentReferenceDate)+'</td></tr>';
   }).join("")||'<tr><td colspan="9" class="muted">Nenhum ativo foi avaliado.</td></tr>';
   panel.hidden=false;
  }
