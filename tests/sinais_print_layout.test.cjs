@@ -52,7 +52,11 @@ test("usa o próprio controle da etapa 2 para abrir diretamente o PowerShell", (
   );
   assert.match(
     html,
-    /function prepareValuationBridge\(\)[\s\S]*?launchLink\.setAttribute\("href",launchUri\)/
+    /function updateValuationStepButtons\(\)[\s\S]*?launchLink\.setAttribute\("href",launchUri\)/
+  );
+  assert.match(
+    html,
+    /function prepareValuationBridge\(\)[\s\S]*?valuationLaunchPrepared=true[\s\S]*?updateValuationStepButtons\(\)/
   );
   assert.match(
     html,
