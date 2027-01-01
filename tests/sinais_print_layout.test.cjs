@@ -43,3 +43,24 @@ test("preserva orientação fundamentalista abaixo da tabela", () => {
   assert.ok(table >= 0 && guide > table);
   assert.match(html, /Como analisar P\/L e ROE/);
 });
+
+
+test("usa o próprio controle da etapa 2 para abrir diretamente o PowerShell", () => {
+  assert.match(
+    html,
+    /<a id="btnValuationStep2" class="ghost valuation-step-launch" aria-disabled="true" tabindex="-1">[\s\S]*?Executar no PowerShell[\s\S]*?<\/a>/
+  );
+  assert.match(
+    html,
+    /function prepareValuationBridge\(\)[\s\S]*?launchLink\.setAttribute\("href",launchUri\)/
+  );
+  assert.match(
+    html,
+    /function copyValuationTickers\(\)[\s\S]*?prepareValuationBridge\(\)/
+  );
+  assert.match(
+    html,
+    /\$\("btnValuationStep2"\)\.addEventListener\("click",openValuationBridge\)/
+  );
+  assert.doesNotMatch(html, /valuationLaunchLink|copyValuationCommand|Abrir PowerShell/);
+});
